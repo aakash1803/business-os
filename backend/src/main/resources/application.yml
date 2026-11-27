@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: business-os-backend
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5433/business_os}
+    username: ${SPRING_DATASOURCE_USERNAME:business_os}
+    password: ${SPRING_DATASOURCE_PASSWORD:business_os}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized

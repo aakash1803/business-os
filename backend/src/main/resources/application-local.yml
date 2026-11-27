@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/business_os
+    username: ${SPRING_DATASOURCE_USERNAME:business_os}
+    password: ${SPRING_DATASOURCE_PASSWORD:business_os}
+  jpa:
+    show-sql: false
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.businessos: debug
+    org.flywaydb: info

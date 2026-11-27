@@ -1,0 +1,142 @@
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet } from 'react-router-dom';
+import { Layers, LayoutDashboard, Menu, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { cn } from '@/lib/utils';
+
+const navigationItems = [{ label: 'Overview', to: '/', icon: LayoutDashboard }];
+
+export function AppLayout() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
+
+  useEffect(() => {
+    if (isDesktop) {
+      setMobileMenuOpen(false);
+    }
+  }, [isDesktop]);
+
+  return (
+    <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 border-r bg-card">
+        <div className="flex h-16 items-center gap-2.5 px-6 border-b">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <Layers className="h-4 w-4" />
+          </div>
+          <span className="text-base font-semibold tracking-tight">Business OS</span>
+        </div>
+
+        <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Primary navigation">
+          {navigationItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                  isActive
+                    ? 'bg-secondary text-foreground'
+                    : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
+                )
+              }
+            >
+              <item.icon className="h-4 w-4" />
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="border-t p-4">
+          <p className="text-xs text-muted-foreground">Foundation Workspace</p>
+        </div>
+      </aside>
+
+      {/* Mobile & Tablet Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
+          <div
+            className="fixed inset-0 bg-foreground/20 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div className="fixed inset-y-0 left-0 flex w-72 max-w-[80vw] flex-col border-r bg-card shadow-lg">
+            <div className="flex h-16 items-center justify-between px-4 border-b">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                  <Layers className="h-4 w-4" />
+                </div>
+                <span className="text-base font-semibold tracking-tight">Business OS</span>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close navigation menu"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Mobile navigation">
+              {navigationItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                      isActive
+                        ? 'bg-secondary text-foreground'
+                        : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
+                    )
+                  }
+                >
+                  <item.icon className="h-4 w-4" />
+                  {item.label}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Shell */}
+      <div className="flex flex-1 flex-col lg:pl-64">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b bg-background/95 px-4 backdrop-blur-xs md:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="lg:hidden"
+              aria-label="Open navigation menu"
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+            <div className="flex items-center gap-2 lg:hidden">
+              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                <Layers className="h-3.5 w-3.5" />
+              </div>
+              <span className="text-sm font-semibold tracking-tight">Business OS</span>
+            </div>
+            <span className="hidden text-sm font-medium text-muted-foreground lg:inline">
+              Overview
+            </span>
+          </div>
+
+          <span className="text-xs font-medium text-muted-foreground">v0.1.0</span>
+        </header>
+
+        <main className="flex-1 px-4 py-6 md:px-6 md:py-8 lg:px-8">
+          <div className="mx-auto w-full max-w-6xl">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

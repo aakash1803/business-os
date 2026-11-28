@@ -38,3 +38,6 @@ logging:
   level:
     com.businessos: debug
     org.flywaydb: info
+    org.springframework.security.oauth2.client: debug
+    org.springframework.security.oauth2.core: debug
+    org.springframework.security.web.authentication: debug

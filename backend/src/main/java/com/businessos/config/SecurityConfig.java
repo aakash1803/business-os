@@ -6,6 +6,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,6 +39,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 @EnableConfigurationProperties(AuthProperties.class)
 public class SecurityConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
     @Bean
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
@@ -63,8 +67,14 @@ public class SecurityConfig {
                                 .authorizationRequestResolver(
                                         pkceAuthorizationRequestResolver(clientRegistrationRepository)))
                         .defaultSuccessUrl(authProperties.frontendUrl(), true)
-                        .failureHandler((request, response, exception) ->
-                                response.sendRedirect(buildFailureRedirectUrl(authProperties.frontendUrl()))))
+                        .failureHandler((request, response, exception) -> {
+                            log.error(
+                                    "OAuth2 login failed: exceptionClass={}, message={}",
+                                    exception.getClass().getName(),
+                                    exception.getMessage(),
+                                    exception);
+                            response.sendRedirect(buildFailureRedirectUrl(authProperties.frontendUrl()));
+                        }))
                 .build();
     }
 

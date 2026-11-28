@@ -5,6 +5,29 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD:business_os}
   jpa:
     show-sql: false
+  security:
+    oauth2:
+      client:
+        registration:
+          cognito:
+            client-id: ${COGNITO_CLIENT_ID:5fvcvofinf00h7mk12k56j4onn}
+        provider:
+          cognito:
+            issuer-uri: ${COGNITO_ISSUER_URI:https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_43Ji49dXo}
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: ${SESSION_COOKIE_SECURE:false}
+
+app:
+  auth:
+    frontend-origin: ${FRONTEND_ORIGIN:http://localhost:5173}
+    frontend-url: ${FRONTEND_URL:http://localhost:5173/}
+    cognito-domain: ${COGNITO_DOMAIN:https://ap-south-143ji49dxo.auth.ap-south-1.amazoncognito.com}
+    logout-redirect-uri: ${COGNITO_LOGOUT_URI:http://localhost:5173/}
+    cookie-secure: ${SESSION_COOKIE_SECURE:false}
 
 management:
   endpoint:

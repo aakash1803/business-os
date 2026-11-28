@@ -13,9 +13,41 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  security:
+    oauth2:
+      client:
+        registration:
+          cognito:
+            provider: cognito
+            client-id: ${COGNITO_CLIENT_ID}
+            client-secret: ${COGNITO_CLIENT_SECRET}
+            client-authentication-method: client_secret_basic
+            authorization-grant-type: authorization_code
+            redirect-uri: ${COGNITO_REDIRECT_URI:{baseUrl}/login/oauth2/code/{registrationId}}
+            scope:
+              - openid
+              - email
+              - profile
+        provider:
+          cognito:
+            user-name-attribute: sub
 
 server:
   port: ${SERVER_PORT:8080}
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:true}
+
+app:
+  auth:
+    frontend-origin: ${FRONTEND_ORIGIN}
+    frontend-url: ${FRONTEND_URL}
+    cognito-domain: ${COGNITO_DOMAIN}
+    logout-redirect-uri: ${COGNITO_LOGOUT_URI:${FRONTEND_URL}}
+    cookie-secure: ${SESSION_COOKIE_SECURE:true}
 
 management:
   endpoints:
@@ -25,3 +57,14 @@ management:
   endpoint:
     health:
       show-details: when-authorized
+---
+spring:
+  config:
+    activate:
+      on-profile: "!test"
+  security:
+    oauth2:
+      client:
+        provider:
+          cognito:
+            issuer-uri: ${COGNITO_ISSUER_URI}

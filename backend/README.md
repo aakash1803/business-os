@@ -1,6 +1,6 @@
 # Business OS Backend
 
-Java 21 / Spring Boot 3 modular monolith backend built with Maven.
+Java 21 / Spring Boot 3 modular monolith backend built with Maven, using AWS Cognito OAuth 2.0 Authorization Code + PKCE (`S256`) with confidential client authentication (`client_secret_basic`) and server-side `HttpSession` BFF cookies.
 
 ## Prerequisites
 
@@ -28,15 +28,32 @@ Default local database settings (override via environment variables as needed):
 - `SPRING_DATASOURCE_USERNAME` (default: `business_os`)
 - `SPRING_DATASOURCE_PASSWORD` (default: `business_os`)
 
-## 2. Run Tests
+## 2. Configure Cognito Environment Variables
 
-Run the test suite independently from the `backend/` directory:
+`COGNITO_CLIENT_SECRET` has no default and must be set in your environment before starting the backend:
+
+```bash
+export COGNITO_CLIENT_SECRET="<your-cognito-app-client-secret>"
+```
+
+Other Cognito/CORS variables have local defaults in `application-local.yml` and are required in production via `application.yml`:
+- `COGNITO_CLIENT_ID`
+- `COGNITO_ISSUER_URI`
+- `COGNITO_DOMAIN`
+- `COGNITO_LOGOUT_URI`
+- `FRONTEND_ORIGIN` (CORS origin without trailing slash, e.g. `http://localhost:5173`)
+- `FRONTEND_URL` (post-login redirect URL, e.g. `http://localhost:5173/`)
+- `SESSION_COOKIE_SECURE` (`false` in local HTTP, `true` in production HTTPS)
+
+## 3. Run Tests
+
+Run the test suite independently from the `backend/` directory (uses the `test` profile with offline OAuth2 stubs):
 
 ```bash
 mvn test
 ```
 
-## 3. Run Spring Boot
+## 4. Run Spring Boot
 
 Start the application using the `local` profile:
 
@@ -51,16 +68,11 @@ mvn clean package
 java -jar target/business-os-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=local
 ```
 
-## 4. Verify the Health Endpoint
+## 5. Auth & Health Endpoints
 
-Once the application is running (default port `8080`), query Spring Boot Actuator:
-
-```bash
-curl -s http://localhost:8080/actuator/health
-```
-
-Expected response when running with the `local` profile and PostgreSQL connected:
-
-```json
-{"status":"UP","components":{"db":{"status":"UP","details":{"database":"PostgreSQL","validationQuery":"isValid()"}},"diskSpace":{"status":"UP",...},"ping":{"status":"UP"}}}
-```
+- `GET /actuator/health` — Public health endpoint
+- `GET /oauth2/authorization/cognito` — Initiates Cognito login (Authorization Code + PKCE `S256`)
+- `GET /login/oauth2/code/cognito` — Default Spring Security OAuth2 callback
+- `GET /api/auth/csrf` — Materializes the `XSRF-TOKEN` cookie for SPA requests
+- `GET /api/auth/me` — Returns current authenticated user claims (`401` if unauthenticated)
+- `POST /api/auth/logout` — Requires CSRF token; invalidates session, clears `JSESSIONID`, and returns Cognito `logoutUrl`

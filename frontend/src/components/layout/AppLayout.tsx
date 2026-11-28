@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { Layers, LayoutDashboard, Menu, X } from 'lucide-react';
+import { AlertCircle, Layers, LayoutDashboard, Loader2, LogOut, Menu, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/features/auth/useAuth';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 
 const navigationItems = [{ label: 'Overview', to: '/', icon: LayoutDashboard }];
 
 export function AppLayout() {
+  const { logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
 
   useEffect(() => {
@@ -16,6 +21,20 @@ export function AppLayout() {
       setMobileMenuOpen(false);
     }
   }, [isDesktop]);
+
+  async function handleLogout() {
+    if (isLoggingOut) {
+      return;
+    }
+    setIsLoggingOut(true);
+    setLogoutError(null);
+    try {
+      await logout();
+    } catch (error: unknown) {
+      setLogoutError(getErrorMessage(error, 'Failed to log out. Please try again.'));
+      setIsLoggingOut(false);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col lg:flex-row">
@@ -128,11 +147,51 @@ export function AppLayout() {
             </span>
           </div>
 
-          <span className="text-xs font-medium text-muted-foreground">v0.1.0</span>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
+              v0.1.0
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isLoggingOut}
+              aria-label={isLoggingOut ? 'Logging out' : 'Logout'}
+              onClick={() => void handleLogout()}
+            >
+              {isLoggingOut ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>{isLoggingOut ? 'Logging out...' : 'Logout'}</span>
+            </Button>
+          </div>
         </header>
 
         <main className="flex-1 px-4 py-6 md:px-6 md:py-8 lg:px-8">
-          <div className="mx-auto w-full max-w-6xl">
+          <div className="mx-auto w-full max-w-6xl space-y-4">
+            {logoutError !== null && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+              >
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{logoutError}</span>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-destructive hover:text-destructive"
+                  aria-label="Dismiss logout error"
+                  onClick={() => setLogoutError(null)}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            )}
             <Outlet />
           </div>
         </main>

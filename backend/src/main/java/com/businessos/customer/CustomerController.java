@@ -2,6 +2,7 @@ package com.businessos.customer;
 
 import com.businessos.auth.AuthenticatedUserPrincipal;
 import com.businessos.common.BadRequestException;
+import com.businessos.common.PageResponse;
 import jakarta.validation.Valid;
 import java.util.Set;
 import java.util.UUID;
@@ -50,7 +51,7 @@ public class CustomerController {
     }
 
     @GetMapping
-    public ResponseEntity<Page<CustomerResponse>> listCustomers(
+    public ResponseEntity<PageResponse<CustomerResponse>> listCustomers(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable UUID tenantId,
             @RequestParam(defaultValue = "0") int page,
@@ -61,10 +62,9 @@ public class CustomerController {
             @RequestParam(required = false) CustomerStatus status) {
         UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
         Pageable pageable = buildPageable(page, size, sort);
-        Page<CustomerResponse> result = customerService
-                .listCustomers(userId, tenantId, customerType, status, search, pageable)
-                .map(CustomerResponse::from);
-        return ResponseEntity.ok(result);
+        Page<Customer> customers = customerService.listCustomers(
+                userId, tenantId, customerType, status, search, pageable);
+        return ResponseEntity.ok(PageResponse.from(customers, CustomerResponse::from));
     }
 
     @PostMapping

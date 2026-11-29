@@ -1,8 +1,6 @@
 package com.businessos.customer;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -250,7 +248,7 @@ class CustomerWebTests {
     }
 
     @Test
-    void customerEndpointsMapResponsesAndIgnoreClientAuditOrTenantFields() throws Exception {
+    void customerEndpointsMapPageResponseAndIgnoreSpoofedFields() throws Exception {
         UUID userId = UUID.randomUUID();
         UUID pathTenantId = UUID.randomUUID();
         UUID spoofedTenantId = UUID.randomUUID();
@@ -323,10 +321,118 @@ class CustomerWebTests {
                         .param("status", "ACTIVE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(customerId.toString()))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(10))
                 .andExpect(jsonPath("$.totalElements").value(11))
                 .andExpect(jsonPath("$.totalPages").value(2))
-                .andExpect(jsonPath("$.number").value(1))
-                .andExpect(jsonPath("$.size").value(10));
+                .andExpect(jsonPath("$.first").value(false))
+                .andExpect(jsonPath("$.last").value(true))
+                .andExpect(jsonPath("$.numberOfElements").value(1))
+                .andExpect(jsonPath("$.empty").value(false));
+    }
+
+    @Test
+    void addressNoteAndTagEndpointsMapDtosAndStatusCodes() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID tenantId = UUID.randomUUID();
+        UUID customerId = UUID.randomUUID();
+        UUID addressId = UUID.randomUUID();
+        UUID noteId = UUID.randomUUID();
+        UUID tagId = UUID.randomUUID();
+        Authentication auth = localUserAuth(userId);
+
+        Customer customer = buildCustomer(
+                customerId, tenantId, CustomerType.PERSON, "Alice", CustomerStatus.ACTIVE, userId);
+        CustomerAddress address = buildAddress(addressId, customer, AddressType.HOME, true, userId);
+        CustomerNote note = buildNote(noteId, customer, "Important note", userId);
+        CustomerTag tag = buildTag(tagId, tenantId, "VIP", "#FF00AA", userId);
+        CustomerTagMapping mapping = new CustomerTagMapping(customer, tag);
+
+        when(customerAddressService.addAddress(
+                userId, tenantId, customerId, AddressType.HOME,
+                "Home", "1 Main", null, "Mumbai", "MH", "400001", "IN", true))
+                .thenReturn(address);
+        when(customerAddressService.listAddresses(userId, tenantId, customerId))
+                .thenReturn(List.of(address));
+        when(customerNoteService.createNote(userId, tenantId, customerId, "Important note"))
+                .thenReturn(note);
+        when(customerNoteService.listNotes(userId, tenantId, customerId))
+                .thenReturn(List.of(note));
+        when(customerTagService.createTag(userId, tenantId, "VIP", "#FF00AA"))
+                .thenReturn(tag);
+        when(customerTagService.assignTagToCustomer(userId, tenantId, customerId, tagId))
+                .thenReturn(mapping);
+        when(customerTagService.listCustomerTags(userId, tenantId, customerId))
+                .thenReturn(List.of(tag));
+
+        mockMvc.perform(post("/api/tenants/{tenantId}/customers/{customerId}/addresses", tenantId, customerId)
+                        .with(authentication(auth))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "addressType": "HOME",
+                                  "label": "Home",
+                                  "addressLine1": "1 Main",
+                                  "city": "Mumbai",
+                                  "state": "MH",
+                                  "postalCode": "400001",
+                                  "countryCode": "IN",
+                                  "isPrimary": true
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(addressId.toString()))
+                .andExpect(jsonPath("$.isPrimary").value(true));
+
+        mockMvc.perform(get("/api/tenants/{tenantId}/customers/{customerId}/addresses", tenantId, customerId)
+                        .with(authentication(auth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(addressId.toString()));
+
+        mockMvc.perform(post("/api/tenants/{tenantId}/customers/{customerId}/notes", tenantId, customerId)
+                        .with(authentication(auth))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"Important note\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(noteId.toString()))
+                .andExpect(jsonPath("$.content").value("Important note"));
+
+        mockMvc.perform(delete(
+                        "/api/tenants/{tenantId}/customers/{customerId}/notes/{noteId}",
+                        tenantId,
+                        customerId,
+                        noteId)
+                        .with(authentication(auth))
+                        .with(csrf()))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/tenants/{tenantId}/customer-tags", tenantId)
+                        .with(authentication(auth))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"VIP\",\"color\":\"#FF00AA\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(tagId.toString()));
+
+        mockMvc.perform(post("/api/tenants/{tenantId}/customers/{customerId}/tags", tenantId, customerId)
+                        .with(authentication(auth))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tagId\":\"" + tagId + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(tagId.toString()))
+                .andExpect(jsonPath("$.name").value("VIP"));
+
+        mockMvc.perform(delete(
+                        "/api/tenants/{tenantId}/customers/{customerId}/tags/{tagId}",
+                        tenantId,
+                        customerId,
+                        tagId)
+                        .with(authentication(auth))
+                        .with(csrf()))
+                .andExpect(status().isNoContent());
     }
 
     @Test
@@ -370,17 +476,46 @@ class CustomerWebTests {
             CustomerStatus status,
             UUID actorId) {
         Customer customer = new Customer(tenantId, type, displayName, status);
-        Instant now = Instant.now();
-        ReflectionTestUtils.setField(customer, "id", id);
-        ReflectionTestUtils.setField(customer, "createdAt", now);
-        ReflectionTestUtils.setField(customer, "createdBy", actorId);
-        ReflectionTestUtils.setField(customer, "updatedAt", now);
-        ReflectionTestUtils.setField(customer, "updatedBy", actorId);
+        stampAudit(customer, id, actorId);
         customer.setEmail("alice@example.com");
         customer.setPhone("+919999999999");
         customer.setFirstName("Alice");
         customer.setLastName("Shah");
         return customer;
+    }
+
+    private static CustomerAddress buildAddress(
+            UUID id, Customer customer, AddressType type, boolean primary, UUID actorId) {
+        CustomerAddress address = new CustomerAddress(customer, type, "1 Main", primary);
+        stampAudit(address, id, actorId);
+        address.setLabel("Home");
+        address.setCity("Mumbai");
+        address.setState("MH");
+        address.setPostalCode("400001");
+        address.setCountryCode("IN");
+        return address;
+    }
+
+    private static CustomerNote buildNote(UUID id, Customer customer, String content, UUID actorId) {
+        CustomerNote note = new CustomerNote(customer, content);
+        stampAudit(note, id, actorId);
+        return note;
+    }
+
+    private static CustomerTag buildTag(
+            UUID id, UUID tenantId, String name, String color, UUID actorId) {
+        CustomerTag tag = new CustomerTag(tenantId, name, color);
+        stampAudit(tag, id, actorId);
+        return tag;
+    }
+
+    private static void stampAudit(Object entity, UUID id, UUID actorId) {
+        Instant now = Instant.now();
+        ReflectionTestUtils.setField(entity, "id", id);
+        ReflectionTestUtils.setField(entity, "createdAt", now);
+        ReflectionTestUtils.setField(entity, "createdBy", actorId);
+        ReflectionTestUtils.setField(entity, "updatedAt", now);
+        ReflectionTestUtils.setField(entity, "updatedBy", actorId);
     }
 
     private static Authentication localUserAuth(UUID userId) {

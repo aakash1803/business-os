@@ -52,7 +52,10 @@ public class CustomerAddressService {
             boolean isPrimary) {
         tenantService.requireActiveMembership(userId, tenantId);
         Objects.requireNonNull(addressType, "Address type must not be null");
-        Customer customer = customerService.requireCustomerInTenant(tenantId, customerId);
+        // Serialize primary address mutations on the parent Customer row to avoid partial unique index races.
+        Customer customer = isPrimary
+                ? customerService.requireCustomerInTenantForUpdate(tenantId, customerId)
+                : customerService.requireCustomerInTenant(tenantId, customerId);
 
         String normalizedLine1 = CustomerValidation.requireNonBlank(
                 addressLine1, "Address line 1", 255);
@@ -65,7 +68,7 @@ public class CustomerAddressService {
                 customer, addressType, normalizedLine1, isPrimary);
         applyOptionalAddressFields(
                 address, label, addressLine2, city, state, postalCode, countryCode);
-        return customerAddressRepository.save(address);
+        return customerAddressRepository.saveAndFlush(address);
     }
 
     @Transactional
@@ -87,7 +90,11 @@ public class CustomerAddressService {
             boolean isPrimary) {
         tenantService.requireActiveMembership(userId, tenantId);
         Objects.requireNonNull(addressType, "Address type must not be null");
-        customerService.requireCustomerInTenant(tenantId, customerId);
+        if (isPrimary) {
+            customerService.requireCustomerInTenantForUpdate(tenantId, customerId);
+        } else {
+            customerService.requireCustomerInTenant(tenantId, customerId);
+        }
 
         CustomerAddress address = requireAddressInTenantCustomer(tenantId, customerId, addressId);
         String normalizedLine1 = CustomerValidation.requireNonBlank(
@@ -102,7 +109,7 @@ public class CustomerAddressService {
         address.setPrimary(isPrimary);
         applyOptionalAddressFields(
                 address, label, addressLine2, city, state, postalCode, countryCode);
-        return customerAddressRepository.save(address);
+        return customerAddressRepository.saveAndFlush(address);
     }
 
     @Transactional(readOnly = true)
@@ -118,13 +125,13 @@ public class CustomerAddressService {
     public CustomerAddress changePrimaryAddress(
             UUID userId, UUID tenantId, UUID customerId, UUID addressId) {
         tenantService.requireActiveMembership(userId, tenantId);
-        customerService.requireCustomerInTenant(tenantId, customerId);
+        customerService.requireCustomerInTenantForUpdate(tenantId, customerId);
 
         CustomerAddress target = requireAddressInTenantCustomer(tenantId, customerId, addressId);
         clearExistingPrimaryAddress(tenantId, customerId, addressId);
 
         target.setPrimary(true);
-        return customerAddressRepository.save(target);
+        return customerAddressRepository.saveAndFlush(target);
     }
 
     private void clearExistingPrimaryAddress(UUID tenantId, UUID customerId, UUID targetAddressId) {

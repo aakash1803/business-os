@@ -134,6 +134,11 @@ public class CustomerService {
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found"));
     }
 
+    Customer requireCustomerInTenantForUpdate(UUID tenantId, UUID customerId) {
+        return customerRepository.findByIdAndTenantIdForUpdate(customerId, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer not found"));
+    }
+
     private static void applyOptionalFields(
             Customer customer,
             String firstName,

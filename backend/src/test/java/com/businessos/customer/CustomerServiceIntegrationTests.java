@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
+import com.businessos.common.BadRequestException;
 import com.businessos.common.ConflictException;
 import com.businessos.common.ResourceNotFoundException;
 import com.businessos.tenant.BusinessType;
@@ -25,8 +26,15 @@ import jakarta.validation.ConstraintViolationException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -166,7 +174,7 @@ class CustomerServiceIntegrationTests {
                 .isInstanceOf(ConstraintViolationException.class);
         assertThatThrownBy(() -> customerService.createCustomer(
                 owner.getId(), tenantId, CustomerType.PERSON, "Valid Name", null, null, "bad-email", null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test
@@ -241,7 +249,7 @@ class CustomerServiceIntegrationTests {
             // Simulate failure when saving the new primary after demoting the existing primary
             doThrow(new RuntimeException("Simulated persistence failure"))
                     .when(customerAddressRepository)
-                    .save(any(CustomerAddress.class));
+                    .saveAndFlush(any(CustomerAddress.class));
 
             assertThatThrownBy(() -> customerAddressService.changePrimaryAddress(
                     ids.ownerId(), ids.tenantId(), ids.customerId(), ids.secondAddrId()))
@@ -421,6 +429,217 @@ class CustomerServiceIntegrationTests {
 
         // Tenant A repository list never includes Tenant B customers
         assertThat(customerRepository.findByIdAndTenantId(customerB.getId(), tenantA)).isEmpty();
+    }
+
+    @Test
+    void concurrentDuplicateTagCreationTranslatesToConflict() throws Exception {
+        UUID ownerId = null;
+        UUID tenantId = null;
+        try {
+            var setup = transactionTemplate.execute(status -> {
+                AppUser owner = saveActiveUser("conc-tag-owner");
+                UUID tid = createTenant(owner, "Concurrent Tag Biz", BusinessType.OTHER);
+                return new Object[] { owner.getId(), tid };
+            });
+            ownerId = (UUID) setup[0];
+            tenantId = (UUID) setup[1];
+            UUID finalOwnerId = ownerId;
+            UUID finalTenantId = tenantId;
+
+            List<Throwable> outcomes = runConcurrently(
+                    () -> {
+                        customerTagService.createTag(finalOwnerId, finalTenantId, "VIP", "#111111");
+                        return null;
+                    },
+                    () -> {
+                        customerTagService.createTag(finalOwnerId, finalTenantId, "vip", "#222222");
+                        return null;
+                    });
+
+            long successes = outcomes.stream().filter(t -> t == null).count();
+            List<Throwable> errors = outcomes.stream().filter(t -> t != null).toList();
+            assertThat(successes).isEqualTo(1);
+            assertThat(errors).hasSize(1);
+            assertThat(errors.get(0)).isInstanceOf(ConflictException.class);
+
+            List<CustomerTag> tags = customerTagService.listTags(ownerId, tenantId);
+            assertThat(tags).hasSize(1);
+        } finally {
+            cleanupTenantAndOwner(tenantId, ownerId);
+        }
+    }
+
+    @Test
+    void concurrentDuplicateTagAssignmentTranslatesToConflict() throws Exception {
+        UUID ownerId = null;
+        UUID tenantId = null;
+        try {
+            var setup = transactionTemplate.execute(status -> {
+                AppUser owner = saveActiveUser("conc-assign-owner");
+                UUID tid = createTenant(owner, "Concurrent Assign Biz", BusinessType.OTHER);
+                Customer customer = customerService.createCustomer(
+                        owner.getId(), tid, CustomerType.PERSON, "Tagged Customer", null, null, null, null);
+                CustomerTag tag = customerTagService.createTag(owner.getId(), tid, "Priority", "#abcdef");
+                return new Object[] { owner.getId(), tid, customer.getId(), tag.getId() };
+            });
+            ownerId = (UUID) setup[0];
+            tenantId = (UUID) setup[1];
+            UUID customerId = (UUID) setup[2];
+            UUID tagId = (UUID) setup[3];
+
+            UUID finalOwnerId = ownerId;
+            UUID finalTenantId = tenantId;
+            List<Throwable> outcomes = runConcurrently(
+                    () -> {
+                        customerTagService.assignTagToCustomer(finalOwnerId, finalTenantId, customerId, tagId);
+                        return null;
+                    },
+                    () -> {
+                        customerTagService.assignTagToCustomer(finalOwnerId, finalTenantId, customerId, tagId);
+                        return null;
+                    });
+
+            long successes = outcomes.stream().filter(t -> t == null).count();
+            List<Throwable> errors = outcomes.stream().filter(t -> t != null).toList();
+            assertThat(successes).isEqualTo(1);
+            assertThat(errors).hasSize(1);
+            assertThat(errors.get(0)).isInstanceOf(ConflictException.class);
+
+            List<CustomerTag> assignedTags = customerTagService.listCustomerTags(ownerId, tenantId, customerId);
+            assertThat(assignedTags).hasSize(1);
+        } finally {
+            cleanupTenantAndOwner(tenantId, ownerId);
+        }
+    }
+
+    @Test
+    void concurrentPrimaryAddressChangesLeaveSinglePrimaryWithoutUniqueViolation() throws Exception {
+        UUID ownerId = null;
+        UUID tenantId = null;
+        try {
+            var setup = transactionTemplate.execute(status -> {
+                AppUser owner = saveActiveUser("conc-addr-owner");
+                UUID tid = createTenant(owner, "Concurrent Addr Biz", BusinessType.OTHER);
+                Customer customer = customerService.createCustomer(
+                        owner.getId(), tid, CustomerType.PERSON, "Address Customer", null, null, null, null);
+                CustomerAddress a1 = customerAddressService.addAddress(
+                        owner.getId(), tid, customer.getId(), AddressType.HOME,
+                        "Home", "1 First St", null, "Mumbai", "MH", "400001", "IN", true);
+                CustomerAddress a2 = customerAddressService.addAddress(
+                        owner.getId(), tid, customer.getId(), AddressType.WORK,
+                        "Work", "2 Second St", null, "Mumbai", "MH", "400002", "IN", false);
+                CustomerAddress a3 = customerAddressService.addAddress(
+                        owner.getId(), tid, customer.getId(), AddressType.BILLING,
+                        "Billing", "3 Third St", null, "Mumbai", "MH", "400003", "IN", false);
+                return new Object[] { owner.getId(), tid, customer.getId(), a2.getId(), a3.getId() };
+            });
+            ownerId = (UUID) setup[0];
+            tenantId = (UUID) setup[1];
+            UUID customerId = (UUID) setup[2];
+            UUID addr2Id = (UUID) setup[3];
+            UUID addr3Id = (UUID) setup[4];
+
+            UUID finalOwnerId = ownerId;
+            UUID finalTenantId = tenantId;
+            List<Throwable> outcomes = runConcurrently(
+                    () -> {
+                        customerAddressService.changePrimaryAddress(finalOwnerId, finalTenantId, customerId, addr2Id);
+                        return null;
+                    },
+                    () -> {
+                        customerAddressService.changePrimaryAddress(finalOwnerId, finalTenantId, customerId, addr3Id);
+                        return null;
+                    });
+
+            assertThat(outcomes).containsExactly(null, null);
+
+            List<CustomerAddress> addresses = customerAddressService.listAddresses(ownerId, tenantId, customerId);
+            List<CustomerAddress> primaries = addresses.stream().filter(CustomerAddress::isPrimary).toList();
+            assertThat(primaries).hasSize(1);
+            assertThat(primaries.get(0).getId()).isIn(addr2Id, addr3Id);
+        } finally {
+            cleanupTenantAndOwner(tenantId, ownerId);
+        }
+    }
+
+    private List<Throwable> runConcurrently(Callable<Void> taskA, Callable<Void> taskB) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Callable<Throwable> wrapA = () -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                try {
+                    taskA.call();
+                    return null;
+                } catch (Throwable ex) {
+                    return ex;
+                }
+            };
+            Callable<Throwable> wrapB = () -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                try {
+                    taskB.call();
+                    return null;
+                } catch (Throwable ex) {
+                    return ex;
+                }
+            };
+            Future<Throwable> fA = pool.submit(wrapA);
+            Future<Throwable> fB = pool.submit(wrapB);
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            List<Throwable> results = new ArrayList<>();
+            results.add(fA.get(15, TimeUnit.SECONDS));
+            results.add(fB.get(15, TimeUnit.SECONDS));
+            return results;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private void cleanupTenantAndOwner(UUID tenantId, UUID ownerId) {
+        if (tenantId == null && ownerId == null) {
+            return;
+        }
+        transactionTemplate.executeWithoutResult(status -> {
+            if (tenantId != null) {
+                entityManager.createNativeQuery("DELETE FROM customer_tag_mapping WHERE tenant_id = :tenantId")
+                        .setParameter("tenantId", tenantId)
+                        .executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM customer_tag WHERE tenant_id = :tenantId")
+                        .setParameter("tenantId", tenantId)
+                        .executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM customer_note WHERE tenant_id = :tenantId")
+                        .setParameter("tenantId", tenantId)
+                        .executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM customer_address WHERE tenant_id = :tenantId")
+                        .setParameter("tenantId", tenantId)
+                        .executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM customer WHERE tenant_id = :tenantId")
+                        .setParameter("tenantId", tenantId)
+                        .executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM tenant_configuration WHERE tenant_id = :tenantId")
+                        .setParameter("tenantId", tenantId)
+                        .executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM tenant_profile WHERE tenant_id = :tenantId")
+                        .setParameter("tenantId", tenantId)
+                        .executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM tenant_membership WHERE tenant_id = :tenantId")
+                        .setParameter("tenantId", tenantId)
+                        .executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM tenant WHERE id = :tenantId")
+                        .setParameter("tenantId", tenantId)
+                        .executeUpdate();
+            }
+            if (ownerId != null) {
+                entityManager.createNativeQuery("DELETE FROM app_user WHERE id = :userId")
+                        .setParameter("userId", ownerId)
+                        .executeUpdate();
+            }
+        });
     }
 
     private AppUser saveActiveUser(String prefix) {

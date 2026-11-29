@@ -1,5 +1,6 @@
 package com.businessos.customer;
 
+import com.businessos.common.BadRequestException;
 import com.businessos.tenant.ValidCountryCode;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -18,11 +19,11 @@ final class CustomerValidation {
 
     static String requireNonBlank(String value, String fieldLabel, int maxLength) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(fieldLabel + " is required");
+            throw new BadRequestException(fieldLabel + " is required");
         }
         String trimmed = value.trim();
         if (trimmed.length() > maxLength) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     fieldLabel + " must not exceed " + maxLength + " characters");
         }
         return trimmed;
@@ -37,7 +38,7 @@ final class CustomerValidation {
             return null;
         }
         if (trimmed.length() > maxLength) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     fieldLabel + " must not exceed " + maxLength + " characters");
         }
         return trimmed;
@@ -49,7 +50,7 @@ final class CustomerValidation {
             return null;
         }
         if (!EMAIL_PATTERN.matcher(normalized).matches()) {
-            throw new IllegalArgumentException("Email must be a valid email address");
+            throw new BadRequestException("Email must be a valid email address");
         }
         return normalized.toLowerCase(Locale.ROOT);
     }
@@ -60,7 +61,7 @@ final class CustomerValidation {
             return null;
         }
         if (!COUNTRY_CODE_VALIDATOR.isValid(normalized, null)) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     "Country code must be a valid ISO 3166-1 alpha-2 code");
         }
         return normalized.toUpperCase(Locale.ROOT);
@@ -72,7 +73,7 @@ final class CustomerValidation {
             return null;
         }
         if (!HEX_COLOR_PATTERN.matcher(normalized).matches()) {
-            throw new IllegalArgumentException("Color must be a valid hex code (e.g., #RRGGBB)");
+            throw new BadRequestException("Color must be a valid hex code (e.g., #RRGGBB)");
         }
         return normalized.toUpperCase(Locale.ROOT);
     }

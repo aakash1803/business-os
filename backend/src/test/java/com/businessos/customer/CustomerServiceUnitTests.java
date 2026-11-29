@@ -5,18 +5,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.businessos.common.BadRequestException;
 import com.businessos.common.ConflictException;
 import com.businessos.common.GlobalExceptionHandler;
 import com.businessos.tenant.TenantRole;
 import com.businessos.tenant.TenantService;
+import jakarta.servlet.ServletException;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 class CustomerServiceUnitTests {
 
@@ -75,17 +82,48 @@ class CustomerServiceUnitTests {
     }
 
     @Test
-    void globalExceptionHandlerMapsConflictAndBadRequestExceptions() {
-        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+    void globalExceptionHandlerMapsExpectedValidationTo400AndLeavesIllegalArgumentUnhandled()
+            throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new TestThrowingController())
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
 
-        ProblemDetail conflict = handler.handleConflict(new ConflictException("Duplicate tag"));
-        assertThat(conflict.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
-        assertThat(conflict.getDetail()).isEqualTo("Duplicate tag");
+        // Domain validation failures -> HTTP 400
+        mockMvc.perform(get("/test-errors/bad-request"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Invalid customer email"));
 
-        ProblemDetail invalid = handler.handleIllegalArgument(new IllegalArgumentException("Invalid color"));
-        assertThat(invalid.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
-        assertThat(invalid.getDetail()).isEqualTo("Invalid color");
+        // Conflicts -> HTTP 409
+        mockMvc.perform(get("/test-errors/conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Duplicate tag"));
+
+        // Unexpected IllegalArgumentException -> NOT swallowed as 400; remains server failure
+        assertThatThrownBy(() -> mockMvc.perform(get("/test-errors/illegal-argument")))
+                .isInstanceOf(ServletException.class)
+                .hasCauseInstanceOf(IllegalArgumentException.class)
+                .cause()
+                .hasMessage("Internal invariant violation");
 
         assertThat(TenantRole.STAFF).isNotNull();
+    }
+
+    @RestController
+    private static class TestThrowingController {
+
+        @GetMapping("/test-errors/bad-request")
+        void throwBadRequest() {
+            throw new BadRequestException("Invalid customer email");
+        }
+
+        @GetMapping("/test-errors/conflict")
+        void throwConflict() {
+            throw new ConflictException("Duplicate tag");
+        }
+
+        @GetMapping("/test-errors/illegal-argument")
+        void throwIllegalArgument() {
+            throw new IllegalArgumentException("Internal invariant violation");
+        }
     }
 }

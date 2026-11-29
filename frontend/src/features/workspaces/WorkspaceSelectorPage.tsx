@@ -1,0 +1,102 @@
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRight, Building2 } from 'lucide-react';
+import { Link, Navigate } from 'react-router-dom';
+import { Badge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { useAuth } from '@/features/auth/useAuth';
+import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
+import {
+  formatBusinessType,
+  formatTenantRole,
+  resolveWorkspaceRoute,
+  retryWorkspaceQuery,
+} from '@/features/workspaces/workspace-state';
+import {
+  WorkspaceErrorState,
+  WorkspaceLoadingState,
+} from '@/features/workspaces/WorkspaceStateScreen';
+import { cn } from '@/lib/utils';
+
+export function WorkspaceSelectorPage() {
+  const { user, refreshUser } = useAuth();
+  const workspacesQuery = useQuery(workspacesQueryOptions(user?.sub));
+
+  if (workspacesQuery.isPending || (workspacesQuery.isError && workspacesQuery.isFetching)) {
+    return <WorkspaceLoadingState />;
+  }
+
+  if (workspacesQuery.isError || workspacesQuery.data === undefined) {
+    return (
+      <WorkspaceErrorState
+        error={workspacesQuery.error}
+        onRetry={() =>
+          void retryWorkspaceQuery(workspacesQuery.error, workspacesQuery.refetch, refreshUser)
+        }
+      />
+    );
+  }
+
+  const workspaces = workspacesQuery.data;
+  const resolution = resolveWorkspaceRoute(workspaces);
+  if (resolution.kind !== 'multiple') {
+    return <Navigate to={resolution.redirectTo} replace />;
+  }
+
+  return (
+    <div className="space-y-6">
+      <section className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Select a workspace</h1>
+        <p className="text-sm text-muted-foreground md:text-base">
+          Choose which business workspace you want to open.
+        </p>
+      </section>
+
+      <section
+        aria-label="Available workspaces"
+        className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+      >
+        {workspaces.map((workspace) => (
+          <Card key={workspace.tenantId} className="flex flex-col justify-between">
+            <CardHeader className="space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Building2 className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  <Badge variant="secondary">{formatBusinessType(workspace.businessType)}</Badge>
+                  <Badge variant="outline">{formatTenantRole(workspace.role)}</Badge>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <CardTitle className="text-lg">{workspace.name}</CardTitle>
+                <CardDescription className="truncate font-mono text-xs" title={workspace.tenantId}>
+                  {workspace.tenantId}
+                </CardDescription>
+              </div>
+            </CardHeader>
+
+            <CardContent />
+
+            <CardFooter>
+              <Link
+                to={`/workspaces/${workspace.tenantId}`}
+                className={cn(buttonVariants({ variant: 'default' }), 'w-full justify-between')}
+              >
+                <span>Open workspace</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </CardFooter>
+          </Card>
+        ))}
+      </section>
+    </div>
+  );
+}

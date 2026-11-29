@@ -1,20 +1,61 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
-import { AlertCircle, Layers, LayoutDashboard, Loader2, LogOut, Menu, X } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { NavLink, Outlet, useParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  Building2,
+  Layers,
+  LayoutDashboard,
+  Loader2,
+  LogOut,
+  Menu,
+  X,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/useAuth';
+import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
+import {
+  findWorkspaceByTenantId,
+  formatBusinessType,
+  formatTenantRole,
+} from '@/features/workspaces/workspace-state';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 
-const navigationItems = [{ label: 'Overview', to: '/', icon: LayoutDashboard }];
-
 export function AppLayout() {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const { tenantId } = useParams<{ tenantId?: string }>();
+  const workspacesQuery = useQuery(workspacesQueryOptions(user?.sub));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
+
+  const workspaces = workspacesQuery.data ?? [];
+  const activeWorkspace = findWorkspaceByTenantId(workspaces, tenantId);
+
+  const navigationItems =
+    activeWorkspace !== null
+      ? [
+          {
+            label: 'Overview',
+            to: `/workspaces/${activeWorkspace.tenantId}`,
+            icon: LayoutDashboard,
+          },
+          ...(workspaces.length > 1
+            ? [{ label: 'Workspaces', to: '/workspaces', icon: Building2 }]
+            : []),
+        ]
+      : workspaces.length === 0 && workspacesQuery.isSuccess
+        ? [{ label: 'Onboarding', to: '/onboarding', icon: Building2 }]
+        : [{ label: 'Workspaces', to: '/', icon: Building2 }];
+
+  const headerTitle = activeWorkspace !== null ? activeWorkspace.name : 'Workspaces';
+  const sidebarFooterText =
+    activeWorkspace !== null
+      ? `${formatBusinessType(activeWorkspace.businessType)} · ${formatTenantRole(activeWorkspace.role)}`
+      : 'Business OS';
 
   useEffect(() => {
     if (isDesktop) {
@@ -69,7 +110,7 @@ export function AppLayout() {
         </nav>
 
         <div className="border-t p-4">
-          <p className="text-xs text-muted-foreground">Foundation Workspace</p>
+          <p className="text-xs text-muted-foreground">{sidebarFooterText}</p>
         </div>
       </aside>
 
@@ -143,7 +184,7 @@ export function AppLayout() {
               <span className="text-sm font-semibold tracking-tight">Business OS</span>
             </div>
             <span className="hidden text-sm font-medium text-muted-foreground lg:inline">
-              Overview
+              {headerTitle}
             </span>
           </div>
 

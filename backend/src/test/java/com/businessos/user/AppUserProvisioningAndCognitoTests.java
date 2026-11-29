@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.businessos.auth.AuthenticatedUserPrincipal;
 import com.businessos.auth.CognitoOidcUser;
 import com.businessos.auth.CognitoOidcUserService;
+import com.businessos.auth.InactiveUserException;
 import com.businessos.config.SecurityAuditorAware;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -214,6 +215,45 @@ class AppUserProvisioningAndCognitoTests {
 
         assertThatThrownBy(() -> oidcUserService.loadUser(request))
                 .isInstanceOf(OAuth2AuthenticationException.class);
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void rejectsInactiveUserDuringOidcLoginWithoutReactivating() {
+        UUID localUserId = UUID.randomUUID();
+        String cognitoSub = "sub-inactive-user";
+        AppUser inactiveUser = new AppUser(
+                cognitoSub,
+                "inactive@businessos.io",
+                "Inactive Founder",
+                AppUserStatus.INACTIVE);
+        ReflectionTestUtils.setField(inactiveUser, "id", localUserId);
+
+        AppUserRepository repository = mock(AppUserRepository.class);
+        when(repository.findByCognitoSub(cognitoSub)).thenReturn(Optional.of(inactiveUser));
+        RecordingTransactionManager txManager = new RecordingTransactionManager();
+
+        OidcIdToken idToken = OidcIdToken.withTokenValue("mock-id-token")
+                .subject(cognitoSub)
+                .claim("email", "inactive@businessos.io")
+                .claim("name", "Inactive Founder")
+                .build();
+        OidcUser delegateUser = new DefaultOidcUser(
+                AuthorityUtils.createAuthorityList("ROLE_USER"),
+                idToken);
+
+        @SuppressWarnings("unchecked")
+        OAuth2UserService<OidcUserRequest, OidcUser> delegate = mock(OAuth2UserService.class);
+        OidcUserRequest request = createOidcUserRequest(idToken);
+        when(delegate.loadUser(request)).thenReturn(delegateUser);
+
+        CognitoOidcUserService oidcUserService = createCognitoOidcUserService(
+                new AppUserProvisioningService(repository, txManager),
+                delegate);
+
+        assertThatThrownBy(() -> oidcUserService.loadUser(request))
+                .isInstanceOf(InactiveUserException.class);
+        assertThat(inactiveUser.getStatus()).isEqualTo(AppUserStatus.INACTIVE);
         verify(repository, never()).saveAndFlush(any());
     }
 

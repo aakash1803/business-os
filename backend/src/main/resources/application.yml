@@ -61,7 +61,7 @@ management:
 spring:
   config:
     activate:
-      on-profile: "!test"
+      on-profile: "!test & !integration"
   security:
     oauth2:
       client:

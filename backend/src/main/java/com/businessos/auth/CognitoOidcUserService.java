@@ -2,6 +2,7 @@ package com.businessos.auth;
 
 import com.businessos.user.AppUser;
 import com.businessos.user.AppUserProvisioningService;
+import com.businessos.user.AppUserStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
@@ -29,7 +30,7 @@ public class CognitoOidcUserService implements OAuth2UserService<OidcUserRequest
         this(appUserProvisioningService, new OidcUserService());
     }
 
-    CognitoOidcUserService(
+    public CognitoOidcUserService(
             AppUserProvisioningService appUserProvisioningService,
             OAuth2UserService<OidcUserRequest, OidcUser> delegate) {
         this.appUserProvisioningService = appUserProvisioningService;
@@ -60,6 +61,10 @@ public class CognitoOidcUserService implements OAuth2UserService<OidcUserRequest
                 cognitoSub,
                 email,
                 oidcUser.getFullName());
+
+        if (appUser.getStatus() != AppUserStatus.ACTIVE) {
+            throw new InactiveUserException(appUser.getId());
+        }
 
         return new CognitoOidcUser(appUser.getId(), oidcUser);
     }

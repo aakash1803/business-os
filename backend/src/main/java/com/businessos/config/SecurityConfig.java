@@ -1,10 +1,15 @@
 package com.businessos.config;
 
+import com.businessos.auth.AuthenticatedUserPrincipal;
 import com.businessos.auth.CognitoOidcUserService;
+import com.businessos.auth.InactiveUserException;
+import com.businessos.user.AppUserRepository;
+import com.businessos.user.AppUserStatus;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.List;
 import org.slf4j.Logger;
@@ -16,12 +21,15 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -48,12 +56,15 @@ public class SecurityConfig {
             HttpSecurity http,
             ClientRegistrationRepository clientRegistrationRepository,
             AuthProperties authProperties,
-            ObjectProvider<CognitoOidcUserService> cognitoOidcUserServiceProvider)
+            ObjectProvider<CognitoOidcUserService> cognitoOidcUserServiceProvider,
+            ObjectProvider<AppUserRepository> appUserRepositoryProvider)
             throws Exception {
         CognitoOidcUserService cognitoOidcUserService =
                 cognitoOidcUserServiceProvider.getIfAvailable();
+        AppUserRepository appUserRepository =
+                appUserRepositoryProvider.getIfAvailable();
 
-        return http
+        http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource(authProperties)))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository(authProperties))
@@ -80,13 +91,21 @@ public class SecurityConfig {
                                         exception.getClass().getName(),
                                         exception.getMessage(),
                                         exception);
-                                response.sendRedirect(buildFailureRedirectUrl(authProperties.frontendUrl()));
+                                String errorCode = exception instanceof InactiveUserException
+                                        ? "user_inactive"
+                                        : "login_failed";
+                                response.sendRedirect(buildFailureRedirectUrl(authProperties.frontendUrl(), errorCode));
                             });
                     if (cognitoOidcUserService != null) {
                         oauth2.userInfoEndpoint(userInfo -> userInfo.oidcUserService(cognitoOidcUserService));
                     }
-                })
-                .build();
+                });
+
+        if (appUserRepository != null) {
+            http.addFilterBefore(new ActiveUserCheckFilter(appUserRepository), AuthorizationFilter.class);
+        }
+
+        return http.build();
     }
 
     @Bean
@@ -123,11 +142,54 @@ public class SecurityConfig {
         return repository;
     }
 
-    private static String buildFailureRedirectUrl(String frontendUrl) {
+    private static String buildFailureRedirectUrl(String frontendUrl, String errorCode) {
         return UriComponentsBuilder.fromUriString(frontendUrl)
-                .replaceQueryParam("authError", "login_failed")
+                .replaceQueryParam("authError", errorCode)
                 .build()
                 .toUriString();
+    }
+
+    /**
+     * Rejects requests from authenticated sessions whose local {@code AppUser} is no longer active.
+     */
+    private static final class ActiveUserCheckFilter extends OncePerRequestFilter {
+
+        private final AppUserRepository appUserRepository;
+
+        private ActiveUserCheckFilter(AppUserRepository appUserRepository) {
+            this.appUserRepository = appUserRepository;
+        }
+
+        @Override
+        protected boolean shouldNotFilter(HttpServletRequest request) {
+            String path = request.getRequestURI();
+            return path == null
+                    || !path.startsWith("/api/")
+                    || "/api/auth/csrf".equals(path)
+                    || "/api/auth/logout".equals(path);
+        }
+
+        @Override
+        protected void doFilterInternal(
+                HttpServletRequest request,
+                HttpServletResponse response,
+                FilterChain filterChain)
+                throws ServletException, IOException {
+            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+            if (authentication != null
+                    && authentication.isAuthenticated()
+                    && authentication.getPrincipal() instanceof AuthenticatedUserPrincipal localUser
+                    && !appUserRepository.existsByIdAndStatus(localUser.getUserId(), AppUserStatus.ACTIVE)) {
+                SecurityContextHolder.clearContext();
+                HttpSession session = request.getSession(false);
+                if (session != null) {
+                    session.invalidate();
+                }
+                response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "User account is inactive");
+                return;
+            }
+            filterChain.doFilter(request, response);
+        }
     }
 
     /**

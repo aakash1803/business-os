@@ -1,0 +1,42 @@
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5433/business_os}
+    username: ${SPRING_DATASOURCE_USERNAME:business_os}
+    password: ${SPRING_DATASOURCE_PASSWORD:business_os}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  security:
+    oauth2:
+      client:
+        registration:
+          cognito:
+            client-id: test-client-id
+            client-secret: test-client-secret
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+        provider:
+          cognito:
+            authorization-uri: https://test.auth.ap-south-1.amazoncognito.com/oauth2/authorize
+            token-uri: https://test.auth.ap-south-1.amazoncognito.com/oauth2/token
+            jwk-set-uri: https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_test/.well-known/jwks.json
+            user-info-uri: https://test.auth.ap-south-1.amazoncognito.com/oauth2/userInfo
+            user-name-attribute: sub
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
+
+app:
+  auth:
+    frontend-origin: http://localhost:5173
+    frontend-url: http://localhost:5173/
+    cognito-domain: https://test.auth.ap-south-1.amazoncognito.com
+    logout-redirect-uri: http://localhost:5173/
+    cookie-secure: false

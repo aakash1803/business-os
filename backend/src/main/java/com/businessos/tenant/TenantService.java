@@ -157,6 +157,19 @@ public class TenantService {
         return toTenantConfigurationDto(saved);
     }
 
+    public TenantRole requireActiveMembership(UUID userId, UUID tenantId) {
+        return requireActiveTenantAndMembership(userId, tenantId).membership().getRole();
+    }
+
+    public TenantRole requireActiveMembershipWithRoles(
+            UUID userId,
+            UUID tenantId,
+            Set<TenantRole> allowedRoles) {
+        return requireActiveTenantMembershipWithRoles(userId, tenantId, allowedRoles)
+                .membership()
+                .getRole();
+    }
+
     private AppUser requireActiveUser(UUID userId) {
         AppUser user = appUserRepository.findById(userId)
                 .orElseThrow(() -> new AuthenticationCredentialsNotFoundException(

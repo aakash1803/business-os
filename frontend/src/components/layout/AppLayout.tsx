@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   Settings,
+  Users,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -44,19 +45,27 @@ export function AppLayout() {
             label: 'Overview',
             to: `/workspaces/${activeWorkspace.tenantId}`,
             icon: LayoutDashboard,
+            end: true,
+          },
+          {
+            label: 'Customers',
+            to: `/workspaces/${activeWorkspace.tenantId}/customers`,
+            icon: Users,
+            end: false,
           },
           {
             label: 'Business Settings',
             to: `/workspaces/${activeWorkspace.tenantId}/settings`,
             icon: Settings,
+            end: true,
           },
           ...(workspaces.length > 1
-            ? [{ label: 'Workspaces', to: '/workspaces', icon: Building2 }]
+            ? [{ label: 'Workspaces', to: '/workspaces', icon: Building2, end: true }]
             : []),
         ]
       : workspaces.length === 0 && workspacesQuery.isSuccess
-        ? [{ label: 'Onboarding', to: '/onboarding', icon: Building2 }]
-        : [{ label: 'Workspaces', to: '/', icon: Building2 }];
+        ? [{ label: 'Onboarding', to: '/onboarding', icon: Building2, end: true }]
+        : [{ label: 'Workspaces', to: '/', icon: Building2, end: true }];
 
   const headerTitle = activeWorkspace !== null ? activeWorkspace.name : 'Workspaces';
   const sidebarFooterText =
@@ -100,7 +109,7 @@ export function AppLayout() {
             <NavLink
               key={item.to}
               to={item.to}
-              end
+              end={item.end}
               className={({ isActive }) =>
                 cn(
                   'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
@@ -151,7 +160,7 @@ export function AppLayout() {
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  end
+                  end={item.end}
                   onClick={() => setMobileMenuOpen(false)}
                   className={({ isActive }) =>
                     cn(

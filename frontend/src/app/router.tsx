@@ -2,6 +2,9 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
+import { CustomerCreatePage } from '@/features/customers/CustomerCreatePage';
+import { CustomerDetailPage } from '@/features/customers/CustomerDetailPage';
+import { CustomersPage } from '@/features/customers/CustomersPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { BusinessSettingsPage } from '@/features/settings/BusinessSettingsPage';
 import { WorkspaceEntryPage } from '@/features/workspaces/WorkspaceEntryPage';
@@ -18,6 +21,9 @@ export function AppRouter() {
           <Route path="/onboarding" element={<WorkspaceOnboardingPage />} />
           <Route path="/workspaces" element={<WorkspaceSelectorPage />} />
           <Route path="/workspaces/:tenantId" element={<DashboardPage />} />
+          <Route path="/workspaces/:tenantId/customers" element={<CustomersPage />} />
+          <Route path="/workspaces/:tenantId/customers/new" element={<CustomerCreatePage />} />
+          <Route path="/workspaces/:tenantId/customers/:customerId" element={<CustomerDetailPage />} />
           <Route path="/workspaces/:tenantId/settings" element={<BusinessSettingsPage />} />
         </Route>
       </Route>

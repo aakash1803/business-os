@@ -443,20 +443,75 @@ describe('workspace UI states', () => {
     assert.match(existingHtml, /Back to workspaces/);
   });
 
-  it('renders workspace selection screen with explicit tenantId links and Create Business action', () => {
-    const client = createQueryClientWithData([WORKSPACE_ONE, WORKSPACE_TWO]);
-    const html = renderProtectedView('/workspaces', client);
+  it('renders workspace selection screen for single and multiple businesses with Create Another Business action', () => {
+    const singleClient = createQueryClientWithData([WORKSPACE_ONE]);
+    const singleSelectorHtml = renderProtectedView('/workspaces', singleClient);
+
+    assert.match(singleSelectorHtml, /Select a workspace/);
+    assert.match(singleSelectorHtml, /Glow Studio/);
+    assert.match(singleSelectorHtml, new RegExp(`href="/workspaces/${WORKSPACE_ONE.tenantId}"`));
+    assert.match(singleSelectorHtml, /href="\/onboarding"[^>]*>.*Create Another Business/);
+
+    const multiClient = createQueryClientWithData([WORKSPACE_ONE, WORKSPACE_TWO]);
+    const html = renderProtectedView('/workspaces', multiClient);
 
     assert.match(html, /Select a workspace/);
     assert.match(html, /Glow Studio/);
     assert.match(html, /Daily Dabba/);
     assert.match(html, new RegExp(`/workspaces/${WORKSPACE_ONE.tenantId}`));
     assert.match(html, new RegExp(`/workspaces/${WORKSPACE_TWO.tenantId}`));
-    assert.match(html, /href="\/onboarding"[^>]*>.*Create Business/);
+    assert.match(html, /href="\/onboarding"[^>]*>.*Create Another Business/);
 
-    const onboardingHtml = renderProtectedView('/onboarding', client);
+    const onboardingHtml = renderProtectedView('/onboarding', multiClient);
     assert.match(onboardingHtml, /Create a new business/);
+    assert.match(onboardingHtml, /href="\/workspaces"[^>]*>.*Back to workspaces/);
     assert.match(onboardingHtml, /Create business/);
+  });
+
+  it('always renders Workspaces navigation item linking to /workspaces in AppLayout across zero, single, and multiple workspaces', () => {
+    const emptyHtml = renderWithAppLayout('/onboarding', createQueryClientWithData([]));
+    assert.match(emptyHtml, /href="\/workspaces"[^>]*>.*Workspaces/);
+
+    const singleWorkspaceHtml = renderWithAppLayout(
+      `/workspaces/${WORKSPACE_ONE.tenantId}`,
+      createQueryClientWithData([WORKSPACE_ONE]),
+    );
+    assert.match(singleWorkspaceHtml, /href="\/workspaces"[^>]*>.*Workspaces/);
+    assert.match(singleWorkspaceHtml, />Overview</);
+    assert.match(singleWorkspaceHtml, />Customers</);
+    assert.match(singleWorkspaceHtml, />Business Settings</);
+
+    const multiWorkspaceHtml = renderWithAppLayout(
+      `/workspaces/${WORKSPACE_TWO.tenantId}`,
+      createQueryClientWithData([WORKSPACE_ONE, WORKSPACE_TWO]),
+    );
+    assert.match(multiWorkspaceHtml, /href="\/workspaces"[^>]*>.*Workspaces/);
+  });
+
+  it('preserves automatic root entry routing for zero, single, and multiple workspaces', () => {
+    // WorkspaceEntryPage renders <Navigate> (empty SSR markup) using resolveWorkspaceRoute,
+    // while /workspaces only redirects on zero workspaces and renders selector for 1+.
+    assert.equal(renderProtectedView('/', createQueryClientWithData([])), '');
+    assert.equal(renderProtectedView('/', createQueryClientWithData([WORKSPACE_ONE])), '');
+    assert.equal(
+      renderProtectedView('/', createQueryClientWithData([WORKSPACE_ONE, WORKSPACE_TWO])),
+      '',
+    );
+    assert.equal(renderProtectedView('/workspaces', createQueryClientWithData([])), '');
+
+    assert.deepEqual(resolveWorkspaceRoute([]), {
+      kind: 'empty',
+      redirectTo: '/onboarding',
+    });
+    assert.deepEqual(resolveWorkspaceRoute([WORKSPACE_ONE]), {
+      kind: 'single',
+      workspace: WORKSPACE_ONE,
+      redirectTo: `/workspaces/${WORKSPACE_ONE.tenantId}`,
+    });
+    assert.deepEqual(resolveWorkspaceRoute([WORKSPACE_ONE, WORKSPACE_TWO]), {
+      kind: 'multiple',
+      redirectTo: '/workspaces',
+    });
   });
 
   it('renders explicit tenant dashboard for single workspace and handles unknown tenantId safely', () => {

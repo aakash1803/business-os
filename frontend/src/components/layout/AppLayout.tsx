@@ -37,8 +37,15 @@ export function AppLayout() {
   const workspaces = workspacesQuery.isError ? [] : (workspacesQuery.data ?? []);
   const activeWorkspace = findWorkspaceByTenantId(workspaces, tenantId);
 
+  const workspacesNavItem = {
+    label: 'Workspaces',
+    to: '/workspaces',
+    icon: Building2,
+    end: true,
+  };
+
   const navigationItems = workspacesQuery.isError
-    ? []
+    ? [workspacesNavItem]
     : activeWorkspace !== null
       ? [
           {
@@ -59,13 +66,9 @@ export function AppLayout() {
             icon: Settings,
             end: true,
           },
-          ...(workspaces.length > 1
-            ? [{ label: 'Workspaces', to: '/workspaces', icon: Building2, end: true }]
-            : []),
+          workspacesNavItem,
         ]
-      : workspaces.length === 0 && workspacesQuery.isSuccess
-        ? [{ label: 'Onboarding', to: '/onboarding', icon: Building2, end: true }]
-        : [{ label: 'Workspaces', to: '/', icon: Building2, end: true }];
+      : [workspacesNavItem];
 
   const headerTitle = activeWorkspace !== null ? activeWorkspace.name : 'Workspaces';
   const sidebarFooterText =

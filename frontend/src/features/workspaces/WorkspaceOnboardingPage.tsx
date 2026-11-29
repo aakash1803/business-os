@@ -215,7 +215,7 @@ export function WorkspaceOnboardingPage() {
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
               {hasExistingWorkspaces ? (
                 <Link
-                  to="/"
+                  to="/workspaces"
                   className={cn(
                     buttonVariants({ variant: 'ghost' }),
                     isSubmitting && 'pointer-events-none opacity-50',

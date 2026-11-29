@@ -16,7 +16,6 @@ import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
   formatBusinessType,
   formatTenantRole,
-  resolveWorkspaceRoute,
   retryWorkspaceQuery,
 } from '@/features/workspaces/workspace-state';
 import {
@@ -49,9 +48,8 @@ export function WorkspaceSelectorPage() {
   }
 
   const workspaces = workspacesQuery.data;
-  const resolution = resolveWorkspaceRoute(workspaces);
-  if (resolution.kind !== 'multiple') {
-    return <Navigate to={resolution.redirectTo} replace />;
+  if (workspaces.length === 0) {
+    return <Navigate to="/onboarding" replace />;
   }
 
   return (
@@ -69,7 +67,7 @@ export function WorkspaceSelectorPage() {
           className={cn(buttonVariants({ variant: 'default' }), 'self-start sm:self-auto')}
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          Create Business
+          Create Another Business
         </Link>
       </section>
 

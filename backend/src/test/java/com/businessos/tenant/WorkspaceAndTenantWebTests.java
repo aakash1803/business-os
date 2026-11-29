@@ -10,6 +10,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -200,6 +201,112 @@ class WorkspaceAndTenantWebTests {
         mockMvc.perform(get("/api/tenants/{tenantId}/context", forbiddenTenantId)
                         .with(authentication(localUserAuth(userId))))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void profileAndConfigurationRequireAuthenticationAndCsrf() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID tenantId = UUID.randomUUID();
+
+        mockMvc.perform(get("/api/tenants/{tenantId}/profile", tenantId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", tenantId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/tenants/{tenantId}/configuration", tenantId))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/tenants/{tenantId}/configuration", tenantId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"en\",\"timezone\":\"UTC\"}"))
+                .andExpect(status().isUnauthorized());
+
+        // Missing CSRF token -> 403
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", tenantId)
+                        .with(authentication(localUserAuth(userId)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/tenants/{tenantId}/configuration", tenantId)
+                        .with(authentication(localUserAuth(userId)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"en\",\"timezone\":\"UTC\"}"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(tenantService);
+    }
+
+    @Test
+    void profileAndConfigurationValidateInputsAndIgnoreBodyTenantId() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID pathTenantId = UUID.randomUUID();
+        UUID bodyTenantId = UUID.randomUUID();
+
+        // Invalid email -> 400
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", pathTenantId)
+                        .with(authentication(localUserAuth(userId)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"not-an-email\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Invalid website -> 400
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", pathTenantId)
+                        .with(authentication(localUserAuth(userId)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"website\":\"javascript:alert(1)\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Invalid country code -> 400
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", pathTenantId)
+                        .with(authentication(localUserAuth(userId)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"countryCode\":\"ZZ\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Invalid timezone -> 400
+        mockMvc.perform(put("/api/tenants/{tenantId}/configuration", pathTenantId)
+                        .with(authentication(localUserAuth(userId)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"en\",\"timezone\":\"Mars/Olympus\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Invalid language tag -> 400
+        mockMvc.perform(put("/api/tenants/{tenantId}/configuration", pathTenantId)
+                        .with(authentication(localUserAuth(userId)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"123-bad\",\"timezone\":\"UTC\"}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(tenantService);
+
+        // Body tenantId is ignored; path tenantId is passed to service
+        when(tenantService.updateTenantProfile(eq(userId), eq(pathTenantId), any(UpdateTenantProfileRequest.class)))
+                .thenReturn(new TenantProfileDto(
+                        pathTenantId, null, null, "hello@salon.test", "https://salon.test",
+                        null, null, null, null, null, "US"));
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", pathTenantId)
+                        .with(authentication(localUserAuth(userId)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "tenantId": "%s",
+                                  "email": "hello@salon.test",
+                                  "website": "https://salon.test",
+                                  "countryCode": "US"
+                                }
+                                """.formatted(bodyTenantId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tenantId").value(pathTenantId.toString()))
+                .andExpect(jsonPath("$.countryCode").value("US"));
     }
 
     private static Authentication localUserAuth(UUID userId) {

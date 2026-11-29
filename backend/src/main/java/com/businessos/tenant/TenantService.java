@@ -4,7 +4,10 @@ import com.businessos.common.ResourceNotFoundException;
 import com.businessos.user.AppUser;
 import com.businessos.user.AppUserRepository;
 import com.businessos.user.AppUserStatus;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.AccessDeniedException;
@@ -13,22 +16,37 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Business service for tenant workspace listing, onboarding creation, and membership validation.
+ * Business service for tenant onboarding, workspace authorization, profile, and configuration.
  */
 @Service
 @Profile("!test")
 public class TenantService {
 
+    /** Neutral language default initialized for new tenants regardless of region. */
+    public static final String DEFAULT_PREFERRED_LANGUAGE = "en";
+
+    /** Neutral timezone default initialized for new tenants regardless of region. */
+    public static final String DEFAULT_TIMEZONE = "UTC";
+
+    private static final Set<TenantRole> TENANT_SETTINGS_WRITE_ROLES =
+            EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN);
+
     private final TenantRepository tenantRepository;
     private final TenantMembershipRepository tenantMembershipRepository;
+    private final TenantProfileRepository tenantProfileRepository;
+    private final TenantConfigurationRepository tenantConfigurationRepository;
     private final AppUserRepository appUserRepository;
 
     public TenantService(
             TenantRepository tenantRepository,
             TenantMembershipRepository tenantMembershipRepository,
+            TenantProfileRepository tenantProfileRepository,
+            TenantConfigurationRepository tenantConfigurationRepository,
             AppUserRepository appUserRepository) {
         this.tenantRepository = tenantRepository;
         this.tenantMembershipRepository = tenantMembershipRepository;
+        this.tenantProfileRepository = tenantProfileRepository;
+        this.tenantConfigurationRepository = tenantConfigurationRepository;
         this.appUserRepository = appUserRepository;
     }
 
@@ -47,12 +65,7 @@ public class TenantService {
 
     @Transactional
     public WorkspaceDto createTenant(UUID userId, CreateTenantRequest request) {
-        AppUser user = appUserRepository.findById(userId)
-                .orElseThrow(() -> new AuthenticationCredentialsNotFoundException(
-                        "Authenticated local user not found"));
-        if (user.getStatus() != AppUserStatus.ACTIVE) {
-            throw new AccessDeniedException("User account is not active");
-        }
+        AppUser user = requireActiveUser(userId);
 
         Tenant tenant = new Tenant(
                 request.name().trim(),
@@ -67,11 +80,96 @@ public class TenantService {
                 TenantMembershipStatus.ACTIVE);
         TenantMembership savedMembership = tenantMembershipRepository.save(membership);
 
+        TenantConfiguration defaultConfiguration = new TenantConfiguration(
+                savedTenant.getId(),
+                DEFAULT_PREFERRED_LANGUAGE,
+                DEFAULT_TIMEZONE);
+        tenantConfigurationRepository.save(defaultConfiguration);
+
         return toWorkspaceDto(savedTenant, savedMembership);
     }
 
     @Transactional(readOnly = true)
     public WorkspaceDto getTenantContext(UUID userId, UUID tenantId) {
+        TenantAccess access = requireActiveTenantAndMembership(userId, tenantId);
+        return toWorkspaceDto(access.tenant(), access.membership());
+    }
+
+    @Transactional(readOnly = true)
+    public TenantProfileDto getTenantProfile(UUID userId, UUID tenantId) {
+        requireActiveTenantAndMembership(userId, tenantId);
+        return tenantProfileRepository.findByTenantId(tenantId)
+                .map(TenantService::toTenantProfileDto)
+                .orElseGet(() -> emptyTenantProfileDto(tenantId));
+    }
+
+    @Transactional
+    public TenantProfileDto updateTenantProfile(
+            UUID userId,
+            UUID tenantId,
+            UpdateTenantProfileRequest request) {
+        requireActiveTenantMembershipWithRoles(userId, tenantId, TENANT_SETTINGS_WRITE_ROLES);
+
+        TenantProfile profile = tenantProfileRepository.findByTenantId(tenantId)
+                .orElseGet(() -> new TenantProfile(tenantId));
+        profile.setDescription(trimToNull(request.description()));
+        profile.setPhone(trimToNull(request.phone()));
+        profile.setEmail(trimToNull(request.email()));
+        profile.setWebsite(trimToNull(request.website()));
+        profile.setAddressLine1(trimToNull(request.addressLine1()));
+        profile.setAddressLine2(trimToNull(request.addressLine2()));
+        profile.setCity(trimToNull(request.city()));
+        profile.setState(trimToNull(request.state()));
+        profile.setPostalCode(trimToNull(request.postalCode()));
+        profile.setCountryCode(normalizeCountryCode(request.countryCode()));
+
+        TenantProfile saved = tenantProfileRepository.save(profile);
+        return toTenantProfileDto(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public TenantConfigurationDto getTenantConfiguration(UUID userId, UUID tenantId) {
+        requireActiveTenantAndMembership(userId, tenantId);
+        return tenantConfigurationRepository.findByTenantId(tenantId)
+                .map(TenantService::toTenantConfigurationDto)
+                .orElseGet(() -> new TenantConfigurationDto(
+                        tenantId,
+                        DEFAULT_PREFERRED_LANGUAGE,
+                        DEFAULT_TIMEZONE));
+    }
+
+    @Transactional
+    public TenantConfigurationDto updateTenantConfiguration(
+            UUID userId,
+            UUID tenantId,
+            UpdateTenantConfigurationRequest request) {
+        requireActiveTenantMembershipWithRoles(userId, tenantId, TENANT_SETTINGS_WRITE_ROLES);
+
+        String preferredLanguage = request.preferredLanguage().trim();
+        String timezone = request.timezone().trim();
+
+        TenantConfiguration configuration = tenantConfigurationRepository.findByTenantId(tenantId)
+                .orElseGet(() -> new TenantConfiguration(tenantId, preferredLanguage, timezone));
+        configuration.setPreferredLanguage(preferredLanguage);
+        configuration.setTimezone(timezone);
+
+        TenantConfiguration saved = tenantConfigurationRepository.save(configuration);
+        return toTenantConfigurationDto(saved);
+    }
+
+    private AppUser requireActiveUser(UUID userId) {
+        AppUser user = appUserRepository.findById(userId)
+                .orElseThrow(() -> new AuthenticationCredentialsNotFoundException(
+                        "Authenticated local user not found"));
+        if (user.getStatus() != AppUserStatus.ACTIVE) {
+            throw new AccessDeniedException("User account is not active");
+        }
+        return user;
+    }
+
+    private TenantAccess requireActiveTenantAndMembership(UUID userId, UUID tenantId) {
+        requireActiveUser(userId);
+
         Tenant tenant = tenantRepository.findById(tenantId)
                 .filter(candidate -> candidate.getStatus() == TenantStatus.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
@@ -82,7 +180,19 @@ public class TenantService {
                 .orElseThrow(() -> new AccessDeniedException(
                         "User does not have active membership in this tenant"));
 
-        return toWorkspaceDto(tenant, membership);
+        return new TenantAccess(tenant, membership);
+    }
+
+    private TenantAccess requireActiveTenantMembershipWithRoles(
+            UUID userId,
+            UUID tenantId,
+            Set<TenantRole> allowedRoles) {
+        TenantAccess access = requireActiveTenantAndMembership(userId, tenantId);
+        if (!allowedRoles.contains(access.membership().getRole())) {
+            throw new AccessDeniedException(
+                    "Insufficient tenant role permissions for this operation");
+        }
+        return access;
     }
 
     private static WorkspaceDto toWorkspaceDto(Tenant tenant, TenantMembership membership) {
@@ -92,4 +202,47 @@ public class TenantService {
                 tenant.getBusinessType(),
                 membership.getRole());
     }
+
+    private static TenantProfileDto toTenantProfileDto(TenantProfile profile) {
+        return new TenantProfileDto(
+                profile.getTenantId(),
+                profile.getDescription(),
+                profile.getPhone(),
+                profile.getEmail(),
+                profile.getWebsite(),
+                profile.getAddressLine1(),
+                profile.getAddressLine2(),
+                profile.getCity(),
+                profile.getState(),
+                profile.getPostalCode(),
+                profile.getCountryCode());
+    }
+
+    private static TenantProfileDto emptyTenantProfileDto(UUID tenantId) {
+        return new TenantProfileDto(
+                tenantId, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    private static TenantConfigurationDto toTenantConfigurationDto(
+            TenantConfiguration configuration) {
+        return new TenantConfigurationDto(
+                configuration.getTenantId(),
+                configuration.getPreferredLanguage(),
+                configuration.getTimezone());
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String normalizeCountryCode(String value) {
+        String trimmed = trimToNull(value);
+        return trimmed != null ? trimmed.toUpperCase(Locale.ROOT) : null;
+    }
+
+    private record TenantAccess(Tenant tenant, TenantMembership membership) {}
 }

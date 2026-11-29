@@ -12,6 +12,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -37,6 +38,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextImpl;
@@ -73,6 +75,12 @@ class WorkspaceAndTenantIntegrationTests {
     private TenantMembershipRepository tenantMembershipRepository;
 
     @Autowired
+    private TenantProfileRepository tenantProfileRepository;
+
+    @MockitoSpyBean
+    private TenantConfigurationRepository tenantConfigurationRepository;
+
+    @Autowired
     private TenantService tenantService;
 
     @Autowired
@@ -89,6 +97,8 @@ class WorkspaceAndTenantIntegrationTests {
 
     @AfterEach
     void cleanupDatabase() {
+        tenantProfileRepository.deleteAllInBatch();
+        tenantConfigurationRepository.deleteAllInBatch();
         tenantMembershipRepository.deleteAllInBatch();
         tenantRepository.deleteAllInBatch();
         appUserRepository.deleteAllInBatch();
@@ -307,6 +317,323 @@ class WorkspaceAndTenantIntegrationTests {
         mockMvc.perform(get("/api/auth/me").session(meSession))
                 .andExpect(status().isUnauthorized());
         assertThat(meSession.isInvalid()).isTrue();
+    }
+
+    @Test
+    void createTenantInitializesNeutralConfigurationDefaultsAndRollsBackOnConfigurationFailure()
+            throws Exception {
+        AppUser owner = saveUser("sub-cfg-init-" + UUID.randomUUID(), "cfg-init@businessos.io", "Owner");
+
+        String responseJson = mockMvc.perform(post("/api/tenants")
+                        .with(authentication(localUserAuth(owner)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Global Salon","businessType":"SALON"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        UUID tenantId = UUID.fromString(
+                com.jayway.jsonpath.JsonPath.read(responseJson, "$.tenantId"));
+
+        TenantConfiguration config = tenantConfigurationRepository.findByTenantId(tenantId).orElseThrow();
+        assertThat(config.getPreferredLanguage()).isEqualTo("en");
+        assertThat(config.getTimezone()).isEqualTo("UTC");
+        assertThat(config.getCreatedBy()).isEqualTo(owner.getId());
+        assertThat(config.getUpdatedBy()).isEqualTo(owner.getId());
+        assertThat(tenantProfileRepository.findByTenantId(tenantId)).isEmpty();
+
+        // Configuration persistence failure must roll back Tenant and TenantMembership
+        doThrow(new DataIntegrityViolationException("Simulated configuration failure"))
+                .when(tenantConfigurationRepository)
+                .save(any(TenantConfiguration.class));
+
+        assertThatThrownBy(() -> tenantService.createTenant(
+                owner.getId(),
+                new CreateTenantRequest("Rollback Salon", BusinessType.SALON)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(tenantRepository.findAll()).hasSize(1);
+        assertThat(tenantMembershipRepository.findAll()).hasSize(1);
+    }
+
+    @Test
+    void profileAndConfigurationCrudEnforcesOptionalFieldsValidationAndAuditMetadata()
+            throws Exception {
+        AppUser owner = saveUser("sub-prof-crud-" + UUID.randomUUID(), "crud@businessos.io", "Owner");
+        WorkspaceDto created = tenantService.createTenant(
+                owner.getId(),
+                new CreateTenantRequest("Studio Alpha", BusinessType.SALON));
+        UUID tenantId = created.tenantId();
+
+        // Initially profile GET succeeds with null optional fields without persisting duplicate rows
+        mockMvc.perform(get("/api/tenants/{tenantId}/profile", tenantId)
+                        .with(authentication(localUserAuth(owner))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tenantId").value(tenantId.toString()))
+                .andExpect(jsonPath("$.description").doesNotExist())
+                .andExpect(jsonPath("$.email").doesNotExist());
+
+        // Initially configuration GET returns neutral defaults initialized during creation
+        mockMvc.perform(get("/api/tenants/{tenantId}/configuration", tenantId)
+                        .with(authentication(localUserAuth(owner))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tenantId").value(tenantId.toString()))
+                .andExpect(jsonPath("$.preferredLanguage").value("en"))
+                .andExpect(jsonPath("$.timezone").value("UTC"));
+
+        // PUT profile with partial optional fields (countryCode normalized to uppercase, nulls preserved)
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", tenantId)
+                        .with(authentication(localUserAuth(owner)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "description": "  Neighborhood hair & beauty studio  ",
+                                  "email": "hello@studioalpha.com",
+                                  "website": "https://studioalpha.com",
+                                  "city": "Austin",
+                                  "countryCode": "us"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tenantId").value(tenantId.toString()))
+                .andExpect(jsonPath("$.description").value("Neighborhood hair & beauty studio"))
+                .andExpect(jsonPath("$.email").value("hello@studioalpha.com"))
+                .andExpect(jsonPath("$.website").value("https://studioalpha.com"))
+                .andExpect(jsonPath("$.city").value("Austin"))
+                .andExpect(jsonPath("$.countryCode").value("US"))
+                .andExpect(jsonPath("$.phone").doesNotExist());
+
+        // Second PUT updates existing single record rather than duplicating rows
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", tenantId)
+                        .with(authentication(localUserAuth(owner)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "phone": "+1-512-555-0199"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phone").value("+1-512-555-0199"))
+                .andExpect(jsonPath("$.email").doesNotExist());
+        assertThat(tenantProfileRepository.findAll()).hasSize(1);
+        TenantProfile persistedProfile = tenantProfileRepository.findByTenantId(tenantId).orElseThrow();
+        assertThat(persistedProfile.getCreatedBy()).isEqualTo(owner.getId());
+        assertThat(persistedProfile.getUpdatedBy()).isEqualTo(owner.getId());
+
+        // PUT configuration updates existing configuration row cleanly without duplicates
+        mockMvc.perform(put("/api/tenants/{tenantId}/configuration", tenantId)
+                        .with(authentication(localUserAuth(owner)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "preferredLanguage": "en-US",
+                                  "timezone": "America/Chicago"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preferredLanguage").value("en-US"))
+                .andExpect(jsonPath("$.timezone").value("America/Chicago"));
+        assertThat(tenantConfigurationRepository.findAll()).hasSize(1);
+
+        // Unique constraints prevent duplicate tenant_profile / tenant_configuration per tenant in Postgres
+        assertThatThrownBy(() -> tenantProfileRepository.saveAndFlush(new TenantProfile(tenantId)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> tenantConfigurationRepository.saveAndFlush(
+                new TenantConfiguration(tenantId, "en", "UTC")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void profileAndConfigurationEnforceAuthorizationAndCrossTenantIsolation() throws Exception {
+        AppUser ownerA = saveUser("sub-iso-a-" + UUID.randomUUID(), "ownera@businessos.io", "Owner A");
+        AppUser ownerB = saveUser("sub-iso-b-" + UUID.randomUUID(), "ownerb@businessos.io", "Owner B");
+        AppUser suspendedUser = saveUser("sub-iso-susp-" + UUID.randomUUID(), "suspiso@businessos.io", "Suspended");
+        AppUser inactiveUser = appUserRepository.saveAndFlush(new AppUser(
+                "sub-iso-inact-" + UUID.randomUUID(),
+                "inactiso@businessos.io",
+                "Inactive",
+                AppUserStatus.INACTIVE));
+
+        WorkspaceDto tenantA = tenantService.createTenant(
+                ownerA.getId(), new CreateTenantRequest("Tenant A", BusinessType.SALON));
+        WorkspaceDto tenantB = tenantService.createTenant(
+                ownerB.getId(), new CreateTenantRequest("Tenant B", BusinessType.TIFFIN));
+        Tenant inactiveTenant = saveTenant("Closed Biz", BusinessType.OTHER, TenantStatus.INACTIVE);
+
+        Tenant tenantAEntity = tenantRepository.findById(tenantA.tenantId()).orElseThrow();
+        tenantMembershipRepository.saveAllAndFlush(List.of(
+                new TenantMembership(tenantAEntity, suspendedUser, TenantRole.STAFF, TenantMembershipStatus.SUSPENDED),
+                new TenantMembership(inactiveTenant, ownerA, TenantRole.OWNER, TenantMembershipStatus.ACTIVE)));
+
+        // Unauthenticated -> 401
+        mockMvc.perform(get("/api/tenants/{tenantId}/profile", tenantA.tenantId()))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/tenants/{tenantId}/configuration", tenantA.tenantId()))
+                .andExpect(status().isUnauthorized());
+
+        // Inactive user -> 401
+        mockMvc.perform(get("/api/tenants/{tenantId}/profile", tenantA.tenantId())
+                        .with(authentication(localUserAuth(inactiveUser))))
+                .andExpect(status().isUnauthorized());
+
+        // Non-member (Owner B accessing Tenant A) -> 403
+        mockMvc.perform(get("/api/tenants/{tenantId}/profile", tenantA.tenantId())
+                        .with(authentication(localUserAuth(ownerB))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/tenants/{tenantId}/configuration", tenantA.tenantId())
+                        .with(authentication(localUserAuth(ownerB)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"fr\",\"timezone\":\"Europe/Paris\"}"))
+                .andExpect(status().isForbidden());
+
+        // Suspended membership -> 403
+        mockMvc.perform(get("/api/tenants/{tenantId}/configuration", tenantA.tenantId())
+                        .with(authentication(localUserAuth(suspendedUser))))
+                .andExpect(status().isForbidden());
+
+        // Inactive tenant (even for active OWNER) -> 404
+        mockMvc.perform(get("/api/tenants/{tenantId}/profile", inactiveTenant.getId())
+                        .with(authentication(localUserAuth(ownerA))))
+                .andExpect(status().isNotFound());
+
+        // Body tenantId spoofing cannot mutate Tenant B when calling Tenant A endpoint
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", tenantA.tenantId())
+                        .with(authentication(localUserAuth(ownerA)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "tenantId": "%s",
+                                  "description": "Tenant A Only"
+                                }
+                                """.formatted(tenantB.tenantId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tenantId").value(tenantA.tenantId().toString()))
+                .andExpect(jsonPath("$.description").value("Tenant A Only"));
+
+        assertThat(tenantProfileRepository.findByTenantId(tenantB.tenantId())).isEmpty();
+        assertThat(tenantConfigurationRepository.findByTenantId(tenantA.tenantId()))
+                .get()
+                .extracting(TenantConfiguration::getTimezone)
+                .isEqualTo("UTC");
+    }
+
+    @Test
+    void roleBasedWriteAuthorizationAllowsOwnerAndAdminAndRejectsManagerAndStaff() throws Exception {
+        AppUser owner = saveUser("sub-rbac-owner-" + UUID.randomUUID(), "rbac-owner@businessos.io", "Owner");
+        AppUser admin = saveUser("sub-rbac-admin-" + UUID.randomUUID(), "rbac-admin@businessos.io", "Admin");
+        AppUser manager = saveUser("sub-rbac-mgr-" + UUID.randomUUID(), "rbac-mgr@businessos.io", "Manager");
+        AppUser staff = saveUser("sub-rbac-staff-" + UUID.randomUUID(), "rbac-staff@businessos.io", "Staff");
+
+        WorkspaceDto workspace = tenantService.createTenant(
+                owner.getId(), new CreateTenantRequest("RBAC Salon", BusinessType.SALON));
+        UUID tenantId = workspace.tenantId();
+        Tenant tenant = tenantRepository.findById(tenantId).orElseThrow();
+
+        tenantMembershipRepository.saveAllAndFlush(List.of(
+                new TenantMembership(tenant, admin, TenantRole.ADMIN, TenantMembershipStatus.ACTIVE),
+                new TenantMembership(tenant, manager, TenantRole.MANAGER, TenantMembershipStatus.ACTIVE),
+                new TenantMembership(tenant, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE)));
+
+        // All four active roles can GET profile and configuration (200 OK)
+        for (AppUser member : List.of(owner, admin, manager, staff)) {
+            mockMvc.perform(get("/api/tenants/{tenantId}/profile", tenantId)
+                            .with(authentication(localUserAuth(member))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.tenantId").value(tenantId.toString()));
+
+            mockMvc.perform(get("/api/tenants/{tenantId}/configuration", tenantId)
+                            .with(authentication(localUserAuth(member))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.tenantId").value(tenantId.toString()));
+        }
+
+        // OWNER can PUT profile and configuration (200 OK)
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", tenantId)
+                        .with(authentication(localUserAuth(owner)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"Updated by OWNER\",\"countryCode\":\"US\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Updated by OWNER"));
+
+        mockMvc.perform(put("/api/tenants/{tenantId}/configuration", tenantId)
+                        .with(authentication(localUserAuth(owner)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"en-US\",\"timezone\":\"America/New_York\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.timezone").value("America/New_York"));
+
+        // ADMIN can PUT profile and configuration (200 OK)
+        mockMvc.perform(put("/api/tenants/{tenantId}/profile", tenantId)
+                        .with(authentication(localUserAuth(admin)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"Updated by ADMIN\",\"countryCode\":\"CA\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Updated by ADMIN"))
+                .andExpect(jsonPath("$.countryCode").value("CA"));
+
+        mockMvc.perform(put("/api/tenants/{tenantId}/configuration", tenantId)
+                        .with(authentication(localUserAuth(admin)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLanguage\":\"fr-CA\",\"timezone\":\"America/Toronto\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preferredLanguage").value("fr-CA"))
+                .andExpect(jsonPath("$.timezone").value("America/Toronto"));
+
+        // MANAGER and STAFF are forbidden from PUT profile and configuration via HTTP (403 Forbidden)
+        for (AppUser readOnlyMember : List.of(manager, staff)) {
+            mockMvc.perform(put("/api/tenants/{tenantId}/profile", tenantId)
+                            .with(authentication(localUserAuth(readOnlyMember)))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"description\":\"Blocked update\"}"))
+                    .andExpect(status().isForbidden());
+
+            mockMvc.perform(put("/api/tenants/{tenantId}/configuration", tenantId)
+                            .with(authentication(localUserAuth(readOnlyMember)))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"preferredLanguage\":\"de\",\"timezone\":\"Europe/Berlin\"}"))
+                    .andExpect(status().isForbidden());
+        }
+
+        // Direct TenantService calls also enforce OWNER/ADMIN for writes
+        UpdateTenantProfileRequest directProfileUpdate = new UpdateTenantProfileRequest(
+                "Direct bypass attempt", null, null, null, null, null, null, null, null, null);
+        UpdateTenantConfigurationRequest directConfigUpdate =
+                new UpdateTenantConfigurationRequest("de", "Europe/Berlin");
+
+        for (AppUser readOnlyMember : List.of(manager, staff)) {
+            assertThatThrownBy(() ->
+                            tenantService.updateTenantProfile(readOnlyMember.getId(), tenantId, directProfileUpdate))
+                    .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() ->
+                            tenantService.updateTenantConfiguration(
+                                    readOnlyMember.getId(), tenantId, directConfigUpdate))
+                    .isInstanceOf(AccessDeniedException.class);
+        }
+
+        // Verify persisted state was not altered by rejected MANAGER/STAFF attempts
+        assertThat(tenantProfileRepository.findByTenantId(tenantId))
+                .get()
+                .extracting(TenantProfile::getDescription)
+                .isEqualTo("Updated by ADMIN");
+        assertThat(tenantConfigurationRepository.findByTenantId(tenantId))
+                .get()
+                .extracting(TenantConfiguration::getTimezone)
+                .isEqualTo("America/Toronto");
     }
 
     private OidcUser loadViaCognitoOidcService(AppUser user) {

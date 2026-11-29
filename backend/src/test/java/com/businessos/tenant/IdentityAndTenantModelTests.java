@@ -12,6 +12,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.util.Arrays;
@@ -153,6 +154,8 @@ class IdentityAndTenantModelTests {
                     .addAnnotatedClass(AppUser.class)
                     .addAnnotatedClass(Tenant.class)
                     .addAnnotatedClass(TenantMembership.class)
+                    .addAnnotatedClass(TenantProfile.class)
+                    .addAnnotatedClass(TenantConfiguration.class)
                     .buildMetadata();
 
             PersistentClass membershipMapping =
@@ -177,8 +180,63 @@ class IdentityAndTenantModelTests {
 
             assertThat(membershipMapping.getTable().getUniqueKey("uk_tenant_membership_tenant_user"))
                     .isNotNull();
+
+            PersistentClass profileMapping =
+                    metadata.getEntityBinding(TenantProfile.class.getName());
+            assertThat(profileMapping).isNotNull();
+            assertThat(profileMapping.getTable().getUniqueKey("uk_tenant_profile_tenant_id"))
+                    .isNotNull();
+
+            PersistentClass configMapping =
+                    metadata.getEntityBinding(TenantConfiguration.class.getName());
+            assertThat(configMapping).isNotNull();
+            assertThat(configMapping.getTable().getUniqueKey("uk_tenant_configuration_tenant_id"))
+                    .isNotNull();
         } finally {
             StandardServiceRegistryBuilder.destroy(registry);
         }
+    }
+
+    @Test
+    void tenantProfileAndConfigurationExtendTenantBaseEntityWithForeignKeysAndUniqueConstraints()
+            throws NoSuchFieldException {
+        assertThat(TenantBaseEntity.class).isAssignableFrom(TenantProfile.class);
+        assertThat(TenantBaseEntity.class).isAssignableFrom(TenantConfiguration.class);
+
+        Table profileTable = TenantProfile.class.getAnnotation(Table.class);
+        assertThat(profileTable.name()).isEqualTo("tenant_profile");
+        assertThat(Arrays.stream(profileTable.uniqueConstraints())
+                .map(UniqueConstraint::columnNames)
+                .toList())
+                .containsExactly(new String[] {"tenant_id"});
+
+        OneToOne profileTenantAssoc =
+                TenantProfile.class.getDeclaredField("tenant").getAnnotation(OneToOne.class);
+        assertThat(profileTenantAssoc).isNotNull();
+        assertThat(profileTenantAssoc.optional()).isFalse();
+        JoinColumn profileJoin =
+                TenantProfile.class.getDeclaredField("tenant").getAnnotation(JoinColumn.class);
+        assertThat(profileJoin.name()).isEqualTo("tenant_id");
+        assertThat(profileJoin.insertable()).isFalse();
+        assertThat(profileJoin.updatable()).isFalse();
+        assertThat(profileJoin.foreignKey().name()).isEqualTo("fk_tenant_profile_tenant");
+
+        Table configTable = TenantConfiguration.class.getAnnotation(Table.class);
+        assertThat(configTable.name()).isEqualTo("tenant_configuration");
+        assertThat(Arrays.stream(configTable.uniqueConstraints())
+                .map(UniqueConstraint::columnNames)
+                .toList())
+                .containsExactly(new String[] {"tenant_id"});
+
+        OneToOne configTenantAssoc =
+                TenantConfiguration.class.getDeclaredField("tenant").getAnnotation(OneToOne.class);
+        assertThat(configTenantAssoc).isNotNull();
+        assertThat(configTenantAssoc.optional()).isFalse();
+        JoinColumn configJoin =
+                TenantConfiguration.class.getDeclaredField("tenant").getAnnotation(JoinColumn.class);
+        assertThat(configJoin.name()).isEqualTo("tenant_id");
+        assertThat(configJoin.insertable()).isFalse();
+        assertThat(configJoin.updatable()).isFalse();
+        assertThat(configJoin.foreignKey().name()).isEqualTo("fk_tenant_configuration_tenant");
     }
 }

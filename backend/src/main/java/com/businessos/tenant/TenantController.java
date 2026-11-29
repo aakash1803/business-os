@@ -10,12 +10,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Endpoints for tenant workspace onboarding and tenant context validation.
+ * Endpoints for tenant onboarding, workspace context, profile, and configuration.
  */
 @RestController
 @Profile("!test")
@@ -43,5 +44,40 @@ public class TenantController {
             @PathVariable UUID tenantId) {
         UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
         return ResponseEntity.ok(tenantService.getTenantContext(userId, tenantId));
+    }
+
+    @GetMapping("/{tenantId}/profile")
+    public ResponseEntity<TenantProfileDto> getTenantProfile(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId) {
+        UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
+        return ResponseEntity.ok(tenantService.getTenantProfile(userId, tenantId));
+    }
+
+    @PutMapping("/{tenantId}/profile")
+    public ResponseEntity<TenantProfileDto> updateTenantProfile(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody UpdateTenantProfileRequest request) {
+        UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
+        return ResponseEntity.ok(tenantService.updateTenantProfile(userId, tenantId, request));
+    }
+
+    @GetMapping("/{tenantId}/configuration")
+    public ResponseEntity<TenantConfigurationDto> getTenantConfiguration(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId) {
+        UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
+        return ResponseEntity.ok(tenantService.getTenantConfiguration(userId, tenantId));
+    }
+
+    @PutMapping("/{tenantId}/configuration")
+    public ResponseEntity<TenantConfigurationDto> updateTenantConfiguration(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody UpdateTenantConfigurationRequest request) {
+        UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
+        return ResponseEntity.ok(
+                tenantService.updateTenantConfiguration(userId, tenantId, request));
     }
 }

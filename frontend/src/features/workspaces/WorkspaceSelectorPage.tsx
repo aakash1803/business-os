@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Building2 } from 'lucide-react';
+import { ArrowRight, Building2, Plus } from 'lucide-react';
 import { Link, Navigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -56,11 +56,21 @@ export function WorkspaceSelectorPage() {
 
   return (
     <div className="space-y-6">
-      <section className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Select a workspace</h1>
-        <p className="text-sm text-muted-foreground md:text-base">
-          Choose which business workspace you want to open.
-        </p>
+      <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Select a workspace</h1>
+          <p className="text-sm text-muted-foreground md:text-base">
+            Choose which business workspace you want to open.
+          </p>
+        </div>
+
+        <Link
+          to="/onboarding"
+          className={cn(buttonVariants({ variant: 'default' }), 'self-start sm:self-auto')}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Create Business
+        </Link>
       </section>
 
       <section

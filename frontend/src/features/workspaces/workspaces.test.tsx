@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import {
+  applyCreatedWorkspaceAndNavigate,
+  formatCreateBusinessError,
+  handleCreateWorkspaceError,
+  MAX_BUSINESS_NAME_LENGTH,
+  validateOnboardingForm,
+} from '@/features/workspaces/onboarding';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
   findWorkspaceByTenantId,
@@ -23,7 +30,7 @@ import {
 } from '@/features/workspaces/WorkspaceStateScreen';
 import { shouldRetryQuery } from '@/lib/errors';
 import { queryClient as appQueryClient } from '@/lib/query-client';
-import { getWorkspaces } from '@/services/workspace-service';
+import { createWorkspace, getWorkspaces } from '@/services/workspace-service';
 import type { ApiError } from '@/types/common';
 import type { WorkspaceListResponse, WorkspaceSummary } from '@/types/workspace';
 
@@ -397,16 +404,27 @@ describe('workspace UI states', () => {
     assert.match(pageHtml, /Retry/);
   });
 
-  it('renders placeholder onboarding screen when workspace list is empty', () => {
-    const client = createQueryClientWithData([]);
-    const html = renderProtectedView('/onboarding', client);
+  it('renders onboarding form screen for empty and existing workspace states', () => {
+    const emptyClient = createQueryClientWithData([]);
+    const emptyHtml = renderProtectedView('/onboarding', emptyClient);
 
-    assert.match(html, /Create your first business/);
-    assert.match(html, /Business creation setup is coming next/);
-    assert.match(html, /Check again/);
+    assert.match(emptyHtml, /Create your first business/);
+    assert.match(emptyHtml, /Business name/);
+    assert.match(emptyHtml, /Business type/);
+    assert.match(emptyHtml, /value="SALON"/);
+    assert.match(emptyHtml, /value="TIFFIN"/);
+    assert.match(emptyHtml, /value="OTHER"/);
+    assert.match(emptyHtml, /Create business/);
+    assert.doesNotMatch(emptyHtml, /Back to workspaces/);
+
+    const existingClient = createQueryClientWithData([WORKSPACE_ONE]);
+    const existingHtml = renderProtectedView('/onboarding', existingClient);
+
+    assert.match(existingHtml, /Create a new business/);
+    assert.match(existingHtml, /Back to workspaces/);
   });
 
-  it('renders workspace selection screen with explicit tenantId links for multiple workspaces', () => {
+  it('renders workspace selection screen with explicit tenantId links and Create Business action', () => {
     const client = createQueryClientWithData([WORKSPACE_ONE, WORKSPACE_TWO]);
     const html = renderProtectedView('/workspaces', client);
 
@@ -415,6 +433,11 @@ describe('workspace UI states', () => {
     assert.match(html, /Daily Dabba/);
     assert.match(html, new RegExp(`/workspaces/${WORKSPACE_ONE.tenantId}`));
     assert.match(html, new RegExp(`/workspaces/${WORKSPACE_TWO.tenantId}`));
+    assert.match(html, /href="\/onboarding"[^>]*>.*Create Business/);
+
+    const onboardingHtml = renderProtectedView('/onboarding', client);
+    assert.match(onboardingHtml, /Create a new business/);
+    assert.match(onboardingHtml, /Create business/);
   });
 
   it('renders explicit tenant dashboard for single workspace and handles unknown tenantId safely', () => {
@@ -471,5 +494,247 @@ describe('workspace UI states', () => {
     assert.doesNotMatch(errorHtml, /Salon · Owner/);
     assert.doesNotMatch(errorHtml, />Overview</);
     assert.doesNotMatch(errorHtml, new RegExp(`/workspaces/${WORKSPACE_ONE.tenantId}`));
+  });
+});
+
+describe('business onboarding flow', () => {
+  it('validates required business name, max 255 length, and business type selection', () => {
+    assert.deepEqual(validateOnboardingForm({ name: '   ', businessType: '' }), {
+      valid: false,
+      errors: {
+        name: 'Business name is required.',
+        businessType: 'Please select a business type.',
+      },
+    });
+
+    assert.deepEqual(
+      validateOnboardingForm({
+        name: 'a'.repeat(MAX_BUSINESS_NAME_LENGTH + 1),
+        businessType: 'SALON',
+      }),
+      {
+        valid: false,
+        errors: {
+          name: `Business name must not exceed ${MAX_BUSINESS_NAME_LENGTH} characters.`,
+        },
+      },
+    );
+
+    assert.deepEqual(validateOnboardingForm({ name: '  Glow Studio  ', businessType: 'SALON' }), {
+      valid: true,
+      payload: {
+        name: 'Glow Studio',
+        businessType: 'SALON',
+      },
+    });
+  });
+
+  it('sends POST /api/tenants with CSRF header, credentials, and exact payload only', async () => {
+    let capturedUrl = '';
+    let capturedInit: RequestInit | undefined;
+    const createdWorkspace: WorkspaceSummary = {
+      tenantId: '33333333-3333-3333-3333-333333333333',
+      name: 'Spice Kitchen',
+      businessType: 'TIFFIN',
+      role: 'OWNER',
+    };
+
+    const previousDocument = (globalThis as unknown as { document?: unknown }).document;
+    (globalThis as unknown as { document?: { cookie: string } }).document = {
+      cookie: 'XSRF-TOKEN=csrf-secret-value',
+    };
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      capturedUrl = String(input);
+      capturedInit = init;
+      return new Response(JSON.stringify(createdWorkspace), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    try {
+      const response = await createWorkspace({
+        name: 'Spice Kitchen',
+        businessType: 'TIFFIN',
+        ...({
+          tenantId: 'ignored-client-id',
+          userId: 'ignored-user-id',
+          role: 'STAFF',
+          status: 'INACTIVE',
+        } as object),
+      });
+
+      assert.equal(capturedUrl, 'http://localhost:8080/api/tenants');
+      assert.equal(capturedInit?.method, 'POST');
+      assert.equal(capturedInit?.credentials, 'include');
+
+      const headers = new Headers(capturedInit?.headers);
+      assert.equal(headers.get('Content-Type'), 'application/json');
+      assert.equal(headers.get('X-XSRF-TOKEN'), 'csrf-secret-value');
+      assert.deepEqual(JSON.parse(String(capturedInit?.body)), {
+        name: 'Spice Kitchen',
+        businessType: 'TIFFIN',
+      });
+      assert.deepEqual(response, createdWorkspace);
+    } finally {
+      (globalThis as unknown as { document?: unknown }).document = previousDocument;
+    }
+  });
+
+  it('updates workspace cache, invalidates query, and navigates to backend tenantId on creation', async () => {
+    const client = createQueryClientWithData([]);
+    const createdWorkspace: WorkspaceSummary = {
+      tenantId: '44444444-4444-4444-4444-444444444444',
+      name: 'Urban Salon',
+      businessType: 'SALON',
+      role: 'OWNER',
+    };
+
+    const navigations: Array<{ to: string; options?: { replace?: boolean } }> = [];
+    let invalidateCount = 0;
+    const originalInvalidate = client.invalidateQueries.bind(client);
+    client.invalidateQueries = ((...args: Parameters<typeof client.invalidateQueries>) => {
+      invalidateCount += 1;
+      return originalInvalidate(...args);
+    }) as typeof client.invalidateQueries;
+
+    const mutationObserver = new MutationObserver(client, {
+      mutationFn: createWorkspace,
+      onSuccess: (created) => {
+        applyCreatedWorkspaceAndNavigate(
+          client,
+          AUTH_USER.sub,
+          created,
+          (to, options) => {
+            navigations.push({ to, options });
+          },
+        );
+      },
+    });
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(createdWorkspace), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    const result = await mutationObserver.mutate({ name: 'Urban Salon', businessType: 'SALON' });
+
+    assert.deepEqual(result, createdWorkspace);
+    assert.equal(invalidateCount, 1);
+    assert.deepEqual(navigations, [
+      { to: '/workspaces/44444444-4444-4444-4444-444444444444', options: { replace: true } },
+    ]);
+
+    const cached = client.getQueryData<WorkspaceListResponse>(
+      workspacesQueryOptions(AUTH_USER.sub).queryKey,
+    );
+    assert.deepEqual(cached?.workspaces, [createdWorkspace]);
+
+    const dashboardHtml = renderProtectedView(
+      `/workspaces/${createdWorkspace.tenantId}`,
+      client,
+    );
+    assert.match(dashboardHtml, /Urban Salon/);
+    assert.match(dashboardHtml, new RegExp(createdWorkspace.tenantId));
+  });
+
+  it('prevents duplicate POST /api/tenants submissions while a creation request is in flight', async () => {
+    let requestCount = 0;
+    let resolveRequest: ((value: Response) => void) | undefined;
+
+    globalThis.fetch = (() => {
+      requestCount += 1;
+      return new Promise<Response>((resolve) => {
+        resolveRequest = resolve;
+      });
+    }) as typeof fetch;
+
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const observer = new MutationObserver(client, {
+      mutationFn: createWorkspace,
+    });
+
+    let submittingFlag = false;
+    function triggerSubmit() {
+      if (submittingFlag || observer.getCurrentResult().isPending) {
+        return;
+      }
+      submittingFlag = true;
+      void observer.mutate({ name: 'First Studio', businessType: 'OTHER' });
+    }
+
+    triggerSubmit();
+    triggerSubmit();
+    await Promise.resolve();
+    triggerSubmit();
+    assert.equal(observer.getCurrentResult().isPending, true);
+    assert.equal(requestCount, 1);
+
+    resolveRequest?.(
+      new Response(
+        JSON.stringify({
+          tenantId: '55555555-5555-5555-5555-555555555555',
+          name: 'First Studio',
+          businessType: 'OTHER',
+          role: 'OWNER',
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(requestCount, 1);
+  });
+
+  it('handles 400, 401, 403, and 5xx/network errors cleanly without unhandled rejections', async () => {
+    assert.equal(
+      formatCreateBusinessError({ status: 400, message: 'name: Business name must not be blank' }),
+      'name: Business name must not be blank',
+    );
+    assert.equal(
+      formatCreateBusinessError({ status: 403, message: 'User account is not active' }),
+      'User account is not active',
+    );
+    assert.equal(
+      formatCreateBusinessError({ status: 500, message: '' }),
+      'Unable to create your business right now. Please try again.',
+    );
+
+    let refreshCalls = 0;
+    const unauthorizedMsg = await handleCreateWorkspaceError(
+      { status: 401, message: 'Unauthorized' },
+      async () => {
+        refreshCalls += 1;
+        return null;
+      },
+    );
+    assert.equal(refreshCalls, 1);
+    assert.equal(unauthorizedMsg, 'Your session has expired. Please sign in again.');
+
+    let unhandledCount = 0;
+    const onUnhandled = () => {
+      unhandledCount += 1;
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const recoveredMsg = await handleCreateWorkspaceError(
+        { status: 401, message: 'Unauthorized' },
+        async () => {
+          throw new Error('Auth service unreachable');
+        },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      assert.equal(recoveredMsg, 'Your session has expired. Please sign in again.');
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+    assert.equal(unhandledCount, 0);
+
+    const networkMsg = await handleCreateWorkspaceError(
+      new TypeError('Failed to fetch'),
+      async () => AUTH_USER,
+    );
+    assert.equal(networkMsg, 'Failed to fetch');
   });
 });

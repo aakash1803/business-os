@@ -12,3 +12,8 @@ export interface WorkspaceSummary {
 export interface WorkspaceListResponse {
   workspaces: WorkspaceSummary[];
 }
+
+export interface CreateWorkspaceRequest {
+  name: string;
+  businessType: BusinessType;
+}

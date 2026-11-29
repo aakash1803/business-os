@@ -1,5 +1,6 @@
 package com.businessos.config;
 
+import com.businessos.auth.CognitoOidcUserService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,6 +9,7 @@ import java.io.IOException;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -45,8 +47,12 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             ClientRegistrationRepository clientRegistrationRepository,
-            AuthProperties authProperties)
+            AuthProperties authProperties,
+            ObjectProvider<CognitoOidcUserService> cognitoOidcUserServiceProvider)
             throws Exception {
+        CognitoOidcUserService cognitoOidcUserService =
+                cognitoOidcUserServiceProvider.getIfAvailable();
+
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource(authProperties)))
                 .csrf(csrf -> csrf
@@ -62,19 +68,24 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
                         new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                         new AntPathRequestMatcher("/api/**")))
-                .oauth2Login(oauth2 -> oauth2
-                        .authorizationEndpoint(authorization -> authorization
-                                .authorizationRequestResolver(
-                                        pkceAuthorizationRequestResolver(clientRegistrationRepository)))
-                        .defaultSuccessUrl(authProperties.frontendUrl(), true)
-                        .failureHandler((request, response, exception) -> {
-                            log.error(
-                                    "OAuth2 login failed: exceptionClass={}, message={}",
-                                    exception.getClass().getName(),
-                                    exception.getMessage(),
-                                    exception);
-                            response.sendRedirect(buildFailureRedirectUrl(authProperties.frontendUrl()));
-                        }))
+                .oauth2Login(oauth2 -> {
+                    oauth2
+                            .authorizationEndpoint(authorization -> authorization
+                                    .authorizationRequestResolver(
+                                            pkceAuthorizationRequestResolver(clientRegistrationRepository)))
+                            .defaultSuccessUrl(authProperties.frontendUrl(), true)
+                            .failureHandler((request, response, exception) -> {
+                                log.error(
+                                        "OAuth2 login failed: exceptionClass={}, message={}",
+                                        exception.getClass().getName(),
+                                        exception.getMessage(),
+                                        exception);
+                                response.sendRedirect(buildFailureRedirectUrl(authProperties.frontendUrl()));
+                            });
+                    if (cognitoOidcUserService != null) {
+                        oauth2.userInfoEndpoint(userInfo -> userInfo.oidcUserService(cognitoOidcUserService));
+                    }
+                })
                 .build();
     }
 

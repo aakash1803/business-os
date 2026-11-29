@@ -46,7 +46,7 @@ export function AppLayout() {
           </div>
           <span className="text-base font-semibold tracking-tight">Business OS</span>
         </div>
-
+    
         <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Primary navigation">
           {navigationItems.map((item) => (
             <NavLink

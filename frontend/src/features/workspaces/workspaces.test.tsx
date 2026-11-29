@@ -3,6 +3,7 @@ import { afterEach, describe, it } from 'node:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { AppLayout } from '@/components/layout/AppLayout';
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
@@ -20,6 +21,8 @@ import {
   WorkspaceErrorState,
   WorkspaceLoadingState,
 } from '@/features/workspaces/WorkspaceStateScreen';
+import { shouldRetryQuery } from '@/lib/errors';
+import { queryClient as appQueryClient } from '@/lib/query-client';
 import { getWorkspaces } from '@/services/workspace-service';
 import type { ApiError } from '@/types/common';
 import type { WorkspaceListResponse, WorkspaceSummary } from '@/types/workspace';
@@ -60,9 +63,32 @@ function createAuthValue(overrides?: Partial<AuthContextValue>): AuthContextValu
     error: null,
     login: () => undefined,
     logout: async () => undefined,
-    refreshUser: async () => undefined,
+    refreshUser: async () => AUTH_USER,
     ...overrides,
   };
+}
+
+function renderWithAppLayout(
+  initialEntry: string,
+  queryClient: QueryClient,
+  authValue: AuthContextValue = createAuthValue(),
+): string {
+  return renderToStaticMarkup(
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route path="/" element={<WorkspaceEntryPage />} />
+              <Route path="/onboarding" element={<WorkspaceOnboardingPage />} />
+              <Route path="/workspaces" element={<WorkspaceSelectorPage />} />
+              <Route path="/workspaces/:tenantId" element={<DashboardPage />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
+  );
 }
 
 function createQueryClientWithData(workspaces: WorkspaceSummary[]): QueryClient {
@@ -157,6 +183,68 @@ describe('workspace-service and query configuration', () => {
     assert.equal(fetchCalls, 1);
     assert.deepEqual(payload.workspaces, [WORKSPACE_ONE, WORKSPACE_TWO]);
   });
+
+  it('does not automatically retry 401 or 403 responses while preserving transient retry', async () => {
+    assert.equal(appQueryClient.getDefaultOptions().queries?.retry, shouldRetryQuery);
+    assert.equal(shouldRetryQuery(0, { status: 401, message: 'Unauthorized' }), false);
+    assert.equal(shouldRetryQuery(0, { status: 403, message: 'Forbidden' }), false);
+    assert.equal(shouldRetryQuery(0, { status: 500, message: 'Server error' }), true);
+    assert.equal(shouldRetryQuery(1, { status: 500, message: 'Server error' }), false);
+
+    // 401: zero automatic retries (only 1 request)
+    let unauthorizedCalls = 0;
+    globalThis.fetch = (async () => {
+      unauthorizedCalls += 1;
+      return new Response(JSON.stringify({ message: 'Session expired' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const unauthorizedClient = new QueryClient({
+      defaultOptions: { queries: { retryDelay: 0 } },
+    });
+    await assert.rejects(() =>
+      unauthorizedClient.fetchQuery(workspacesQueryOptions(AUTH_USER.sub)),
+    );
+    assert.equal(unauthorizedCalls, 1);
+
+    // 403: zero automatic retries (only 1 request)
+    let forbiddenCalls = 0;
+    globalThis.fetch = (async () => {
+      forbiddenCalls += 1;
+      return new Response(JSON.stringify({ message: 'Forbidden' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const forbiddenClient = new QueryClient({
+      defaultOptions: { queries: { retryDelay: 0 } },
+    });
+    await assert.rejects(() =>
+      forbiddenClient.fetchQuery(workspacesQueryOptions(AUTH_USER.sub)),
+    );
+    assert.equal(forbiddenCalls, 1);
+
+    // 500 transient failure: preserves 1 automatic retry (2 total requests)
+    let transientCalls = 0;
+    globalThis.fetch = (async () => {
+      transientCalls += 1;
+      return new Response(JSON.stringify({ message: 'Temporary error' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const transientClient = new QueryClient({
+      defaultOptions: { queries: { retryDelay: 0 } },
+    });
+    await assert.rejects(() =>
+      transientClient.fetchQuery(workspacesQueryOptions(AUTH_USER.sub)),
+    );
+    assert.equal(transientCalls, 2);
+  });
 });
 
 describe('workspace route resolution and retry helpers', () => {
@@ -190,8 +278,10 @@ describe('workspace route resolution and retry helpers', () => {
     assert.equal(formatTenantRole('STAFF'), 'Staff');
   });
 
-  it('refreshes auth user before refetching when error status is 401', async () => {
+  it('handles 401 manual retry cleanly for expired, valid, and failing refreshUser sessions', async () => {
     const calls: string[] = [];
+
+    // 401 + expired session (refreshUser -> null): do not call refetch
     await retryWorkspaceQuery(
       { status: 401, message: 'Unauthorized' },
       async () => {
@@ -199,10 +289,51 @@ describe('workspace route resolution and retry helpers', () => {
       },
       async () => {
         calls.push('refreshUser');
+        return null;
+      },
+    );
+    assert.deepEqual(calls, ['refreshUser']);
+
+    // 401 + valid session (refreshUser -> AuthUser): refetch workspaces
+    calls.length = 0;
+    await retryWorkspaceQuery(
+      { status: 401, message: 'Unauthorized' },
+      async () => {
+        calls.push('refetch');
+      },
+      async () => {
+        calls.push('refreshUser');
+        return AUTH_USER;
       },
     );
     assert.deepEqual(calls, ['refreshUser', 'refetch']);
 
+    // 401 + refreshUser network/server error: resolve without unhandled rejection and do not refetch
+    calls.length = 0;
+    let unhandledRejectionCount = 0;
+    const onUnhandledRejection = () => {
+      unhandledRejectionCount += 1;
+    };
+    process.on('unhandledRejection', onUnhandledRejection);
+    try {
+      await retryWorkspaceQuery(
+        { status: 401, message: 'Unauthorized' },
+        async () => {
+          calls.push('refetch');
+        },
+        async () => {
+          calls.push('refreshUserError');
+          throw new Error('Network error during refreshUser');
+        },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } finally {
+      process.off('unhandledRejection', onUnhandledRejection);
+    }
+    assert.deepEqual(calls, ['refreshUserError']);
+    assert.equal(unhandledRejectionCount, 0);
+
+    // Non-401 (e.g., 500): skips refreshUser and refetches directly
     calls.length = 0;
     await retryWorkspaceQuery(
       { status: 500, message: 'Server error' },
@@ -211,6 +342,7 @@ describe('workspace route resolution and retry helpers', () => {
       },
       async () => {
         calls.push('refreshUser');
+        return AUTH_USER;
       },
     );
     assert.deepEqual(calls, ['refetch']);
@@ -253,9 +385,11 @@ describe('workspace UI states', () => {
       })) as typeof fetch;
 
     const errorClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, retryOnMount: false } },
+      defaultOptions: { queries: { retryDelay: 0, retryOnMount: false } },
     });
-    await assert.rejects(() => errorClient.fetchQuery(workspacesQueryOptions(AUTH_USER.sub)));
+    await assert.rejects(() =>
+      errorClient.fetchQuery({ ...workspacesQueryOptions(AUTH_USER.sub), retry: false }),
+    );
 
     const pageHtml = renderProtectedView('/', errorClient);
     assert.match(pageHtml, /Unable to load workspaces/);
@@ -302,5 +436,40 @@ describe('workspace UI states', () => {
     const unknownTenantHtml = renderProtectedView('/workspaces/99999999-9999-9999-9999-999999999999', multiClient);
     assert.match(unknownTenantHtml, /Workspace unavailable/);
     assert.match(unknownTenantHtml, /Back to workspaces/);
+  });
+
+  it('hides cached workspace metadata and navigation links in AppLayout when query enters error state', async () => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retryDelay: 0, retryOnMount: false, refetchOnMount: false, staleTime: 60 * 1000 },
+      },
+    });
+    const response: WorkspaceListResponse = { workspaces: [WORKSPACE_ONE, WORKSPACE_TWO] };
+    client.setQueryData(workspacesQueryOptions(AUTH_USER.sub).queryKey, response);
+
+    const healthyHtml = renderWithAppLayout(`/workspaces/${WORKSPACE_ONE.tenantId}`, client);
+    assert.match(healthyHtml, /Glow Studio/);
+    assert.match(healthyHtml, /Salon · Owner/);
+    assert.match(healthyHtml, />Overview</);
+    assert.match(healthyHtml, />Workspaces</);
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ message: 'Session invalidated' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    await assert.rejects(() =>
+      client.fetchQuery({ ...workspacesQueryOptions(AUTH_USER.sub), staleTime: 0 }),
+    );
+
+    const errorHtml = renderWithAppLayout(`/workspaces/${WORKSPACE_ONE.tenantId}`, client);
+    assert.match(errorHtml, /Unable to load workspaces/);
+    assert.match(errorHtml, /Session invalidated/);
+    assert.match(errorHtml, /Logout/);
+    assert.doesNotMatch(errorHtml, /Glow Studio/);
+    assert.doesNotMatch(errorHtml, /Salon · Owner/);
+    assert.doesNotMatch(errorHtml, />Overview</);
+    assert.doesNotMatch(errorHtml, new RegExp(`/workspaces/${WORKSPACE_ONE.tenantId}`));
   });
 });

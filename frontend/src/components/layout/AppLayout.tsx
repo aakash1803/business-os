@@ -32,11 +32,12 @@ export function AppLayout() {
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
 
-  const workspaces = workspacesQuery.data ?? [];
+  const workspaces = workspacesQuery.isError ? [] : (workspacesQuery.data ?? []);
   const activeWorkspace = findWorkspaceByTenantId(workspaces, tenantId);
 
-  const navigationItems =
-    activeWorkspace !== null
+  const navigationItems = workspacesQuery.isError
+    ? []
+    : activeWorkspace !== null
       ? [
           {
             label: 'Overview',

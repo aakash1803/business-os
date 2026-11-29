@@ -69,12 +69,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, []);
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
     setIsLoading(true);
     setError(null);
     try {
       const currentUser = await getCurrentUser();
       setUser(currentUser);
+      return currentUser;
     } catch (refreshError: unknown) {
       setError(refreshError);
       throw refreshError;

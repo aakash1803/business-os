@@ -24,7 +24,7 @@ export function WorkspaceLoadingState({
 
 interface WorkspaceErrorStateProps {
   error: unknown;
-  onRetry: () => void;
+  onRetry: () => void | Promise<void>;
   title?: string;
 }
 
@@ -33,6 +33,10 @@ export function WorkspaceErrorState({
   onRetry,
   title = 'Unable to load workspaces',
 }: WorkspaceErrorStateProps) {
+  function handleRetryClick() {
+    void Promise.resolve(onRetry()).catch(() => undefined);
+  }
+
   return (
     <div className="flex min-h-[50vh] items-center justify-center px-4">
       <Card className="w-full max-w-md" role="alert">
@@ -49,7 +53,7 @@ export function WorkspaceErrorState({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Button type="button" onClick={onRetry}>
+          <Button type="button" onClick={handleRetryClick}>
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Retry
           </Button>

@@ -1,3 +1,5 @@
+import { getErrorStatus } from '@/lib/errors';
+import type { AuthUser } from '@/types/auth';
 import type { ApiError } from '@/types/common';
 import type { BusinessType, TenantRole, WorkspaceSummary } from '@/types/workspace';
 
@@ -57,21 +59,29 @@ export function formatTenantRole(role: TenantRole): string {
 }
 
 export function isUnauthorizedApiError(error: unknown): error is ApiError {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'status' in error &&
-    (error as { status: unknown }).status === 401
-  );
+  return getErrorStatus(error) === 401;
 }
 
 export async function retryWorkspaceQuery(
   error: unknown,
   refetch: () => Promise<unknown>,
-  refreshUser: () => Promise<void>,
+  refreshUser: () => Promise<AuthUser | null>,
 ): Promise<void> {
   if (isUnauthorizedApiError(error)) {
-    await refreshUser();
+    try {
+      const refreshedUser = await refreshUser();
+      if (refreshedUser === null) {
+        return;
+      }
+    } catch {
+      // AuthContext records and surfaces refresh errors; avoid unhandled rejections.
+      return;
+    }
   }
-  await refetch();
+
+  try {
+    await refetch();
+  } catch {
+    // TanStack Query captures and surfaces query errors through query state.
+  }
 }

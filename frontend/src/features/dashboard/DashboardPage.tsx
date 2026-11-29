@@ -32,7 +32,11 @@ export function DashboardPage() {
       <WorkspaceErrorState
         error={workspacesQuery.error}
         onRetry={() =>
-          void retryWorkspaceQuery(workspacesQuery.error, workspacesQuery.refetch, refreshUser)
+          retryWorkspaceQuery(
+            workspacesQuery.error,
+            () => workspacesQuery.refetch({ cancelRefetch: false }),
+            refreshUser,
+          )
         }
       />
     );

@@ -13,8 +13,14 @@ import {
   MAX_BUSINESS_NAME_LENGTH,
   validateOnboardingForm,
 } from '@/features/workspaces/onboarding';
-import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
+  tenantConfigurationQueryOptions,
+  tenantContextQueryOptions,
+  tenantProfileQueryOptions,
+  workspacesQueryOptions,
+} from '@/features/workspaces/workspace-query';
+import {
+  canManageTenantSettings,
   findWorkspaceByTenantId,
   formatBusinessType,
   formatTenantRole,
@@ -30,9 +36,22 @@ import {
 } from '@/features/workspaces/WorkspaceStateScreen';
 import { shouldRetryQuery } from '@/lib/errors';
 import { queryClient as appQueryClient } from '@/lib/query-client';
-import { createWorkspace, getWorkspaces } from '@/services/workspace-service';
+import {
+  createWorkspace,
+  getTenantConfiguration,
+  getTenantContext,
+  getTenantProfile,
+  getWorkspaces,
+  updateTenantConfiguration,
+  updateTenantProfile,
+} from '@/services/workspace-service';
 import type { ApiError } from '@/types/common';
-import type { WorkspaceListResponse, WorkspaceSummary } from '@/types/workspace';
+import type {
+  TenantConfiguration,
+  TenantProfile,
+  WorkspaceListResponse,
+  WorkspaceSummary,
+} from '@/types/workspace';
 
 const AUTH_USER = {
   sub: 'cognito-sub-user-1',
@@ -736,5 +755,202 @@ describe('business onboarding flow', () => {
       async () => AUTH_USER,
     );
     assert.equal(networkMsg, 'Failed to fetch');
+  });
+});
+
+describe('tenant settings API foundation', () => {
+  it('checks canManageTenantSettings permissions for all four tenant roles', () => {
+    assert.equal(canManageTenantSettings('OWNER'), true);
+    assert.equal(canManageTenantSettings('ADMIN'), true);
+    assert.equal(canManageTenantSettings('MANAGER'), false);
+    assert.equal(canManageTenantSettings('STAFF'), false);
+  });
+
+  it('constructs tenant context, profile, and configuration requests and forwards exact payloads', async () => {
+    const tenantId = WORKSPACE_ONE.tenantId;
+    const calls: Array<{ url: string; method: string; credentials: RequestCredentials | undefined; xsrf: string | null; body: unknown }> = [];
+
+    const sampleProfile: TenantProfile = {
+      tenantId,
+      description: 'Hair & Spa Studio',
+      phone: '+1-512-555-0100',
+      email: 'contact@glow.test',
+      website: 'https://glow.test',
+      addressLine1: '100 Main St',
+      addressLine2: 'Suite 200',
+      city: 'Austin',
+      state: 'TX',
+      postalCode: '78701',
+      countryCode: 'US',
+    };
+    const sampleConfiguration: TenantConfiguration = {
+      tenantId,
+      preferredLanguage: 'en-US',
+      timezone: 'America/Chicago',
+    };
+
+    const previousDocument = (globalThis as unknown as { document?: unknown }).document;
+    (globalThis as unknown as { document?: { cookie: string } }).document = {
+      cookie: 'XSRF-TOKEN=xsrf-token-abc',
+    };
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      const headers = new Headers(init?.headers);
+      const parsedBody = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+
+      calls.push({
+        url,
+        method,
+        credentials: init?.credentials,
+        xsrf: headers.get('X-XSRF-TOKEN'),
+        body: parsedBody,
+      });
+
+      if (url.endsWith('/context')) {
+        return new Response(JSON.stringify(WORKSPACE_ONE), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/profile')) {
+        return new Response(JSON.stringify(sampleProfile), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify(sampleConfiguration), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    try {
+      const ctx = await getTenantContext(tenantId);
+      assert.deepEqual(ctx, WORKSPACE_ONE);
+
+      const profile = await getTenantProfile(tenantId);
+      assert.deepEqual(profile, sampleProfile);
+
+      const updatedProfile = await updateTenantProfile(tenantId, {
+        description: 'Hair & Spa Studio',
+        email: 'contact@glow.test',
+        countryCode: 'US',
+        ...({ tenantId: WORKSPACE_TWO.tenantId } as object),
+      });
+      assert.deepEqual(updatedProfile, sampleProfile);
+
+      const config = await getTenantConfiguration(tenantId);
+      assert.deepEqual(config, sampleConfiguration);
+
+      const updatedConfig = await updateTenantConfiguration(tenantId, {
+        preferredLanguage: 'en-US',
+        timezone: 'America/Chicago',
+        ...({ tenantId: WORKSPACE_TWO.tenantId } as object),
+      });
+      assert.deepEqual(updatedConfig, sampleConfiguration);
+
+      assert.deepEqual(
+        calls.map((call) => ({
+          url: call.url,
+          method: call.method,
+          credentials: call.credentials,
+          xsrf: call.xsrf,
+        })),
+        [
+          {
+            url: `http://localhost:8080/api/tenants/${tenantId}/context`,
+            method: 'GET',
+            credentials: 'include',
+            xsrf: null,
+          },
+          {
+            url: `http://localhost:8080/api/tenants/${tenantId}/profile`,
+            method: 'GET',
+            credentials: 'include',
+            xsrf: null,
+          },
+          {
+            url: `http://localhost:8080/api/tenants/${tenantId}/profile`,
+            method: 'PUT',
+            credentials: 'include',
+            xsrf: 'xsrf-token-abc',
+          },
+          {
+            url: `http://localhost:8080/api/tenants/${tenantId}/configuration`,
+            method: 'GET',
+            credentials: 'include',
+            xsrf: null,
+          },
+          {
+            url: `http://localhost:8080/api/tenants/${tenantId}/configuration`,
+            method: 'PUT',
+            credentials: 'include',
+            xsrf: 'xsrf-token-abc',
+          },
+        ],
+      );
+
+      assert.deepEqual(calls[2].body, {
+        description: 'Hair & Spa Studio',
+        phone: null,
+        email: 'contact@glow.test',
+        website: null,
+        addressLine1: null,
+        addressLine2: null,
+        city: null,
+        state: null,
+        postalCode: null,
+        countryCode: 'US',
+      });
+      assert.deepEqual(calls[4].body, {
+        preferredLanguage: 'en-US',
+        timezone: 'America/Chicago',
+      });
+    } finally {
+      (globalThis as unknown as { document?: unknown }).document = previousDocument;
+    }
+  });
+
+  it('disables tenant queries when userSub or tenantId is missing and isolates keys across users and tenants', () => {
+    const tenantA = WORKSPACE_ONE.tenantId;
+    const tenantB = WORKSPACE_TWO.tenantId;
+
+    assert.equal(tenantContextQueryOptions(null, tenantA).enabled, false);
+    assert.equal(tenantContextQueryOptions(AUTH_USER.sub, null).enabled, false);
+    assert.equal(tenantContextQueryOptions(AUTH_USER.sub, '').enabled, false);
+    assert.equal(tenantProfileQueryOptions(undefined, tenantA).enabled, false);
+    assert.equal(tenantProfileQueryOptions(AUTH_USER.sub, undefined).enabled, false);
+    assert.equal(tenantConfigurationQueryOptions(null, undefined).enabled, false);
+
+    const ctxUser1TenantA = tenantContextQueryOptions('user-1', tenantA);
+    const ctxUser1TenantB = tenantContextQueryOptions('user-1', tenantB);
+    const ctxUser2TenantA = tenantContextQueryOptions('user-2', tenantA);
+    assert.equal(ctxUser1TenantA.enabled, true);
+    assert.equal(ctxUser1TenantA.retry, shouldRetryQuery);
+    assert.deepEqual(ctxUser1TenantA.queryKey, ['tenantContext', 'user-1', tenantA]);
+    assert.deepEqual(ctxUser1TenantB.queryKey, ['tenantContext', 'user-1', tenantB]);
+    assert.deepEqual(ctxUser2TenantA.queryKey, ['tenantContext', 'user-2', tenantA]);
+    assert.notDeepEqual(ctxUser1TenantA.queryKey, ctxUser1TenantB.queryKey);
+    assert.notDeepEqual(ctxUser1TenantA.queryKey, ctxUser2TenantA.queryKey);
+
+    const profUser1TenantA = tenantProfileQueryOptions('user-1', tenantA);
+    const profUser1TenantB = tenantProfileQueryOptions('user-1', tenantB);
+    const profUser2TenantA = tenantProfileQueryOptions('user-2', tenantA);
+    assert.equal(profUser1TenantA.enabled, true);
+    assert.equal(profUser1TenantA.retry, shouldRetryQuery);
+    assert.deepEqual(profUser1TenantA.queryKey, ['tenantProfile', 'user-1', tenantA]);
+    assert.notDeepEqual(profUser1TenantA.queryKey, profUser1TenantB.queryKey);
+    assert.notDeepEqual(profUser1TenantA.queryKey, profUser2TenantA.queryKey);
+
+    const cfgUser1TenantA = tenantConfigurationQueryOptions('user-1', tenantA);
+    const cfgUser1TenantB = tenantConfigurationQueryOptions('user-1', tenantB);
+    const cfgUser2TenantA = tenantConfigurationQueryOptions('user-2', tenantA);
+    assert.equal(cfgUser1TenantA.enabled, true);
+    assert.equal(cfgUser1TenantA.retry, shouldRetryQuery);
+    assert.deepEqual(cfgUser1TenantA.queryKey, ['tenantConfiguration', 'user-1', tenantA]);
+    assert.notDeepEqual(cfgUser1TenantA.queryKey, cfgUser1TenantB.queryKey);
+    assert.notDeepEqual(cfgUser1TenantA.queryKey, cfgUser2TenantA.queryKey);
   });
 });

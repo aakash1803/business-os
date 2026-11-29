@@ -58,6 +58,12 @@ export function formatTenantRole(role: TenantRole): string {
   return TENANT_ROLE_LABELS[role];
 }
 
+const SETTINGS_MANAGER_ROLES = new Set<TenantRole>(['OWNER', 'ADMIN']);
+
+export function canManageTenantSettings(role: TenantRole): boolean {
+  return SETTINGS_MANAGER_ROLES.has(role);
+}
+
 export function isUnauthorizedApiError(error: unknown): error is ApiError {
   return getErrorStatus(error) === 401;
 }

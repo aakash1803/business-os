@@ -1,6 +1,11 @@
 import { apiFetch } from '@/services/api-client';
 import type {
   CreateWorkspaceRequest,
+  TenantConfiguration,
+  TenantContext,
+  TenantProfile,
+  UpdateTenantConfigurationRequest,
+  UpdateTenantProfileRequest,
   WorkspaceListResponse,
   WorkspaceSummary,
 } from '@/types/workspace';
@@ -19,4 +24,59 @@ export function createWorkspace(input: CreateWorkspaceRequest): Promise<Workspac
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export function getTenantContext(tenantId: string): Promise<TenantContext> {
+  return apiFetch<TenantContext>(`/api/tenants/${encodeURIComponent(tenantId)}/context`);
+}
+
+export function getTenantProfile(tenantId: string): Promise<TenantProfile> {
+  return apiFetch<TenantProfile>(`/api/tenants/${encodeURIComponent(tenantId)}/profile`);
+}
+
+export function updateTenantProfile(
+  tenantId: string,
+  input: UpdateTenantProfileRequest,
+): Promise<TenantProfile> {
+  const payload: Required<UpdateTenantProfileRequest> = {
+    description: input.description ?? null,
+    phone: input.phone ?? null,
+    email: input.email ?? null,
+    website: input.website ?? null,
+    addressLine1: input.addressLine1 ?? null,
+    addressLine2: input.addressLine2 ?? null,
+    city: input.city ?? null,
+    state: input.state ?? null,
+    postalCode: input.postalCode ?? null,
+    countryCode: input.countryCode ?? null,
+  };
+
+  return apiFetch<TenantProfile>(`/api/tenants/${encodeURIComponent(tenantId)}/profile`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getTenantConfiguration(tenantId: string): Promise<TenantConfiguration> {
+  return apiFetch<TenantConfiguration>(
+    `/api/tenants/${encodeURIComponent(tenantId)}/configuration`,
+  );
+}
+
+export function updateTenantConfiguration(
+  tenantId: string,
+  input: UpdateTenantConfigurationRequest,
+): Promise<TenantConfiguration> {
+  const payload: UpdateTenantConfigurationRequest = {
+    preferredLanguage: input.preferredLanguage,
+    timezone: input.timezone,
+  };
+
+  return apiFetch<TenantConfiguration>(
+    `/api/tenants/${encodeURIComponent(tenantId)}/configuration`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+  );
 }

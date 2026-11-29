@@ -9,6 +9,7 @@ import {
   Loader2,
   LogOut,
   Menu,
+  Settings,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -43,6 +44,11 @@ export function AppLayout() {
             label: 'Overview',
             to: `/workspaces/${activeWorkspace.tenantId}`,
             icon: LayoutDashboard,
+          },
+          {
+            label: 'Business Settings',
+            to: `/workspaces/${activeWorkspace.tenantId}/settings`,
+            icon: Settings,
           },
           ...(workspaces.length > 1
             ? [{ label: 'Workspaces', to: '/workspaces', icon: Building2 }]

@@ -10,13 +10,16 @@ import {
   Loader2,
   LogOut,
   Menu,
+  Package,
   Settings,
+  SlidersHorizontal,
   UserCheck,
   Users,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/useAuth';
+import { tenantCapabilitiesQueryOptions } from '@/features/catalogue/catalogue-query';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
   findWorkspaceByTenantId,
@@ -38,6 +41,16 @@ export function AppLayout() {
 
   const workspaces = workspacesQuery.isError ? [] : (workspacesQuery.data ?? []);
   const activeWorkspace = findWorkspaceByTenantId(workspaces, tenantId);
+  const capabilitiesQuery = useQuery(
+    tenantCapabilitiesQueryOptions(user?.sub, activeWorkspace?.tenantId),
+  );
+  const catalogueEnabled =
+    !capabilitiesQuery.isError &&
+    Boolean(
+      capabilitiesQuery.data?.some(
+        (item) => item.capability === 'CATALOGUE' && item.enabled,
+      ),
+    );
 
   const workspacesNavItem = {
     label: 'Workspaces',
@@ -62,6 +75,16 @@ export function AppLayout() {
             icon: Users,
             end: false,
           },
+          ...(catalogueEnabled
+            ? [
+                {
+                  label: 'Catalogue',
+                  to: `/workspaces/${activeWorkspace.tenantId}/catalogue`,
+                  icon: Package,
+                  end: false,
+                },
+              ]
+            : []),
           {
             label: 'Operating Schedule',
             to: `/workspaces/${activeWorkspace.tenantId}/operating-schedule`,
@@ -72,6 +95,12 @@ export function AppLayout() {
             label: 'Team',
             to: `/workspaces/${activeWorkspace.tenantId}/team`,
             icon: UserCheck,
+            end: true,
+          },
+          {
+            label: 'Capabilities',
+            to: `/workspaces/${activeWorkspace.tenantId}/capabilities`,
+            icon: SlidersHorizontal,
             end: true,
           },
           {

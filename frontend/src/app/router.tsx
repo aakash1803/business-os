@@ -2,6 +2,10 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
+import { CapabilitiesPage } from '@/features/catalogue/CapabilitiesPage';
+import { CatalogueItemCreatePage } from '@/features/catalogue/CatalogueItemCreatePage';
+import { CatalogueItemDetailPage } from '@/features/catalogue/CatalogueItemDetailPage';
+import { CataloguePage } from '@/features/catalogue/CataloguePage';
 import { CustomerCreatePage } from '@/features/customers/CustomerCreatePage';
 import { CustomerDetailPage } from '@/features/customers/CustomerDetailPage';
 import { CustomersPage } from '@/features/customers/CustomersPage';
@@ -28,6 +32,10 @@ export function AppRouter() {
           <Route path="/workspaces/:tenantId/customers" element={<CustomersPage />} />
           <Route path="/workspaces/:tenantId/customers/new" element={<CustomerCreatePage />} />
           <Route path="/workspaces/:tenantId/customers/:customerId" element={<CustomerDetailPage />} />
+          <Route path="/workspaces/:tenantId/capabilities" element={<CapabilitiesPage />} />
+          <Route path="/workspaces/:tenantId/catalogue" element={<CataloguePage />} />
+          <Route path="/workspaces/:tenantId/catalogue/new" element={<CatalogueItemCreatePage />} />
+          <Route path="/workspaces/:tenantId/catalogue/:itemId" element={<CatalogueItemDetailPage />} />
           <Route path="/workspaces/:tenantId/operating-schedule" element={<OperatingSchedulePage />} />
           <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
           <Route path="/workspaces/:tenantId/settings" element={<BusinessSettingsPage />} />

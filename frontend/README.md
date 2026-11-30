@@ -14,9 +14,10 @@ Copy `.env.example` to `.env.local` if you need to override the backend API URL:
 cp .env.example .env.local
 ```
 
-Default variable:
+Default variables:
 
 - `VITE_API_BASE_URL=http://localhost:8080`
+- `VITE_FRONTEND_BASE_URL=http://localhost:5173` (set to the deployed HTTPS origin in production)
 
 ## Install & Run
 

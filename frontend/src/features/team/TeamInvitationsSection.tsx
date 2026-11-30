@@ -26,6 +26,7 @@ import {
   tenantInvitationsQueryOptions,
 } from '@/features/team/team-query';
 import { formatTenantRole, retryWorkspaceQuery } from '@/features/workspaces/workspace-state';
+import { env } from '@/lib/env';
 import { getErrorMessage } from '@/lib/errors';
 import { createTenantInvitation, revokeTenantInvitation } from '@/services/team-service';
 import type { AuthUser } from '@/types/auth';
@@ -205,9 +206,8 @@ export function TeamInvitationsSection({
   }
 
   const invitations = invitationsQuery.data ?? [];
-  const frontendOrigin = typeof window !== 'undefined' ? window.location.origin : '';
   const generatedInviteUrl = oneTimeInvite
-    ? buildInvitationAcceptUrl(frontendOrigin, oneTimeInvite.invitationToken)
+    ? buildInvitationAcceptUrl(env.frontendBaseUrl, oneTimeInvite.invitationToken)
     : null;
 
   return (

@@ -52,6 +52,7 @@ import type {
   TenantInvitation,
   TenantMember,
 } from '@/types/team';
+import { env, resolveFrontendBaseUrl } from '@/lib/env';
 import type { TenantContext, TenantRole, WorkspaceListResponse } from '@/types/workspace';
 
 const AUTH_USER = {
@@ -432,12 +433,46 @@ describe('team management UI, invitation links & token preservation', () => {
     assert.equal(validateInviteForm('invalid-email', 'STAFF').valid, false);
     assert.equal(validateInviteForm('ok@example.com', 'OWNER').valid, false);
 
-    const inviteUrl = buildInvitationAcceptUrl('https://app.businessos.io/', 'tok+1/2=3');
+    // Base URL resolution for local dev vs production & fragment token link generation
+    assert.equal(env.frontendBaseUrl, 'http://localhost:5173');
     assert.equal(
-      inviteUrl,
+      resolveFrontendBaseUrl('http://localhost:5173', 'https://localhost:5173'),
+      'http://localhost:5173',
+    );
+    assert.equal(
+      resolveFrontendBaseUrl(undefined, 'https://localhost:5173'),
+      'http://localhost:5173',
+    );
+    assert.equal(
+      resolveFrontendBaseUrl(undefined, 'https://127.0.0.1:5173'),
+      'http://127.0.0.1:5173',
+    );
+    assert.equal(resolveFrontendBaseUrl(undefined, undefined), 'http://localhost:5173');
+    assert.equal(
+      resolveFrontendBaseUrl('  https://app.businessos.io/  ', 'http://localhost:5173'),
+      'https://app.businessos.io',
+    );
+    assert.equal(
+      resolveFrontendBaseUrl(undefined, 'https://portal.businessos.io'),
+      'https://portal.businessos.io',
+    );
+
+    const localInviteUrl = buildInvitationAcceptUrl(
+      resolveFrontendBaseUrl('http://localhost:5173', 'https://localhost:5173'),
+      'tok+1/2=3',
+    );
+    assert.equal(localInviteUrl, 'http://localhost:5173/invitations/accept#token=tok%2B1%2F2%3D3');
+    assert.equal(localInviteUrl.includes('?token='), false);
+
+    const prodInviteUrl = buildInvitationAcceptUrl(
+      resolveFrontendBaseUrl('https://app.businessos.io/', undefined),
+      'tok+1/2=3',
+    );
+    assert.equal(
+      prodInviteUrl,
       'https://app.businessos.io/invitations/accept#token=tok%2B1%2F2%3D3',
     );
-    assert.equal(inviteUrl.includes('?token='), false);
+    assert.equal(prodInviteUrl.includes('?token='), false);
 
     const calls: Array<{ url: string; method: string; csrf: string | null; body: unknown }> = [];
     (globalThis as { document?: { cookie: string } }).document = {

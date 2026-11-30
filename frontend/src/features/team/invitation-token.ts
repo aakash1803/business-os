@@ -11,9 +11,9 @@ function getSessionStorage(): Storage | null {
   return null;
 }
 
-export function buildInvitationAcceptUrl(origin: string, rawToken: string): string {
-  const cleanOrigin = origin.replace(/\/+$/, '');
-  return `${cleanOrigin}/invitations/accept#token=${encodeURIComponent(rawToken)}`;
+export function buildInvitationAcceptUrl(baseUrl: string, rawToken: string): string {
+  const cleanBaseUrl = baseUrl.trim().replace(/\/+$/, '');
+  return `${cleanBaseUrl}/invitations/accept#token=${encodeURIComponent(rawToken)}`;
 }
 
 export function extractInvitationTokenFromHash(hash: string): string | null {

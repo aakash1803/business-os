@@ -105,11 +105,10 @@ class CapabilityAndCatalogueServiceIntegrationTests {
         addMember(tenantA, manager, TenantRole.MANAGER);
         addMember(tenantA, staff, TenantRole.STAFF);
 
-        // Capability starts disabled cleanly; all members can read capability list
+        // Capabilities start disabled cleanly; all members can read capability list
         assertThat(capabilityService.listCapabilities(staff.getId(), tenantA))
-                .singleElement()
-                .extracting(CapabilityResult::enabled)
-                .isEqualTo(false);
+                .hasSize(2)
+                .allSatisfy(cap -> assertThat(cap.enabled()).isFalse());
 
         // Disabled capability blocks catalogue operations with 409 Conflict
         assertThatThrownBy(() -> catalogueService.listItems(

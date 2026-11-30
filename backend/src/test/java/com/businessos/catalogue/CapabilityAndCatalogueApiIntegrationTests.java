@@ -129,9 +129,11 @@ class CapabilityAndCatalogueApiIntegrationTests {
             mockMvc.perform(get("/api/tenants/{tenantId}/capabilities", tenantAId)
                             .with(authentication(localAuth(staff))))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$", hasSize(1)))
+                    .andExpect(jsonPath("$", hasSize(2)))
                     .andExpect(jsonPath("$[0].capability").value("CATALOGUE"))
-                    .andExpect(jsonPath("$[0].enabled").value(false));
+                    .andExpect(jsonPath("$[0].enabled").value(false))
+                    .andExpect(jsonPath("$[1].capability").value("ORDERS"))
+                    .andExpect(jsonPath("$[1].enabled").value(false));
 
             for (AppUser deniedCapUser : List.of(manager, staff, outsider)) {
                 mockMvc.perform(put("/api/tenants/{tenantId}/capabilities/CATALOGUE", tenantAId)

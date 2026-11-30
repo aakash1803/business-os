@@ -61,9 +61,13 @@ class CapabilityAndCatalogueServiceUnitTests {
         when(capabilityRepository.findAllByTenantIdOrderByCapabilityAsc(tenantId)).thenReturn(List.of());
 
         List<CapabilityResult> defaults = capabilityService.listCapabilities(actorId, tenantId);
-        assertThat(defaults).hasSize(1);
-        assertThat(defaults.get(0).capability()).isEqualTo(BusinessCapability.CATALOGUE);
-        assertThat(defaults.get(0).enabled()).isFalse();
+        assertThat(defaults).hasSize(2);
+        assertThat(defaults)
+                .extracting(CapabilityResult::capability)
+                .containsExactly(BusinessCapability.CATALOGUE, BusinessCapability.ORDERS);
+        assertThat(defaults)
+                .extracting(CapabilityResult::enabled)
+                .containsOnly(false);
 
         when(capabilityRepository.findByTenantIdAndCapability(tenantId, BusinessCapability.CATALOGUE))
                 .thenReturn(Optional.empty());

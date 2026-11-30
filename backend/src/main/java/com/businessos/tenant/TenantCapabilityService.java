@@ -102,6 +102,7 @@ public class TenantCapabilityService {
     static String labelFor(BusinessCapability capability) {
         return switch (capability) {
             case CATALOGUE -> "Products & Services";
+            case ORDERS -> "Orders & Sales";
         };
     }
 
@@ -109,6 +110,8 @@ public class TenantCapabilityService {
         return switch (capability) {
             case CATALOGUE ->
                 "Maintain products, services, pricing, availability, and categories for this business.";
+            case ORDERS ->
+                "Create and manage tenant-scoped customer orders combining products and services.";
         };
     }
 

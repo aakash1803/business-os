@@ -45,7 +45,9 @@ class CapabilityAndCatalogueModelTests {
                 .map(UniqueConstraint::name)
                 .toList())
                 .containsExactly("uk_tenant_capability_tenant_key");
-        assertThat(BusinessCapability.values()).containsExactly(BusinessCapability.CATALOGUE);
+        assertThat(BusinessCapability.values())
+                .containsExactlyInAnyOrder(
+                        BusinessCapability.CATALOGUE, BusinessCapability.ORDERS);
 
         Table catTable = CatalogueCategory.class.getAnnotation(Table.class);
         assertThat(catTable.name()).isEqualTo("catalogue_category");

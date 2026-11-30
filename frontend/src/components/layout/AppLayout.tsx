@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Settings,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -65,6 +66,12 @@ export function AppLayout() {
             label: 'Operating Schedule',
             to: `/workspaces/${activeWorkspace.tenantId}/operating-schedule`,
             icon: Clock,
+            end: true,
+          },
+          {
+            label: 'Team',
+            to: `/workspaces/${activeWorkspace.tenantId}/team`,
+            icon: UserCheck,
             end: true,
           },
           {

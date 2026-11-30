@@ -8,6 +8,8 @@ import { CustomersPage } from '@/features/customers/CustomersPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { OperatingSchedulePage } from '@/features/operating/OperatingSchedulePage';
 import { BusinessSettingsPage } from '@/features/settings/BusinessSettingsPage';
+import { InvitationAcceptPage } from '@/features/team/InvitationAcceptPage';
+import { TeamPage } from '@/features/team/TeamPage';
 import { WorkspaceEntryPage } from '@/features/workspaces/WorkspaceEntryPage';
 import { WorkspaceOnboardingPage } from '@/features/workspaces/WorkspaceOnboardingPage';
 import { WorkspaceSelectorPage } from '@/features/workspaces/WorkspaceSelectorPage';
@@ -16,6 +18,7 @@ export function AppRouter() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/invitations/accept" element={<InvitationAcceptPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route path="/" element={<WorkspaceEntryPage />} />
@@ -26,6 +29,7 @@ export function AppRouter() {
           <Route path="/workspaces/:tenantId/customers/new" element={<CustomerCreatePage />} />
           <Route path="/workspaces/:tenantId/customers/:customerId" element={<CustomerDetailPage />} />
           <Route path="/workspaces/:tenantId/operating-schedule" element={<OperatingSchedulePage />} />
+          <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
           <Route path="/workspaces/:tenantId/settings" element={<BusinessSettingsPage />} />
         </Route>
       </Route>

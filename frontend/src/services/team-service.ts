@@ -1,0 +1,110 @@
+import { apiFetch } from '@/services/api-client';
+import type {
+  AcceptInvitationResponse,
+  CreateTenantInvitationRequest,
+  CreateTenantInvitationResponse,
+  InvitationInspection,
+  InvitationListParams,
+  MemberListParams,
+  TenantInvitation,
+  TenantMember,
+  UpdateTenantMemberRoleRequest,
+  UpdateTenantMemberStatusRequest,
+} from '@/types/team';
+
+function tenantTeamBase(tenantId: string): string {
+  return `/api/tenants/${encodeURIComponent(tenantId)}`;
+}
+
+export function listTenantMembers(
+  tenantId: string,
+  params: MemberListParams = {},
+): Promise<TenantMember[]> {
+  const query = new URLSearchParams();
+  if (params.status) {
+    query.set('status', params.status);
+  }
+  const queryString = query.toString();
+  const base = `${tenantTeamBase(tenantId)}/members`;
+  return apiFetch<TenantMember[]>(queryString.length > 0 ? `${base}?${queryString}` : base);
+}
+
+export function updateTenantMemberRole(
+  tenantId: string,
+  membershipId: string,
+  input: UpdateTenantMemberRoleRequest,
+): Promise<TenantMember> {
+  return apiFetch<TenantMember>(
+    `${tenantTeamBase(tenantId)}/members/${encodeURIComponent(membershipId)}/role`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ role: input.role }),
+    },
+  );
+}
+
+export function updateTenantMemberStatus(
+  tenantId: string,
+  membershipId: string,
+  input: UpdateTenantMemberStatusRequest,
+): Promise<TenantMember> {
+  return apiFetch<TenantMember>(
+    `${tenantTeamBase(tenantId)}/members/${encodeURIComponent(membershipId)}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status: input.status }),
+    },
+  );
+}
+
+export function listTenantInvitations(
+  tenantId: string,
+  params: InvitationListParams = {},
+): Promise<TenantInvitation[]> {
+  const query = new URLSearchParams();
+  if (params.status) {
+    query.set('status', params.status);
+  }
+  const queryString = query.toString();
+  const base = `${tenantTeamBase(tenantId)}/invitations`;
+  return apiFetch<TenantInvitation[]>(queryString.length > 0 ? `${base}?${queryString}` : base);
+}
+
+export function createTenantInvitation(
+  tenantId: string,
+  input: CreateTenantInvitationRequest,
+): Promise<CreateTenantInvitationResponse> {
+  return apiFetch<CreateTenantInvitationResponse>(`${tenantTeamBase(tenantId)}/invitations`, {
+    method: 'POST',
+    body: JSON.stringify({
+      email: input.email,
+      role: input.role,
+    }),
+  });
+}
+
+export function revokeTenantInvitation(
+  tenantId: string,
+  invitationId: string,
+): Promise<TenantInvitation> {
+  return apiFetch<TenantInvitation>(
+    `${tenantTeamBase(tenantId)}/invitations/${encodeURIComponent(invitationId)}/revoke`,
+    {
+      method: 'POST',
+    },
+  );
+}
+
+export function inspectInvitation(token: string): Promise<InvitationInspection> {
+  return apiFetch<InvitationInspection>('/api/invitations/inspect', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+}
+
+export function acceptInvitation(token: string): Promise<AcceptInvitationResponse> {
+  return apiFetch<AcceptInvitationResponse>('/api/invitations/accept', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+}

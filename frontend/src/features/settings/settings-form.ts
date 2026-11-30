@@ -263,6 +263,9 @@ export function syncConfigurationCache(
 ): void {
   const key = tenantConfigurationQueryOptions(userSub, tenantId).queryKey;
   queryClient.setQueryData(key, updatedConfiguration);
+  void queryClient.invalidateQueries({
+    queryKey: ['operatingSchedule', userSub ?? null, tenantId] as const,
+  });
 }
 
 export function formatSettingsSaveError(error: unknown, fallback: string): string {

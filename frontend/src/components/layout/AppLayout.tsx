@@ -4,6 +4,7 @@ import { NavLink, Outlet, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   Building2,
+  Clock,
   Layers,
   LayoutDashboard,
   Loader2,
@@ -59,6 +60,12 @@ export function AppLayout() {
             to: `/workspaces/${activeWorkspace.tenantId}/customers`,
             icon: Users,
             end: false,
+          },
+          {
+            label: 'Operating Schedule',
+            to: `/workspaces/${activeWorkspace.tenantId}/operating-schedule`,
+            icon: Clock,
+            end: true,
           },
           {
             label: 'Business Settings',

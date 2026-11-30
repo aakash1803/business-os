@@ -6,6 +6,7 @@ import { CustomerCreatePage } from '@/features/customers/CustomerCreatePage';
 import { CustomerDetailPage } from '@/features/customers/CustomerDetailPage';
 import { CustomersPage } from '@/features/customers/CustomersPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
+import { OperatingSchedulePage } from '@/features/operating/OperatingSchedulePage';
 import { BusinessSettingsPage } from '@/features/settings/BusinessSettingsPage';
 import { WorkspaceEntryPage } from '@/features/workspaces/WorkspaceEntryPage';
 import { WorkspaceOnboardingPage } from '@/features/workspaces/WorkspaceOnboardingPage';
@@ -24,6 +25,7 @@ export function AppRouter() {
           <Route path="/workspaces/:tenantId/customers" element={<CustomersPage />} />
           <Route path="/workspaces/:tenantId/customers/new" element={<CustomerCreatePage />} />
           <Route path="/workspaces/:tenantId/customers/:customerId" element={<CustomerDetailPage />} />
+          <Route path="/workspaces/:tenantId/operating-schedule" element={<OperatingSchedulePage />} />
           <Route path="/workspaces/:tenantId/settings" element={<BusinessSettingsPage />} />
         </Route>
       </Route>

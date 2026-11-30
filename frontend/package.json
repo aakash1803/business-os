@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",
-    "test": "esbuild src/features/workspaces/workspaces.test.tsx src/features/settings/settings.test.tsx src/features/customers/customers.test.tsx --bundle --platform=node --format=esm --packages=external --tsconfig=tsconfig.app.json --define:import.meta.env.VITE_API_BASE_URL='\"http://localhost:8080\"' --outbase=src --outdir=dist/tests --out-extension:.js=.mjs && node --test dist/tests/features/workspaces/workspaces.test.mjs dist/tests/features/settings/settings.test.mjs dist/tests/features/customers/customers.test.mjs",
+    "test": "esbuild src/features/workspaces/workspaces.test.tsx src/features/settings/settings.test.tsx src/features/customers/customers.test.tsx src/features/operating/operating-schedule.test.tsx --bundle --platform=node --format=esm --packages=external --tsconfig=tsconfig.app.json --define:import.meta.env.VITE_API_BASE_URL='\"http://localhost:8080\"' --outbase=src --outdir=dist/tests --out-extension:.js=.mjs && node --test dist/tests/features/workspaces/workspaces.test.mjs dist/tests/features/settings/settings.test.mjs dist/tests/features/customers/customers.test.mjs dist/tests/features/operating/operating-schedule.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -42,6 +42,8 @@ server:
         secure: ${SESSION_COOKIE_SECURE:true}
 
 app:
+  invitations:
+    ttl: ${INVITATION_TTL:PT168H}
   auth:
     frontend-origin: ${FRONTEND_ORIGIN}
     frontend-url: ${FRONTEND_URL}

@@ -14,8 +14,11 @@ import java.util.Currency;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,17 +42,19 @@ public class CatalogueService {
     private static final int MAX_ITEM_DESCRIPTION_LENGTH = 2000;
     private static final int MAX_SKU_LENGTH = 64;
     private static final int MAX_UNIT_LABEL_LENGTH = 40;
-    private static final BigDecimal MAX_PRICE_AMOUNT = new BigDecimal("9999999999.99");
+    private static final BigDecimal MAX_PRICE_AMOUNT = new BigDecimal("9999999999.999");
+    private static final Pattern CURRENCY_CODE_PATTERN = Pattern.compile("^[A-Z]{3}$");
 
     private static final Set<TenantRole> WRITE_ROLES =
             EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.MANAGER);
 
-    private static final Set<String> EXCLUDED_PSEUDO_CURRENCIES = Set.of("XXX", "XTS");
-    private static final Set<String> SUPPORTED_CURRENCY_CODES = Currency.getAvailableCurrencies()
-            .stream()
-            .map(Currency::getCurrencyCode)
-            .filter(code -> !EXCLUDED_PSEUDO_CURRENCIES.contains(code))
-            .collect(Collectors.toUnmodifiableSet());
+    private static final Set<Integer> SUPPORTED_CURRENCY_FRACTION_DIGITS = Set.of(0, 2, 3);
+    private static final Map<String, Currency> AVAILABLE_CURRENCIES =
+            Currency.getAvailableCurrencies().stream()
+                    .collect(Collectors.toUnmodifiableMap(
+                            Currency::getCurrencyCode,
+                            Function.identity(),
+                            (first, second) -> first));
 
     private final TenantService tenantService;
     private final TenantCapabilityService tenantCapabilityService;
@@ -351,17 +356,28 @@ public class CatalogueService {
         }
 
         if (priceAmount != null) {
+            if (!CURRENCY_CODE_PATTERN.matcher(currencyCode).matches()) {
+                throw new BadRequestException("Currency code must be a valid 3-letter ISO-4217 code");
+            }
+            Currency currency = AVAILABLE_CURRENCIES.get(currencyCode);
+            if (currency == null) {
+                throw new BadRequestException("Unsupported ISO-4217 currency code: " + currencyCode);
+            }
+            int maxFractionDigits = currency.getDefaultFractionDigits();
+            if (!SUPPORTED_CURRENCY_FRACTION_DIGITS.contains(maxFractionDigits)) {
+                throw new BadRequestException(
+                        "Unsupported currency precision for ISO-4217 code: " + currencyCode);
+            }
             if (priceAmount.compareTo(BigDecimal.ZERO) < 0) {
                 throw new BadRequestException("Price amount must not be negative");
             }
-            if (priceAmount.stripTrailingZeros().scale() > 2) {
-                throw new BadRequestException("Price amount cannot have more than 2 decimal places");
+            int actualScale = Math.max(0, priceAmount.stripTrailingZeros().scale());
+            if (actualScale > maxFractionDigits) {
+                throw new BadRequestException(
+                        currencyCode + " supports at most " + maxFractionDigits + " decimal places");
             }
             if (priceAmount.compareTo(MAX_PRICE_AMOUNT) > 0) {
                 throw new BadRequestException("Price amount exceeds the maximum supported value");
-            }
-            if (!SUPPORTED_CURRENCY_CODES.contains(currencyCode)) {
-                throw new BadRequestException("Unsupported ISO-4217 currency code: " + currencyCode);
             }
         }
 

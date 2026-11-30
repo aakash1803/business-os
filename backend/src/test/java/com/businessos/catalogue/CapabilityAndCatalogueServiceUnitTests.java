@@ -215,23 +215,25 @@ class CapabilityAndCatalogueServiceUnitTests {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("ISO-4217");
 
-        // Pseudo currency XXX rejected
-        assertThatThrownBy(() -> catalogueService.createItem(
-                userId,
-                tenantId,
-                new CatalogueItemInput(
-                        CatalogueItemType.PRODUCT,
-                        "Mug",
-                        null,
-                        null,
-                        null,
-                        new BigDecimal("12.00"),
-                        "XXX",
-                        null,
-                        null,
-                        true)))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("ISO-4217");
+        // Non-monetary (-1 digits) and 4-decimal currencies rejected
+        for (String unsupportedPrecision : List.of("XXX", "XTS", "XAU", "XDR", "CLF")) {
+            assertThatThrownBy(() -> catalogueService.createItem(
+                    userId,
+                    tenantId,
+                    new CatalogueItemInput(
+                            CatalogueItemType.PRODUCT,
+                            "Unsupported Precision",
+                            null,
+                            null,
+                            null,
+                            new BigDecimal("10"),
+                            unsupportedPrecision,
+                            null,
+                            null,
+                            true)))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessageContaining("precision");
+        }
 
         // Unpaired price & currency or negative/over-precision rejected
         assertThatThrownBy(() -> catalogueService.createItem(
@@ -269,7 +271,42 @@ class CapabilityAndCatalogueServiceUnitTests {
                 tenantId,
                 new CatalogueItemInput(
                         CatalogueItemType.PRODUCT,
-                        "Three Decimals",
+                        "Too High",
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("10000000000"),
+                        "USD",
+                        null,
+                        null,
+                        true)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("maximum");
+
+        // Currency-specific fraction digits rejected when exceeded (0 for JPY, 2 for USD/INR, 3 for KWD)
+        assertThatThrownBy(() -> catalogueService.createItem(
+                userId,
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.PRODUCT,
+                        "Yen Fraction",
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("100.5"),
+                        "JPY",
+                        null,
+                        null,
+                        true)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("0 decimal places");
+
+        assertThatThrownBy(() -> catalogueService.createItem(
+                userId,
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.PRODUCT,
+                        "Three Decimals USD",
                         null,
                         null,
                         null,
@@ -278,7 +315,80 @@ class CapabilityAndCatalogueServiceUnitTests {
                         null,
                         null,
                         true)))
-                .isInstanceOf(BadRequestException.class);
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("2 decimal places");
+
+        assertThatThrownBy(() -> catalogueService.createItem(
+                userId,
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.PRODUCT,
+                        "Four Decimals KWD",
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("1.2555"),
+                        "KWD",
+                        null,
+                        null,
+                        true)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("3 decimal places");
+
+        // Trailing zeros and valid currency-specific scales succeed (JPY 0, INR/USD 2, KWD 3)
+        when(tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE))
+                .thenReturn(Optional.of(tenant));
+        when(itemRepository.existsByTenantIdAndSkuIgnoreCase(any(), any())).thenReturn(false);
+        when(itemRepository.saveAndFlush(any(CatalogueItem.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        CatalogueItem jpyItem = catalogueService.createItem(
+                userId,
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.PRODUCT,
+                        "Tokyo Espresso",
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("500.00"),
+                        "jpy",
+                        null,
+                        null,
+                        true));
+        assertThat(jpyItem.getCurrencyCode()).isEqualTo("JPY");
+
+        CatalogueItem usdItem = catalogueService.createItem(
+                userId,
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.PRODUCT,
+                        "Trail Zeros USD",
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("19.900"),
+                        "USD",
+                        null,
+                        null,
+                        true));
+        assertThat(usdItem.getPriceAmount()).isEqualByComparingTo("19.90");
+
+        CatalogueItem kwdItem = catalogueService.createItem(
+                userId,
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.SERVICE,
+                        "Kuwait Studio Session",
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("9999999999.999"),
+                        "KWD",
+                        null,
+                        60,
+                        true));
+        assertThat(kwdItem.getPriceAmount()).isEqualByComparingTo("9999999999.999");
 
         // Concurrent SKU unique violation translates cleanly to ConflictException
         when(tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE))

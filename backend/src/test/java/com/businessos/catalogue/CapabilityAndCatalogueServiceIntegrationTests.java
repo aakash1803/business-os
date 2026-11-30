@@ -287,6 +287,117 @@ class CapabilityAndCatalogueServiceIntegrationTests {
     }
 
     @Test
+    @Transactional
+    void persistsZeroTwoAndThreeDecimalCurrenciesInPostgresWithoutRounding() {
+        AppUser owner = saveActiveUser("m10-curr-owner");
+        UUID tenantId = createTenant(owner, "Global Pricing Studio", BusinessType.OTHER);
+        capabilityService.setCapabilityEnabled(
+                owner.getId(), tenantId, BusinessCapability.CATALOGUE, true);
+
+        CatalogueItem jpyItem = catalogueService.createItem(
+                owner.getId(),
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.PRODUCT,
+                        "Matcha Bowl",
+                        null,
+                        null,
+                        "JPY-01",
+                        new BigDecimal("500.00"),
+                        "JPY",
+                        null,
+                        null,
+                        true));
+        CatalogueItem usdItem = catalogueService.createItem(
+                owner.getId(),
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.PRODUCT,
+                        "Pourover Filter",
+                        null,
+                        null,
+                        "USD-01",
+                        new BigDecimal("19.990"),
+                        "USD",
+                        null,
+                        null,
+                        true));
+        CatalogueItem kwdItem = catalogueService.createItem(
+                owner.getId(),
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.SERVICE,
+                        "VIP Consultation",
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("1.255"),
+                        "KWD",
+                        null,
+                        45,
+                        true));
+        CatalogueItem maxKwdItem = catalogueService.createItem(
+                owner.getId(),
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.SERVICE,
+                        "Enterprise Package",
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("9999999999.999"),
+                        "KWD",
+                        null,
+                        90,
+                        true));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        // Reload from PostgreSQL and confirm 3-decimal KWD values were NOT rounded to 2 decimals
+        assertThat(catalogueService.getItem(owner.getId(), tenantId, jpyItem.getId()).getPriceAmount())
+                .isEqualByComparingTo("500");
+        assertThat(catalogueService.getItem(owner.getId(), tenantId, usdItem.getId()).getPriceAmount())
+                .isEqualByComparingTo("19.99");
+        assertThat(catalogueService.getItem(owner.getId(), tenantId, kwdItem.getId()).getPriceAmount())
+                .isEqualByComparingTo("1.255");
+        assertThat(catalogueService.getItem(owner.getId(), tenantId, maxKwdItem.getId()).getPriceAmount())
+                .isEqualByComparingTo("9999999999.999");
+
+        // Unsupported scales and currencies rejected at service boundary
+        assertThatThrownBy(() -> catalogueService.createItem(
+                owner.getId(),
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.PRODUCT,
+                        "Invalid JPY",
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("100.5"),
+                        "JPY",
+                        null,
+                        null,
+                        true)))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> catalogueService.createItem(
+                owner.getId(),
+                tenantId,
+                new CatalogueItemInput(
+                        CatalogueItemType.SERVICE,
+                        "Unsupported CLF",
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("1.2345"),
+                        "CLF",
+                        null,
+                        30,
+                        true)))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
     void rollbackOnFailurePreservesTransactionConsistencyWithoutPartialWrites() {
         UUID tenantId = null;
         List<UUID> userIds = new ArrayList<>();

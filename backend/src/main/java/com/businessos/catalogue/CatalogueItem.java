@@ -50,7 +50,7 @@ public class CatalogueItem extends TenantBaseEntity {
     @Column(name = "sku", length = 64)
     private String sku;
 
-    @Column(name = "price_amount", precision = 12, scale = 2)
+    @Column(name = "price_amount", precision = 13, scale = 3)
     private BigDecimal priceAmount;
 
     @Column(name = "currency_code", length = 3)

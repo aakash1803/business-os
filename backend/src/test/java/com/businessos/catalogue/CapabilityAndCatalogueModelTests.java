@@ -69,8 +69,8 @@ class CapabilityAndCatalogueModelTests {
 
         Column priceCol = CatalogueItem.class.getDeclaredField("priceAmount").getAnnotation(Column.class);
         assertThat(priceCol.name()).isEqualTo("price_amount");
-        assertThat(priceCol.precision()).isEqualTo(12);
-        assertThat(priceCol.scale()).isEqualTo(2);
+        assertThat(priceCol.precision()).isEqualTo(13);
+        assertThat(priceCol.scale()).isEqualTo(3);
 
         Column currencyCol =
                 CatalogueItem.class.getDeclaredField("currencyCode").getAnnotation(Column.class);

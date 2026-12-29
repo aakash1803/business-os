@@ -33,6 +33,9 @@ import {
   teamMemberQueryOptions,
 } from '@/features/team/team-query';
 import { myAttendanceQueryOptions } from '@/features/attendance/attendance-api';
+import { leadListQueryOptions } from '@/features/leads/lead-api';
+import { phoneCells } from '@/features/leads/lead-file';
+import { LeadsPage } from '@/features/leads/LeadsPage';
 import { TeamMemberPage } from '@/features/team/TeamMemberPage';
 import { TeamPage } from '@/features/team/TeamPage';
 import {
@@ -447,6 +450,66 @@ describe('team management UI, invitation links & token preservation', () => {
 
     assert.match(menu('STAFF'), /My Attendance/);
     assert.doesNotMatch(menu('OWNER'), /My Attendance/);
+  });
+
+  it('takes only the cells that look like phone numbers from a spreadsheet', () => {
+    const result = phoneCells([
+      ['Sr', 'Name', 'Mobile'],
+      [1, 'Asha', 9876500001],
+      [2, null, '+91 98765-00002'],
+    ]);
+
+    assert.equal(result.text, '9876500001\n+91 98765-00002');
+    assert.equal(result.ignored, 6);
+  });
+
+  it('lets only the owner upload and assign leads', () => {
+    const render = (role: TenantRole) => {
+      const client = createSettledClient();
+      seedTeamWorkspace(client, role);
+      client.setQueryData(
+        leadListQueryOptions(AUTH_USER.sub, TENANT_A, { assignee: '', search: '', page: 0 })
+          .queryKey,
+        {
+          content: [
+            {
+              id: 'lead-1',
+              phone: '+919876500001',
+              source: 'OWNER_UPLOAD' as const,
+              status: 'NEW' as const,
+              assignedMembershipId: null,
+              assignedTo: null,
+              customerId: 'customer-1',
+              nextFollowUpDate: null,
+              createdAt: '2026-12-30T00:00:00Z',
+            },
+          ],
+          page: 0,
+          totalPages: 1,
+          totalElements: 1,
+        },
+      );
+      return renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <AuthContext.Provider value={createAuthValue()}>
+            <MemoryRouter initialEntries={[`/workspaces/${TENANT_A}/leads`]}>
+              <Routes>
+                <Route path="/workspaces/:tenantId/leads" element={<LeadsPage />} />
+              </Routes>
+            </MemoryRouter>
+          </AuthContext.Provider>
+        </QueryClientProvider>,
+      );
+    };
+
+    const owner = render('OWNER');
+    assert.match(owner, /Add leads/);
+    assert.match(owner, /Select \+919876500001/);
+    assert.match(owner, /customers\/customer-1/);
+    const staff = render('STAFF');
+    assert.match(staff, /My leads/);
+    assert.match(staff, /\+919876500001/);
+    assert.doesNotMatch(staff, /Add leads|type="checkbox"|Assigned to/);
   });
 
   it('disables invitations query for MANAGER and STAFF and scopes team caches by tenant and user', () => {

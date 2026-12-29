@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Package,
+  PhoneCall,
   Settings,
   SlidersHorizontal,
   UserCheck,
@@ -77,6 +78,16 @@ export function AppLayout() {
             icon: LayoutDashboard,
             end: true,
           },
+          ...(featureFlags.leads
+            ? [
+              {
+                label: 'Leads',
+                to: `/workspaces/${activeWorkspace.tenantId}/leads`,
+                icon: PhoneCall,
+                end: true,
+              },
+              ]
+            : []),
           {
             label: 'Customers',
             to: `/workspaces/${activeWorkspace.tenantId}/customers`,

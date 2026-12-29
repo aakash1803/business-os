@@ -1,3 +1,5 @@
+import { LeadHistoryCard } from '@/features/leads/LeadHistoryCard';
+import { featureFlags } from '@/lib/features';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowLeft, Loader2, Lock, Pencil, RefreshCw } from 'lucide-react';
@@ -354,6 +356,10 @@ function CustomerDetailView({
           )}
         </CardContent>
       </Card>
+
+      {featureFlags.leads && (
+        <LeadHistoryCard tenantId={tenantId} customerId={customerId} userSub={userSub} />
+      )}
 
       <CustomerTagsSection
         tenantId={tenantId}

@@ -1,0 +1,82 @@
+package com.businessos.lead;
+
+import com.businessos.common.BaseEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.time.LocalDate;
+import java.util.UUID;
+
+/** A phone number being worked towards a sale. One per number in each business. */
+@Entity
+@Table(name = "lead")
+public class Lead extends BaseEntity {
+
+    @Column(name = "tenant_id", nullable = false, updatable = false)
+    private UUID tenantId;
+
+    @Column(name = "phone", nullable = false, updatable = false, length = 16)
+    private String phone;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source", nullable = false, updatable = false, length = 32)
+    private LeadSource source;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 32)
+    private LeadStatus status;
+
+    @Column(name = "assigned_membership_id")
+    private UUID assignedMembershipId;
+
+    @Column(name = "customer_id", nullable = false, updatable = false)
+    private UUID customerId;
+
+    @Column(name = "next_follow_up_date")
+    private LocalDate nextFollowUpDate;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
+    protected Lead() {}
+
+    Lead(UUID tenantId, String phone, LeadSource source, UUID customerId) {
+        this.tenantId = tenantId;
+        this.phone = phone;
+        this.source = source;
+        this.customerId = customerId;
+        this.status = LeadStatus.NEW;
+    }
+
+    void assignTo(UUID membershipId) {
+        assignedMembershipId = membershipId;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public LeadSource getSource() {
+        return source;
+    }
+
+    public LeadStatus getStatus() {
+        return status;
+    }
+
+    public UUID getAssignedMembershipId() {
+        return assignedMembershipId;
+    }
+
+    public UUID getCustomerId() {
+        return customerId;
+    }
+
+    public LocalDate getNextFollowUpDate() {
+        return nextFollowUpDate;
+    }
+}

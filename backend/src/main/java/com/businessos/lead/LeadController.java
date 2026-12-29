@@ -1,0 +1,81 @@
+package com.businessos.lead;
+
+import com.businessos.auth.AuthenticatedUserPrincipal;
+import com.businessos.common.PageResponse;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@Profile("!test")
+@RequestMapping("/api/tenants/{tenantId}/leads")
+public class LeadController {
+
+    private final LeadService leadService;
+
+    public LeadController(LeadService leadService) {
+        this.leadService = leadService;
+    }
+
+    @GetMapping
+    public PageResponse<LeadResponse> list(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @RequestParam(required = false) UUID assignee,
+            @RequestParam(defaultValue = "false") boolean pool,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return PageResponse.from(
+                leadService.list(
+                        AuthenticatedUserPrincipal.requireUserId(principal),
+                        tenantId, assignee, pool, search, page, size),
+                lead -> lead);
+    }
+
+    @PostMapping("/import")
+    public ImportLeadsResponse importNumbers(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody ImportLeadsRequest request) {
+        return leadService.importNumbers(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, request.numbers());
+    }
+
+    @GetMapping("/assignees")
+    public List<LeadAssignee> assignees(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId) {
+        return leadService.assignees(AuthenticatedUserPrincipal.requireUserId(principal), tenantId);
+    }
+
+    @PostMapping("/assign")
+    public ResponseEntity<Void> assign(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody AssignLeadsRequest request) {
+        leadService.assign(
+                AuthenticatedUserPrincipal.requireUserId(principal),
+                tenantId, request.leadIds(), request.membershipId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/by-customer/{customerId}")
+    public LeadHistoryResponse historyForCustomer(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID customerId) {
+        return leadService.historyForCustomer(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, customerId);
+    }
+}

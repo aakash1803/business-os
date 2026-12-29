@@ -5,4 +5,5 @@
 export const featureFlags = {
   operatingSchedule: false,
   capabilities: false,
+  leads: true,
 };

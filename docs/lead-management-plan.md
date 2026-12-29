@@ -1,6 +1,6 @@
 # Lead management plan
 
-Status: draft, 30 December 2026. Nothing here is built yet.
+Status: 30 December 2026. Phase 1 is built; phases 2 to 5 are not.
 
 ## 1. Goal
 
@@ -139,7 +139,7 @@ Each owns its tables and is used through its service. Access checks go through t
 - *Lead*: number (tap to call), status, history, record outcome, follow-up date, note, WhatsApp link.
 
 **Customers** (existing screens, extended)
-- *List*: adds lead status and a filter for it.
+- *List*: adds lead status and a filter for it (with phase 2, when statuses start changing).
 - *Customer*: adds the lead's status, assigned employee and history.
 
 **Owner**

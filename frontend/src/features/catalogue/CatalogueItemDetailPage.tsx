@@ -1,3 +1,4 @@
+import { featureFlags } from '@/lib/features';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -102,7 +103,8 @@ function CatalogueItemDetailView({
   const queryClient = useQueryClient();
   const tenantId = tenantContext.tenantId;
   const canManage = canManageCatalogue(tenantContext.role);
-  const canConfigureCapabilities = canManageCapabilities(tenantContext.role);
+  const canConfigureCapabilities =
+    featureFlags.capabilities && canManageCapabilities(tenantContext.role);
 
   const [isEditing, setIsEditing] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);

@@ -461,6 +461,56 @@ class TenantTeamApiIntegrationTests {
                                     + "\"city\":\"Surat\",\"state\":\"Gujarat\",\"phone\":\"9000000000\"}"))
                     .andExpect(status().isConflict());
 
+            // Attendance: the employee can check in and out repeatedly, and the owner sees each session
+            String attendance = "/api/tenants/{id}/attendance";
+            mockMvc.perform(post(attendance + "/check-out", tenantId)
+                            .with(authentication(localAuth(invitee, true))).with(csrf()))
+                    .andExpect(status().isConflict());
+            mockMvc.perform(post(attendance + "/check-in", tenantId)
+                            .with(authentication(localAuth(invitee, true))).with(csrf()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.checkInAt").exists())
+                    .andExpect(jsonPath("$.timezone").value("Asia/Kolkata"));
+            mockMvc.perform(post(attendance + "/check-in", tenantId)
+                            .with(authentication(localAuth(invitee, true))).with(csrf()))
+                    .andExpect(status().isConflict());
+            mockMvc.perform(post(attendance + "/check-out", tenantId)
+                            .with(authentication(localAuth(invitee, true))).with(csrf()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.checkOutAt").exists());
+            mockMvc.perform(post(attendance + "/check-in", tenantId)
+                            .with(authentication(localAuth(invitee, true))).with(csrf()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.checkOutAt").doesNotExist());
+            mockMvc.perform(post(attendance + "/check-out", tenantId)
+                            .with(authentication(localAuth(invitee, true))).with(csrf()))
+                    .andExpect(status().isOk());
+            mockMvc.perform(get(attendance + "/me", tenantId)
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(jsonPath("$.checkOutAt").exists());
+            mockMvc.perform(get(attendance + "/me/history", tenantId)
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.days.length()").value(1))
+                    .andExpect(jsonPath("$.days[0].sessions.length()").value(2));
+            mockMvc.perform(get(attendance + "/me/history?month=2000-01", tenantId)
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.days.length()").value(0));
+            mockMvc.perform(get(attendance, tenantId)
+                            .with(authentication(localAuth(owner, true))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.entries.length()").value(1))
+                    .andExpect(jsonPath("$.entries[0].name").value("Ravi Shah"))
+                    .andExpect(jsonPath("$.entries[0].sessions.length()").value(2))
+                    .andExpect(jsonPath("$.entries[0].sessions[1].checkOutAt").exists());
+            mockMvc.perform(get(attendance, tenantId)
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post(attendance + "/check-in", tenantId)
+                            .with(authentication(localAuth(owner, true))).with(csrf()))
+                    .andExpect(status().isForbidden());
+
             // Only the owner can open and change what the employee entered
             MvcResult members = mockMvc.perform(get("/api/tenants/{id}/members", tenantId)
                             .with(authentication(localAuth(owner, true))))
@@ -523,6 +573,9 @@ class TenantTeamApiIntegrationTests {
                         .executeUpdate();
                 entityManager.createNativeQuery(
                                 "DELETE FROM tenant_profile WHERE tenant_id = :tenantId")
+                        .setParameter("tenantId", tenantId)
+                        .executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM attendance WHERE tenant_id = :tenantId")
                         .setParameter("tenantId", tenantId)
                         .executeUpdate();
                 entityManager.createNativeQuery(

@@ -1,3 +1,4 @@
+import { featureFlags } from '@/lib/features';
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -42,6 +43,10 @@ import type {
   WeeklyOperatingSchedule,
 } from '@/types/operating';
 import type { TenantContext, TenantRole, WorkspaceListResponse } from '@/types/workspace';
+
+// These tests cover the screens as released.
+featureFlags.operatingSchedule = true;
+featureFlags.capabilities = true;
 
 const AUTH_USER = {
   sub: 'cognito-operating-user',

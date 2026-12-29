@@ -1,5 +1,8 @@
+import { featureFlags } from '@/lib/features';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { AttendancePage } from '@/features/attendance/AttendancePage';
+import { MyAttendancePage } from '@/features/attendance/MyAttendancePage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
 import { CapabilitiesPage } from '@/features/catalogue/CapabilitiesPage';
@@ -21,6 +24,9 @@ import { WorkspaceEntryPage } from '@/features/workspaces/WorkspaceEntryPage';
 import { WorkspaceOnboardingPage } from '@/features/workspaces/WorkspaceOnboardingPage';
 import { WorkspaceSelectorPage } from '@/features/workspaces/WorkspaceSelectorPage';
 
+// Where an address for an unreleased screen leads.
+const backToOverview = <Navigate to=".." relative="path" replace />;
+
 export function AppRouter() {
   return (
     <Routes>
@@ -36,11 +42,13 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/customers" element={<CustomersPage />} />
             <Route path="/workspaces/:tenantId/customers/new" element={<CustomerCreatePage />} />
             <Route path="/workspaces/:tenantId/customers/:customerId" element={<CustomerDetailPage />} />
-            <Route path="/workspaces/:tenantId/capabilities" element={<CapabilitiesPage />} />
+            <Route path="/workspaces/:tenantId/capabilities" element={featureFlags.capabilities ? <CapabilitiesPage /> : backToOverview} />
             <Route path="/workspaces/:tenantId/catalogue" element={<CataloguePage />} />
             <Route path="/workspaces/:tenantId/catalogue/new" element={<CatalogueItemCreatePage />} />
             <Route path="/workspaces/:tenantId/catalogue/:itemId" element={<CatalogueItemDetailPage />} />
-            <Route path="/workspaces/:tenantId/operating-schedule" element={<OperatingSchedulePage />} />
+            <Route path="/workspaces/:tenantId/operating-schedule" element={featureFlags.operatingSchedule ? <OperatingSchedulePage /> : backToOverview} />
+            <Route path="/workspaces/:tenantId/attendance" element={<AttendancePage />} />
+            <Route path="/workspaces/:tenantId/my-attendance" element={<MyAttendancePage />} />
             <Route path="/workspaces/:tenantId/profile" element={<ProfilePage />} />
             <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
             <Route path="/workspaces/:tenantId/team/:membershipId" element={<TeamMemberPage />} />

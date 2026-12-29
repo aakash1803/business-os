@@ -1,3 +1,4 @@
+import { featureFlags } from '@/lib/features';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Lock, SlidersHorizontal } from 'lucide-react';
@@ -61,7 +62,8 @@ function CatalogueItemCreateView({
   const navigate = useNavigate();
   const tenantId = tenantContext.tenantId;
   const canManage = canManageCatalogue(tenantContext.role);
-  const canConfigureCapabilities = canManageCapabilities(tenantContext.role);
+  const canConfigureCapabilities =
+    featureFlags.capabilities && canManageCapabilities(tenantContext.role);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const capabilitiesQuery = useQuery(tenantCapabilitiesQueryOptions(userSub, tenantId));

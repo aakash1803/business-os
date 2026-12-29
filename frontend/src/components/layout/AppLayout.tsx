@@ -4,6 +4,7 @@ import { NavLink, Outlet, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   Building2,
+  CalendarCheck,
   Clock,
   Layers,
   LayoutDashboard,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { CheckInBar } from '@/features/attendance/CheckInBar';
 import { useAuth } from '@/features/auth/useAuth';
 import { Avatar } from '@/features/profile/Avatar';
 import { myProfileQueryOptions } from '@/features/profile/profile-query';
@@ -29,6 +31,7 @@ import {
   ownsABusiness,
 } from '@/features/workspaces/workspace-state';
 import { useMediaQuery } from '@/hooks/use-media-query';
+import { featureFlags } from '@/lib/features';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 
@@ -90,7 +93,7 @@ export function AppLayout() {
                 },
               ]
             : []),
-          ...(activeWorkspace.role === 'OWNER'
+          ...(featureFlags.operatingSchedule && activeWorkspace.role === 'OWNER'
             ? [
               {
                 label: 'Operating Schedule',
@@ -100,6 +103,23 @@ export function AppLayout() {
               },
               ]
             : []),
+          ...(activeWorkspace.role === 'OWNER'
+            ? [
+              {
+                label: 'Attendance',
+                to: `/workspaces/${activeWorkspace.tenantId}/attendance`,
+                icon: CalendarCheck,
+                end: true,
+              },
+              ]
+            : [
+              {
+                label: 'My Attendance',
+                to: `/workspaces/${activeWorkspace.tenantId}/my-attendance`,
+                icon: CalendarCheck,
+                end: true,
+              },
+              ]),
           {
             label: 'Team',
             to: `/workspaces/${activeWorkspace.tenantId}/team`,
@@ -108,12 +128,16 @@ export function AppLayout() {
           },
           ...(activeWorkspace.role === 'OWNER'
             ? [
+              ...(featureFlags.capabilities
+                ? [
               {
                 label: 'Capabilities',
                 to: `/workspaces/${activeWorkspace.tenantId}/capabilities`,
                 icon: SlidersHorizontal,
                 end: true,
               },
+                ]
+                : []),
               {
                 label: 'Business Settings',
                 to: `/workspaces/${activeWorkspace.tenantId}/settings`,
@@ -341,6 +365,13 @@ export function AppLayout() {
                   <X className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </div>
+            )}
+            {activeWorkspace !== null && activeWorkspace.role !== 'OWNER' && (
+              <CheckInBar
+                key={activeWorkspace.tenantId}
+                userSub={user?.sub}
+                tenantId={activeWorkspace.tenantId}
+              />
             )}
             <Outlet />
           </div>

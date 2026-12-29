@@ -32,6 +32,7 @@ import {
   tenantMembersQueryOptions,
   teamMemberQueryOptions,
 } from '@/features/team/team-query';
+import { myAttendanceQueryOptions } from '@/features/attendance/attendance-api';
 import { TeamMemberPage } from '@/features/team/TeamMemberPage';
 import { TeamPage } from '@/features/team/TeamPage';
 import {
@@ -414,6 +415,38 @@ describe('team management UI, invitation links & token preservation', () => {
     assert.match(html, /value="9876543210"/);
     assert.match(html, /Save changes/);
     assert.doesNotMatch(render('ADMIN'), /9876543210|Save changes/);
+  });
+
+  it('offers staff a check-in button and shows the times once recorded', () => {
+    const render = (attendance: { checkInAt: string | null; checkOutAt: string | null }) => {
+      const client = createSettledClient();
+      seedTeamWorkspace(client, 'STAFF');
+      client.setQueryData(myAttendanceQueryOptions(AUTH_USER.sub, TENANT_A).queryKey, {
+        ...attendance,
+        timezone: 'Asia/Kolkata',
+      });
+      return renderTeamRoute(client);
+    };
+
+    assert.match(render({ checkInAt: null, checkOutAt: null }), />Check in</);
+    const open = render({ checkInAt: '2026-12-29T03:35:00Z', checkOutAt: null });
+    assert.match(open, /Checked in at 9:05/);
+    assert.match(open, />Check out</);
+    const done = render({ checkInAt: '2026-12-29T03:35:00Z', checkOutAt: '2026-12-29T12:30:00Z' });
+    assert.match(done, /Checked out at 6:00/);
+    // The button stays, ready for the next check-in.
+    assert.match(done, />Check in</);
+  });
+
+  it('links staff to their own attendance and the owner to everyone’s', () => {
+    const menu = (role: TenantRole) => {
+      const client = createSettledClient();
+      seedTeamWorkspace(client, role);
+      return renderTeamRoute(client);
+    };
+
+    assert.match(menu('STAFF'), /My Attendance/);
+    assert.doesNotMatch(menu('OWNER'), /My Attendance/);
   });
 
   it('disables invitations query for MANAGER and STAFF and scopes team caches by tenant and user', () => {

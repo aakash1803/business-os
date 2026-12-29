@@ -1,3 +1,4 @@
+import { featureFlags } from '@/lib/features';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -86,7 +87,8 @@ function CatalogueView({
   const queryClient = useQueryClient();
   const tenantId = tenantContext.tenantId;
   const canManage = canManageCatalogue(tenantContext.role);
-  const canConfigureCapabilities = canManageCapabilities(tenantContext.role);
+  const canConfigureCapabilities =
+    featureFlags.capabilities && canManageCapabilities(tenantContext.role);
 
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState(DEFAULT_CATALOGUE_SORT);

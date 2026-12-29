@@ -1,3 +1,4 @@
+import { featureFlags } from '@/lib/features';
 import { OnboardingGate } from '@/features/workspaces/OnboardingGate';
 import { pendingInvitationsQueryOptions } from '@/features/workspaces/workspace-query';
 import assert from 'node:assert/strict';
@@ -54,6 +55,10 @@ import type {
   WorkspaceListResponse,
   WorkspaceSummary,
 } from '@/types/workspace';
+
+// These tests cover the screens as released.
+featureFlags.operatingSchedule = true;
+featureFlags.capabilities = true;
 
 const AUTH_USER = {
   sub: 'cognito-sub-user-1',
@@ -1049,6 +1054,24 @@ describe('staff who own no business', () => {
     assert.doesNotMatch(html, /href="\/workspaces"/);
     // The link lives on the profile page, not in the sidebar.
     assert.doesNotMatch(html, /Start your own business/);
+  });
+});
+
+describe('unreleased screens', () => {
+  it('leaves them out of the owner menu while their flags are off', () => {
+    featureFlags.operatingSchedule = false;
+    featureFlags.capabilities = false;
+    try {
+      const html = renderWithAppLayout(
+        `/workspaces/${WORKSPACE_ONE.tenantId}`,
+        createQueryClientWithData([{ ...WORKSPACE_ONE, role: 'OWNER' }]),
+      );
+      assert.match(html, /Business Settings/);
+      assert.doesNotMatch(html, /Operating Schedule|Capabilities/);
+    } finally {
+      featureFlags.operatingSchedule = true;
+      featureFlags.capabilities = true;
+    }
   });
 });
 

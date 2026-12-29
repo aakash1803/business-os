@@ -447,6 +447,20 @@ class TenantTeamApiIntegrationTests {
                             .with(authentication(localAuth(invitee, true))))
                     .andExpect(status().isOk());
 
+            // Employees can read their own profile but cannot submit their details again
+            mockMvc.perform(get("/api/tenants/{id}/me", tenantId)
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.fullName").value("Ravi Shah"))
+                    .andExpect(jsonPath("$.phone").value("9876543210"));
+            mockMvc.perform(post("/api/tenants/{id}/onboarding", tenantId)
+                            .with(authentication(localAuth(invitee, true)))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"firstName\":\"X\",\"lastName\":\"Y\",\"address\":\"Z\","
+                                    + "\"city\":\"Surat\",\"state\":\"Gujarat\",\"phone\":\"9000000000\"}"))
+                    .andExpect(status().isConflict());
+
             // Only the owner can open and change what the employee entered
             MvcResult members = mockMvc.perform(get("/api/tenants/{id}/members", tenantId)
                             .with(authentication(localAuth(owner, true))))

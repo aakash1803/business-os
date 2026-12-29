@@ -548,7 +548,7 @@ describe('workspace UI states', () => {
 
     const healthyHtml = renderWithAppLayout(`/workspaces/${WORKSPACE_ONE.tenantId}`, client);
     assert.match(healthyHtml, /Glow Studio/);
-    assert.match(healthyHtml, /Salon · Owner/);
+    assert.match(healthyHtml, /Open your profile, /);
     assert.match(healthyHtml, />Overview</);
     assert.match(healthyHtml, />Workspaces</);
 
@@ -567,7 +567,7 @@ describe('workspace UI states', () => {
     assert.match(errorHtml, /Session invalidated/);
     assert.match(errorHtml, /Logout/);
     assert.doesNotMatch(errorHtml, /Glow Studio/);
-    assert.doesNotMatch(errorHtml, /Salon · Owner/);
+    assert.doesNotMatch(errorHtml, /Open your profile, /);
     assert.doesNotMatch(errorHtml, />Overview</);
     assert.doesNotMatch(errorHtml, new RegExp(`/workspaces/${WORKSPACE_ONE.tenantId}`));
   });
@@ -1047,7 +1047,8 @@ describe('staff who own no business', () => {
       employeeClient([WORKSPACE_ONE]),
     );
     assert.doesNotMatch(html, /href="\/workspaces"/);
-    assert.match(html, /Start your own business/);
+    // The link lives on the profile page, not in the sidebar.
+    assert.doesNotMatch(html, /Start your own business/);
   });
 });
 

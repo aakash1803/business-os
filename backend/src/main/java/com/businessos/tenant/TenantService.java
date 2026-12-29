@@ -124,6 +124,40 @@ public class TenantService {
         return toWorkspaceDto(access.tenant(), access.membership());
     }
 
+    /**
+     * Read-only for every member. An employee's details come from their onboarding, an owner's from
+     * what they entered when creating the business.
+     */
+    @Transactional(readOnly = true)
+    public MyProfileResponse getMyProfile(UUID userId, UUID tenantId) {
+        TenantMembership membership = requireActiveTenantAndMembership(userId, tenantId).membership();
+        AppUser user = membership.getUser();
+        boolean owner = membership.getRole() == TenantRole.OWNER;
+        TenantProfile business =
+                owner ? tenantProfileRepository.findByTenantId(tenantId).orElse(null) : null;
+
+        String fullName = null;
+        if (business != null) {
+            fullName = business.getOwnerName();
+        } else if (membership.getFirstName() != null) {
+            fullName = membership.getFirstName() + " " + membership.getLastName();
+        }
+        if (fullName == null) {
+            fullName = user.getName() != null ? user.getName() : user.getEmail();
+        }
+
+        return new MyProfileResponse(
+                fullName,
+                user.getEmail(),
+                membership.getRole(),
+                business != null ? business.getPhone() : membership.getPhone(),
+                business != null ? business.getAddressLine1() : membership.getAddress(),
+                business != null ? business.getCity() : membership.getCity(),
+                business != null ? business.getState() : membership.getState(),
+                business != null ? business.getPostalCode() : null,
+                membership.getCreatedAt());
+    }
+
     @Transactional(readOnly = true)
     public TenantProfileDto getTenantProfile(UUID userId, UUID tenantId) {
         requireActiveTenantMembershipWithRoles(userId, tenantId, TENANT_SETTINGS_ROLES);

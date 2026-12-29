@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, NavLink, Outlet, useParams } from 'react-router-dom';
+import { NavLink, Outlet, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   Building2,
@@ -19,11 +19,12 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/useAuth';
+import { Avatar } from '@/features/profile/Avatar';
+import { myProfileQueryOptions } from '@/features/profile/profile-query';
 import { tenantCapabilitiesQueryOptions } from '@/features/catalogue/catalogue-query';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
   findWorkspaceByTenantId,
-  formatBusinessType,
   formatTenantRole,
   ownsABusiness,
 } from '@/features/workspaces/workspace-state';
@@ -126,10 +127,12 @@ export function AppLayout() {
       : [workspacesNavItem];
 
   const headerTitle = activeWorkspace !== null ? activeWorkspace.name : 'Workspaces';
-  const sidebarFooterText =
-    activeWorkspace !== null
-      ? `${formatBusinessType(activeWorkspace.businessType)} · ${formatTenantRole(activeWorkspace.role)}`
-      : 'Business OS';
+  // Profiles belong to a business; outside one, only a person's single business can be meant.
+  const profileWorkspace = activeWorkspace ?? (workspaces.length === 1 ? workspaces[0] : null);
+  const profileQuery = useQuery(
+    myProfileQueryOptions(user?.sub, profileWorkspace?.tenantId),
+  );
+  const profileName = profileQuery.data?.fullName ?? (user?.name?.trim() || user?.email || '');
 
   useEffect(() => {
     if (isDesktop) {
@@ -137,15 +140,37 @@ export function AppLayout() {
     }
   }, [isDesktop]);
 
-  const showStartBusiness = workspaces.length > 0 && !ownsABusiness(workspaces);
-  const startBusinessLink = showStartBusiness && (
-    <Link
-      to="/onboarding"
-      onClick={() => setMobileMenuOpen(false)}
-      className="block text-xs font-medium text-primary underline-offset-4 hover:underline"
-    >
-      Start your own business
-    </Link>
+  const profileContent = (
+    <>
+      <Avatar name={profileName} />
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-semibold">{profileName}</span>
+        <span className="block truncate text-xs text-muted-foreground">
+          {profileWorkspace ? formatTenantRole(profileWorkspace.role) : user?.email}
+        </span>
+      </span>
+    </>
+  );
+  const profileSection = (
+    <div className="border-t p-3">
+      {profileWorkspace ? (
+        <NavLink
+          to={`/workspaces/${profileWorkspace.tenantId}/profile`}
+          onClick={() => setMobileMenuOpen(false)}
+          aria-label={`Open your profile, ${profileName}`}
+          className={({ isActive }) =>
+            cn(
+              'flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-secondary/60',
+              isActive && 'bg-secondary',
+            )
+          }
+        >
+          {profileContent}
+        </NavLink>
+      ) : (
+        <div className="flex items-center gap-3 p-2">{profileContent}</div>
+      )}
+    </div>
   );
 
   async function handleLogout() {
@@ -194,15 +219,7 @@ export function AppLayout() {
           ))}
         </nav>
 
-        <div className="space-y-2 border-t p-4">
-          {user?.email && (
-            <p className="truncate text-xs text-muted-foreground" title={user.email}>
-              Signed in as {user.email}
-            </p>
-          )}
-          <p className="text-xs text-muted-foreground">{sidebarFooterText}</p>
-          {startBusinessLink}
-        </div>
+        {profileSection}
       </aside>
 
       {/* Mobile & Tablet Drawer */}
@@ -251,7 +268,7 @@ export function AppLayout() {
                 </NavLink>
               ))}
             </nav>
-            {showStartBusiness && <div className="border-t p-4">{startBusinessLink}</div>}
+            {profileSection}
           </div>
         </div>
       )}

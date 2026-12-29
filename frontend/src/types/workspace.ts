@@ -40,6 +40,18 @@ export interface CompleteOnboardingRequest {
   phone: string;
 }
 
+export interface MyProfile {
+  fullName: string;
+  email: string;
+  role: TenantRole;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
+  joinedAt: string;
+}
+
 export interface TenantProfile {
   tenantId: string;
   description: string | null;

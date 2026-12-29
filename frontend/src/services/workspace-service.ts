@@ -1,6 +1,7 @@
 import { apiFetch } from '@/services/api-client';
 import type {
   CompleteOnboardingRequest,
+  MyProfile,
   CreateWorkspaceRequest,
   TenantConfiguration,
   TenantContext,
@@ -33,6 +34,10 @@ export function completeEmployeeOnboarding(
     method: 'POST',
     body: JSON.stringify(details),
   });
+}
+
+export function getMyProfile(tenantId: string): Promise<MyProfile> {
+  return apiFetch<MyProfile>(`/api/tenants/${encodeURIComponent(tenantId)}/me`);
 }
 
 export function createWorkspace(input: CreateWorkspaceRequest): Promise<WorkspaceSummary> {

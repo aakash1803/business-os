@@ -56,6 +56,14 @@ public class TenantController {
         return ResponseEntity.ok(tenantService.getTenantContext(userId, tenantId));
     }
 
+    @GetMapping("/{tenantId}/me")
+    public ResponseEntity<MyProfileResponse> getMyProfile(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId) {
+        UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
+        return ResponseEntity.ok(tenantService.getMyProfile(userId, tenantId));
+    }
+
     @GetMapping("/{tenantId}/profile")
     public ResponseEntity<TenantProfileDto> getTenantProfile(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,

@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import {
   assignLeads,
+  generateLists,
   formatLeadStatus,
   importLeads,
   leadAssigneesQueryOptions,
@@ -14,6 +15,7 @@ import {
   leadListQueryOptions,
   type LeadFilters,
 } from '@/features/leads/lead-api';
+import { LeadLimitsCard } from '@/features/leads/LeadLimitsCard';
 import { readLeadFile } from '@/features/leads/lead-file';
 import { getErrorMessage } from '@/lib/errors';
 
@@ -89,6 +91,8 @@ function LeadsView({
   return (
     <div className="space-y-4">
       {isOwner && <ImportCard tenantId={tenantId} onImported={refresh} />}
+      {isOwner && <GenerateCard tenantId={tenantId} onGenerated={refresh} />}
+      {isOwner && <LeadLimitsCard tenantId={tenantId} userSub={userSub} />}
 
       <Card>
         <CardHeader className="space-y-3">
@@ -116,6 +120,7 @@ function LeadsView({
               >
                 <option value="">Everyone</option>
                 <option value="pool">Unassigned</option>
+                <option value="review">Needs your review</option>
                 {assignees.map((person) => (
                   <option key={person.membershipId} value={person.membershipId}>
                     {person.name}
@@ -219,7 +224,7 @@ function LeadsView({
                       )}
                       <td className="py-3">
                         <Link
-                          to={`/workspaces/${tenantId}/customers/${lead.customerId}`}
+                          to={`/workspaces/${tenantId}/leads/${lead.id}`}
                           className="font-medium text-primary underline-offset-4 hover:underline"
                         >
                           Open
@@ -259,6 +264,51 @@ function LeadsView({
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function GenerateCard({
+  tenantId,
+  onGenerated,
+}: {
+  tenantId: string;
+  onGenerated: () => void;
+}) {
+  const generate = useMutation({
+    mutationFn: () => generateLists(tenantId),
+    onSuccess: onGenerated,
+  });
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1.5">
+          <CardTitle className="text-lg">Today's lists</CardTitle>
+          <CardDescription>
+            Shares leads among the employees who have checked in. Press again after more arrive.
+          </CardDescription>
+        </div>
+        <Button type="button" disabled={generate.isPending} onClick={() => generate.mutate()}>
+          {generate.isPending ? 'Generating...' : 'Generate'}
+        </Button>
+      </CardHeader>
+      {(generate.isError || generate.data) && (
+        <CardContent>
+          {generate.isError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {getErrorMessage(generate.error, 'Unable to generate the lists.')}
+            </p>
+          ) : (
+            <p role="status" className="text-sm">
+              {generate.data?.employees
+                .map((person) => `${person.name}: ${person.total}`)
+                .join(' · ')}
+              . Still unassigned: {generate.data?.unassigned}.
+            </p>
+          )}
+        </CardContent>
+      )}
+    </Card>
   );
 }
 

@@ -3,6 +3,8 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { AttendancePage } from '@/features/attendance/AttendancePage';
 import { MyAttendancePage } from '@/features/attendance/MyAttendancePage';
+import { LeadDetailPage } from '@/features/leads/LeadDetailPage';
+import { TodayPage } from '@/features/leads/TodayPage';
 import { LeadsPage } from '@/features/leads/LeadsPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
@@ -51,6 +53,8 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/attendance" element={<AttendancePage />} />
             <Route path="/workspaces/:tenantId/my-attendance" element={<MyAttendancePage />} />
             <Route path="/workspaces/:tenantId/leads" element={featureFlags.leads ? <LeadsPage /> : backToDashboard} />
+            <Route path="/workspaces/:tenantId/leads/:leadId" element={featureFlags.leads ? <LeadDetailPage /> : backToDashboard} />
+            <Route path="/workspaces/:tenantId/today" element={featureFlags.leads ? <TodayPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/profile" element={<ProfilePage />} />
             <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
             <Route path="/workspaces/:tenantId/team/:membershipId" element={<TeamMemberPage />} />

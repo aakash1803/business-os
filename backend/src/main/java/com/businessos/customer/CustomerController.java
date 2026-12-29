@@ -1,5 +1,6 @@
 package com.businessos.customer;
 
+import com.businessos.lead.LeadStatus;
 import com.businessos.auth.AuthenticatedUserPrincipal;
 import com.businessos.common.BadRequestException;
 import com.businessos.common.PageResponse;
@@ -62,13 +63,20 @@ public class CustomerController {
             Sort sort,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) CustomerType customerType,
-            @RequestParam(required = false) CustomerStatus status) {
+            @RequestParam(required = false) CustomerStatus status,
+            @RequestParam(required = false) LeadStatus leadStatus) {
         UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
         Pageable pageable = buildPageable(page, size, sort);
-        Page<Customer> customers = customerService.listCustomers(
-                userId, tenantId, customerType, status, search, pageable);
+        Page<Customer> customers = leadStatus == null
+                ? customerService.listCustomers(
+                        userId, tenantId, customerType, status, search, pageable)
+                : customerService.listCustomersByLeadStatus(
+                        userId, tenantId, customerType, status, search, leadStatus, pageable);
         Map<UUID, String> names = authorNames.of(tenantId);
-        return ResponseEntity.ok(PageResponse.from(customers, customer -> CustomerResponse.from(customer, names)));
+        Map<UUID, LeadStatus> leadStatuses = authorNames.leadStatuses(
+                tenantId, customers.map(Customer::getId).getContent());
+        return ResponseEntity.ok(PageResponse.from(
+                customers, customer -> CustomerResponse.from(customer, names, leadStatuses)));
     }
 
     @PostMapping

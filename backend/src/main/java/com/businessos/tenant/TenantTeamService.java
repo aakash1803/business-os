@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
@@ -49,6 +50,7 @@ public class TenantTeamService {
     private static final Set<TenantRole> OWNER_ONLY = EnumSet.of(TenantRole.OWNER);
 
     private final TenantService tenantService;
+    private final ApplicationEventPublisher events;
     private final TenantRepository tenantRepository;
     private final TenantMembershipRepository tenantMembershipRepository;
     private final TenantInvitationRepository tenantInvitationRepository;
@@ -64,7 +66,8 @@ public class TenantTeamService {
             TenantMembershipRepository tenantMembershipRepository,
             TenantInvitationRepository tenantInvitationRepository,
             AppUserRepository appUserRepository,
-            @Value("${app.invitations.ttl:PT168H}") Duration invitationTtl) {
+            @Value("${app.invitations.ttl:PT168H}") Duration invitationTtl,
+            ApplicationEventPublisher events) {
         this(
                 tenantService,
                 tenantRepository,
@@ -73,7 +76,8 @@ public class TenantTeamService {
                 appUserRepository,
                 invitationTtl,
                 Clock.systemUTC(),
-                new SecureRandom());
+                new SecureRandom(),
+                events);
     }
 
     TenantTeamService(
@@ -84,7 +88,9 @@ public class TenantTeamService {
             AppUserRepository appUserRepository,
             Duration invitationTtl,
             Clock clock,
-            SecureRandom secureRandom) {
+            SecureRandom secureRandom,
+            ApplicationEventPublisher events) {
+        this.events = events;
         this.tenantService = tenantService;
         this.tenantRepository = tenantRepository;
         this.tenantMembershipRepository = tenantMembershipRepository;
@@ -479,6 +485,9 @@ public class TenantTeamService {
 
         target.setStatus(newStatus);
         TenantMembership saved = tenantMembershipRepository.saveAndFlush(target);
+        if (saved.getStatus() == TenantMembershipStatus.SUSPENDED) {
+            events.publishEvent(new MemberSuspended(tenantId, saved.getId()));
+        }
         return toMemberResult(saved, false, false);
     }
 

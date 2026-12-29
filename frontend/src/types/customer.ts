@@ -1,3 +1,4 @@
+import type { LeadStatus } from '@/features/leads/lead-api';
 export type CustomerType = 'PERSON' | 'ORGANIZATION';
 
 export type CustomerStatus = 'ACTIVE' | 'INACTIVE';
@@ -17,6 +18,7 @@ export interface Customer {
   createdAt: string;
   createdBy: string;
   addedBy?: string | null;
+  leadStatus?: LeadStatus | null;
   updatedAt: string;
   updatedBy: string;
 }
@@ -50,6 +52,7 @@ export interface CustomerListParams {
   search?: string;
   customerType?: CustomerType;
   status?: CustomerStatus;
+  leadStatus?: LeadStatus;
 }
 
 export interface CustomerAddress {

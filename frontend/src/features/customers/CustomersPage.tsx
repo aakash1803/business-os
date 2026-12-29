@@ -1,3 +1,9 @@
+import {
+  formatLeadStatus,
+  LEAD_STATUSES,
+  type LeadStatus,
+} from '@/features/leads/lead-api';
+import { featureFlags } from '@/lib/features';
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -84,6 +90,7 @@ function CustomersWorkspaceView({
   const [appliedSearch, setAppliedSearch] = useState('');
   const [customerType, setCustomerType] = useState<CustomerType | ''>('');
   const [status, setStatus] = useState<CustomerStatus | ''>('');
+  const [leadStatus, setLeadStatus] = useState<LeadStatus | ''>('');
   const [showTagsPanel, setShowTagsPanel] = useState(false);
   const [confirmToggleCustomerId, setConfirmToggleCustomerId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -96,6 +103,7 @@ function CustomersWorkspaceView({
       search: appliedSearch,
       customerType: customerType || undefined,
       status: status || undefined,
+      leadStatus: leadStatus || undefined,
     }),
   );
 
@@ -131,12 +139,13 @@ function CustomersWorkspaceView({
     setAppliedSearch('');
     setCustomerType('');
     setStatus('');
+    setLeadStatus('');
     setSort(DEFAULT_CUSTOMER_SORT);
     setPage(0);
   }
 
   const hasActiveFilters =
-    appliedSearch.length > 0 || customerType !== '' || status !== '';
+    appliedSearch.length > 0 || customerType !== '' || status !== '' || leadStatus !== '';
 
   const isLoading =
     customersQuery.isPending || (customersQuery.isError && customersQuery.isFetching);
@@ -298,6 +307,27 @@ function CustomersWorkspaceView({
               </select>
             </div>
 
+            {featureFlags.leads && (
+              <div className="md:col-span-2">
+                <select
+                  aria-label="Filter by lead status"
+                  value={leadStatus}
+                  onChange={(event) => {
+                    setLeadStatus(event.target.value as LeadStatus | '');
+                    setPage(0);
+                  }}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                >
+                  <option value="">All lead statuses</option>
+                  {LEAD_STATUSES.map((option) => (
+                    <option key={option} value={option}>
+                      {formatLeadStatus(option)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="md:col-span-3 flex gap-2">
               <select
                 aria-label="Sort customers"
@@ -410,6 +440,7 @@ function CustomersWorkspaceView({
                       <th className="px-4 py-3 font-medium">Email</th>
                       <th className="px-4 py-3 font-medium">Phone</th>
                       <th className="px-4 py-3 font-medium">Added by</th>
+                      <th className="px-4 py-3 font-medium">Lead status</th>
                       <th className="px-4 py-3 font-medium">Status</th>
                       <th className="px-4 py-3 text-right font-medium">Actions</th>
                     </tr>
@@ -436,6 +467,9 @@ function CustomersWorkspaceView({
                         </td>
                         <td className="px-4 py-3 text-muted-foreground">
                           {customer.addedBy ?? '—'}
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          {customer.leadStatus ? formatLeadStatus(customer.leadStatus) : '—'}
                         </td>
                         <td className="px-4 py-3">
                           <Badge

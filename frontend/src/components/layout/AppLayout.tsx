@@ -8,6 +8,7 @@ import {
   Clock,
   Layers,
   LayoutDashboard,
+  ListChecks,
   Loader2,
   LogOut,
   Menu,
@@ -78,6 +79,16 @@ export function AppLayout() {
             icon: LayoutDashboard,
             end: true,
           },
+          ...(featureFlags.leads && activeWorkspace.role !== 'OWNER'
+            ? [
+              {
+                label: "Today's Tasks",
+                to: `/workspaces/${activeWorkspace.tenantId}/today`,
+                icon: ListChecks,
+                end: true,
+              },
+              ]
+            : []),
           ...(featureFlags.leads
             ? [
               {

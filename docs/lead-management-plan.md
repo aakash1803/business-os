@@ -1,6 +1,6 @@
 # Lead management plan
 
-Status: 30 December 2026. Phase 1 is built; phases 2 to 5 are not.
+Status: 30 December 2026. Phases 1 and 2 are built; phases 3 to 5 are not.
 
 ## 1. Goal
 
@@ -59,7 +59,7 @@ Every open lead has a next date, so none is forgotten.
 
 ## 4. Daily distribution
 
-Each employee has a daily limit of **80**. The list is filled in this order:
+Each employee has a daily limit, **80** unless the owner sets another number for everyone or for that employee. The list is filled in this order:
 
 1. Their follow-ups due today, or overdue.
 2. Their unfinished calls from earlier days (no outcome recorded), oldest first.
@@ -73,6 +73,10 @@ Ad leads arriving on their WhatsApp number that day are added **on top** of the 
 - Numbers not handed out stay in the pool.
 
 ### When it runs
+
+**Now: the owner presses Generate.** It builds or tops up today's list for everyone who has checked
+in, and from noon also moves absent employees' follow-ups. The automatic runs below are built but
+switched off (`app.leads.auto-distribution`, or the `LEADS_AUTO_DISTRIBUTION` variable).
 
 **At check-in.** The employee's list is built the first time they check in that day. Checking out and
 in again changes nothing. Their share of new leads is the smaller of:
@@ -179,11 +183,13 @@ Until then, employees add ad leads by hand.
 - Keep outcomes, statuses, the limit of 80 and the noon cut-off in one place each.
 - Personal data: record "Do not contact" and honour it, including on re-upload.
 
-## 11. Still to confirm
+## 11. Decided for phase 2
 
-1. The outcome and status words in section 3.
-2. No answer, Busy or Switched off: try again the next day by default? After how many tries should the
-   owner be asked to close it?
-3. A lead already with employee A messages employee B's WhatsApp number. Proposed: move it to B, who
-   can reply, and record the move.
-4. An employee is suspended or removed. Proposed: their open leads return to the pool with history.
+- No answer, busy and switched off come back the next day; after 5 in a row the lead goes to the owner for review.
+- A suspended employee's open leads return to the pool.
+- Daily lists live in the `lead` package; a separate `task` package can be split out with a second task type.
+
+## 12. Still to confirm
+
+1. A lead already with employee A messages employee B's WhatsApp number. Proposed: move it to B, who
+   can reply, and record the move. Until then, adding it by hand is refused.

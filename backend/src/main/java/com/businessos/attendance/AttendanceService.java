@@ -2,8 +2,7 @@ package com.businessos.attendance;
 
 import com.businessos.common.BadRequestException;
 import com.businessos.common.ConflictException;
-import com.businessos.tenant.TenantConfiguration;
-import com.businessos.tenant.TenantConfigurationRepository;
+import com.businessos.tenant.BusinessClock;
 import com.businessos.tenant.TenantMembership;
 import com.businessos.tenant.TenantMembershipRepository;
 import com.businessos.tenant.TenantMembershipStatus;
@@ -22,6 +21,7 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
@@ -36,29 +36,29 @@ public class AttendanceService {
     /** An open check-in this recent can still be checked out, so night shifts can cross midnight. */
     private static final Duration LONGEST_SHIFT = Duration.ofHours(18);
 
-    /** Used while a business still has the untouched UTC default: businesses here are in India. */
-    private static final String LOCAL_TIMEZONE = "Asia/Kolkata";
-
     private final TenantService tenantService;
     private final TenantMembershipRepository membershipRepository;
-    private final TenantConfigurationRepository configurationRepository;
+    private final BusinessClock clock;
+    private final ApplicationEventPublisher events;
     private final AttendanceRepository attendanceRepository;
 
     public AttendanceService(
             TenantService tenantService,
             TenantMembershipRepository membershipRepository,
-            TenantConfigurationRepository configurationRepository,
+            BusinessClock clock,
+            ApplicationEventPublisher events,
             AttendanceRepository attendanceRepository) {
         this.tenantService = tenantService;
         this.membershipRepository = membershipRepository;
-        this.configurationRepository = configurationRepository;
+        this.clock = clock;
+        this.events = events;
         this.attendanceRepository = attendanceRepository;
     }
 
     @Transactional(readOnly = true)
     public MyAttendanceResponse getMine(UUID userId, UUID tenantId) {
         TenantMembership member = requireEmployee(userId, tenantId);
-        ZoneId zone = zoneOf(tenantId);
+        ZoneId zone = clock.zoneOf(tenantId);
         return toResponse(current(member, zone, Instant.now()).orElse(null), zone);
     }
 
@@ -66,7 +66,7 @@ public class AttendanceService {
     @Transactional(readOnly = true)
     public AttendanceHistoryResponse getMyHistory(UUID userId, UUID tenantId, YearMonth requested) {
         TenantMembership member = requireEmployee(userId, tenantId);
-        ZoneId zone = zoneOf(tenantId);
+        ZoneId zone = clock.zoneOf(tenantId);
         YearMonth currentMonth = YearMonth.now(zone);
         YearMonth month = requested != null ? requested : currentMonth;
 
@@ -91,7 +91,7 @@ public class AttendanceService {
     @Transactional
     public MyAttendanceResponse checkIn(UUID userId, UUID tenantId) {
         TenantMembership member = requireEmployee(userId, tenantId);
-        ZoneId zone = zoneOf(tenantId);
+        ZoneId zone = clock.zoneOf(tenantId);
         Instant now = Instant.now();
         if (current(member, zone, now).filter(record -> record.getCheckOutAt() == null).isPresent()) {
             throw new ConflictException("You have already checked in");
@@ -99,6 +99,8 @@ public class AttendanceService {
         try {
             Attendance saved = attendanceRepository.saveAndFlush(
                     new Attendance(tenantId, member.getId(), LocalDate.ofInstant(now, zone), now));
+            events.publishEvent(
+                    new EmployeeCheckedIn(tenantId, member.getId(), saved.getWorkDate()));
             return toResponse(saved, zone);
         } catch (DataIntegrityViolationException exception) {
             throw new ConflictException("You have already checked in");
@@ -108,7 +110,7 @@ public class AttendanceService {
     @Transactional
     public MyAttendanceResponse checkOut(UUID userId, UUID tenantId) {
         TenantMembership member = requireEmployee(userId, tenantId);
-        ZoneId zone = zoneOf(tenantId);
+        ZoneId zone = clock.zoneOf(tenantId);
         Instant now = Instant.now();
         Attendance attendance = current(member, zone, now)
                 .filter(record -> record.getCheckOutAt() == null)
@@ -120,7 +122,7 @@ public class AttendanceService {
     @Transactional(readOnly = true)
     public DailyAttendanceResponse getDay(UUID userId, UUID tenantId, LocalDate requested) {
         tenantService.requireActiveMembershipWithRoles(userId, tenantId, EnumSet.of(TenantRole.OWNER));
-        ZoneId zone = zoneOf(tenantId);
+        ZoneId zone = clock.zoneOf(tenantId);
         LocalDate today = LocalDate.now(zone);
         LocalDate date = requested != null ? requested : today;
         if (date.isAfter(today)) {
@@ -168,14 +170,6 @@ public class AttendanceService {
                 .filter(latest -> latest.getWorkDate().equals(LocalDate.ofInstant(now, zone))
                         || (latest.getCheckOutAt() == null
                                 && latest.getCheckInAt().isAfter(now.minus(LONGEST_SHIFT))));
-    }
-
-    private ZoneId zoneOf(UUID tenantId) {
-        String timezone = configurationRepository.findByTenantId(tenantId)
-                .map(TenantConfiguration::getTimezone)
-                .filter(value -> !TenantService.DEFAULT_TIMEZONE.equals(value))
-                .orElse(LOCAL_TIMEZONE);
-        return ZoneId.of(timezone);
     }
 
     private static MyAttendanceResponse toResponse(Attendance record, ZoneId zone) {

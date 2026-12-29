@@ -38,6 +38,12 @@ public class Lead extends BaseEntity {
     @Column(name = "next_follow_up_date")
     private LocalDate nextFollowUpDate;
 
+    @Column(name = "unanswered_attempts", nullable = false)
+    private int unansweredAttempts;
+
+    @Column(name = "needs_review", nullable = false)
+    private boolean needsReview;
+
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -54,6 +60,41 @@ public class Lead extends BaseEntity {
 
     void assignTo(UUID membershipId) {
         assignedMembershipId = membershipId;
+    }
+
+    /** The owner handing the lead out again gives it a fresh set of attempts. */
+    void clearReview() {
+        if (needsReview) {
+            needsReview = false;
+            unansweredAttempts = 0;
+        }
+    }
+
+    void answered(LeadStatus newStatus, LocalDate followUp) {
+        status = newStatus;
+        nextFollowUpDate = followUp;
+        unansweredAttempts = 0;
+        needsReview = false;
+    }
+
+    void unanswered(LocalDate retryOn, int maxAttempts) {
+        unansweredAttempts++;
+        needsReview = unansweredAttempts >= maxAttempts;
+        nextFollowUpDate = needsReview ? null : retryOn;
+    }
+
+    void markWrongNumber() {
+        status = LeadStatus.INVALID;
+        nextFollowUpDate = null;
+        needsReview = false;
+    }
+
+    public int getUnansweredAttempts() {
+        return unansweredAttempts;
+    }
+
+    public boolean isNeedsReview() {
+        return needsReview;
     }
 
     public String getPhone() {

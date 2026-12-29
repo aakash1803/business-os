@@ -11,6 +11,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,13 +34,14 @@ public class LeadController {
             @PathVariable UUID tenantId,
             @RequestParam(required = false) UUID assignee,
             @RequestParam(defaultValue = "false") boolean pool,
+            @RequestParam(defaultValue = "false") boolean review,
             @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         return PageResponse.from(
                 leadService.list(
                         AuthenticatedUserPrincipal.requireUserId(principal),
-                        tenantId, assignee, pool, search, page, size),
+                        tenantId, assignee, pool, review, search, page, size),
                 lead -> lead);
     }
 
@@ -68,6 +70,64 @@ public class LeadController {
                 AuthenticatedUserPrincipal.requireUserId(principal),
                 tenantId, request.leadIds(), request.membershipId());
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/today")
+    public TodayResponse today(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId) {
+        return leadService.today(AuthenticatedUserPrincipal.requireUserId(principal), tenantId);
+    }
+
+    @PostMapping("/ad")
+    public LeadResponse addAdLead(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody AddAdLeadRequest request) {
+        return leadService.addAdLead(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, request.phone());
+    }
+
+    @PostMapping("/generate")
+    public GenerateResponse generate(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId) {
+        return leadService.generate(AuthenticatedUserPrincipal.requireUserId(principal), tenantId);
+    }
+
+    @GetMapping("/limits")
+    public LeadLimits limits(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId) {
+        return leadService.limits(AuthenticatedUserPrincipal.requireUserId(principal), tenantId);
+    }
+
+    @PutMapping("/limits")
+    public LeadLimits updateLimits(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody LeadLimits request) {
+        return leadService.updateLimits(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, request);
+    }
+
+    @GetMapping("/{leadId}")
+    public LeadResponse get(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID leadId) {
+        return leadService.get(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, leadId);
+    }
+
+    @PostMapping("/{leadId}/calls")
+    public LeadResponse recordCall(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID leadId,
+            @Valid @RequestBody RecordCallRequest request) {
+        return leadService.recordCall(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, leadId, request);
     }
 
     @GetMapping("/by-customer/{customerId}")

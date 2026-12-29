@@ -1,5 +1,8 @@
 package com.businessos.lead;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 import com.businessos.auth.CognitoOidcUser;
 import com.businessos.tenant.BusinessType;
@@ -41,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Upload, duplicate, assignment and access rules for leads, over HTTP against PostgreSQL. */
-@SpringBootTest
+@SpringBootTest(properties = "app.leads.auto-distribution=true")
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
 class LeadApiIntegrationTests {
@@ -55,6 +58,8 @@ class LeadApiIntegrationTests {
     @Autowired private TenantMembershipRepository membershipRepository;
     @Autowired private TenantService tenantService;
     @Autowired private TransactionTemplate transactionTemplate;
+    @Autowired private DailyListService dailyListService;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @Test
     void ownerUploadsAndAssignsAndEmployeesSeeOnlyTheirOwn() throws Exception {
@@ -107,6 +112,113 @@ class LeadApiIntegrationTests {
                 get(LEADS + "/by-customer/{c}", tenantId, existing.get("id").asText()), null, 200);
         assertThat(history.get("lead").get("assignedTo").asText()).isEqualTo("lead-a");
         assertThat(history.get("history")).hasSize(2);
+    }
+
+    @Test
+    void leadsAreSharedAtCheckInFollowedUpAndMovedAtNoon() throws Exception {
+        AppUser owner = saveCommittedUser("day-owner", "day-owner@businessos.io");
+        AppUser a = saveCommittedUser("day-a", "day-a@businessos.io");
+        AppUser b = saveCommittedUser("day-b", "day-b@businessos.io");
+        UUID tenantId = tenantService.createTenant(
+                owner.getId(), new CreateTenantRequest("Day Co", BusinessType.OTHER))
+                .tenantId();
+        UUID memberA = addStaff(tenantId, a);
+        UUID memberB = addStaff(tenantId, b);
+
+        // Three a day for everyone, four for A.
+        String limits = "{\"defaultLimit\":3,\"employees\":[{\"membershipId\":\"" + memberA
+                + "\",\"limit\":4}]}";
+        send(a, put(LEADS + "/limits", tenantId), limits, 403);
+        send(owner, put(LEADS + "/limits", tenantId), limits, 200);
+        StringBuilder numbers = new StringBuilder();
+        for (int i = 0; i < 10; i++) {
+            numbers.append("987651000").append(i).append(' ').append(',');
+        }
+        send(owner, post(LEADS + "/import", tenantId), "{\"numbers\":\"" + numbers + "\"}", 200);
+
+        String checkIn = "/api/tenants/{id}/attendance/check-in";
+        send(a, post(checkIn, tenantId), null, 200);
+        send(b, post(checkIn, tenantId), null, 200);
+        JsonNode listA = send(a, get(LEADS + "/today", tenantId), null, 200);
+        JsonNode listB = send(b, get(LEADS + "/today", tenantId), null, 200);
+        assertThat(listA.get("total").asInt()).isEqualTo(4);
+        assertThat(listB.get("total").asInt()).isEqualTo(3);
+
+        LocalDate today = LocalDate.parse(listA.get("date").asText());
+        LocalDate tomorrow = today.plusDays(1);
+        String followUp = "{\"outcome\":\"CONNECTED\",\"status\":\"FOLLOW_UP\",\"followUpDate\":\""
+                + tomorrow + "\",\"note\":\"Call after lunch\"}";
+        String first = leadId(listA, 0);
+        String second = leadId(listA, 1);
+        String third = leadId(listA, 2);
+        send(a, post(LEADS + "/{l}/calls", tenantId, first), "{\"outcome\":\"CONNECTED\"}", 400);
+        send(a, post(LEADS + "/{l}/calls", tenantId, first), followUp, 200);
+        send(a, post(LEADS + "/{l}/calls", tenantId, second), "{\"outcome\":\"NO_ANSWER\"}", 200);
+        send(a, post(LEADS + "/{l}/calls", tenantId, third), "{\"outcome\":\"WRONG_NUMBER\"}", 200);
+        assertThat(send(a, get(LEADS + "/today", tenantId), null, 200).get("done").asInt())
+                .isEqualTo(3);
+        // Another employee cannot open or change it.
+        send(b, get(LEADS + "/{l}", tenantId, first), null, 404);
+        send(b, post(LEADS + "/{l}/calls", tenantId, first), followUp, 404);
+        assertThat(send(owner, get("/api/tenants/{id}/customers?leadStatus=INVALID", tenantId), null, 200)
+                .get("totalElements").asInt()).isEqualTo(1);
+
+        String moving = leadId(listB, 0);
+        send(b, post(LEADS + "/{l}/calls", tenantId, moving), followUp, 200);
+
+        // Tomorrow A gets the two follow-ups, the unfinished call, then one new lead.
+        dailyListService.buildList(tenantId, memberA, tomorrow);
+        assertThat(kinds(tenantId, memberA, tomorrow))
+                .containsExactlyInAnyOrder("FOLLOW_UP", "FOLLOW_UP", "CARRIED", "NEW");
+
+        // B has not checked in by noon, so B's follow-up moves to A and a new lead goes back.
+        jdbcTemplate.update(
+                "INSERT INTO attendance (id, tenant_id, membership_id, work_date, check_in_at, "
+                        + "created_at, created_by, updated_at, updated_by) "
+                        + "VALUES (gen_random_uuid(), ?, ?, ?, now(), now(), ?, now(), ?)",
+                tenantId, memberA, tomorrow, a.getId(), a.getId());
+        dailyListService.runNoon(tenantId, tomorrow);
+        dailyListService.runNoon(tenantId, tomorrow);
+        assertThat(kinds(tenantId, memberA, tomorrow))
+                .containsExactlyInAnyOrder("FOLLOW_UP", "FOLLOW_UP", "FOLLOW_UP", "CARRIED");
+        assertThat(kinds(tenantId, memberB, tomorrow)).isEmpty();
+        assertThat(send(a, get(LEADS + "/{l}", tenantId, moving), null, 200)
+                .get("assignedMembershipId").asText()).isEqualTo(memberA.toString());
+
+        // An ad lead is added on top, and cannot be claimed by someone else.
+        String ad = "{\"phone\":\"98765 20000\"}";
+        send(a, post(LEADS + "/ad", tenantId), ad, 200);
+        send(a, post(LEADS + "/ad", tenantId), ad, 200);
+        send(b, post(LEADS + "/ad", tenantId), ad, 409);
+        assertThat(send(a, get(LEADS + "/today", tenantId), null, 200).get("total").asInt())
+                // Three done today plus the ad lead; the unfinished one has moved to tomorrow.
+                .isEqualTo(4);
+
+        // Five unanswered calls hand the lead to the owner.
+        JsonNode result = null;
+        for (int attempt = 0; attempt < 4; attempt++) {
+            result = send(a, post(LEADS + "/{l}/calls", tenantId, second), "{\"outcome\":\"BUSY\"}", 200);
+        }
+        assertThat(result.get("needsReview").asBoolean()).isTrue();
+        assertThat(send(owner, get(LEADS + "?review=true", tenantId), null, 200).get("content"))
+                .hasSize(1);
+
+        // Suspending B returns B's open leads to the pool.
+        send(owner, patch("/api/tenants/{id}/members/{m}/status", tenantId, memberB),
+                "{\"status\":\"SUSPENDED\"}", 200);
+        assertThat(send(owner, get(LEADS + "?assignee=" + memberB, tenantId), null, 200)
+                .get("content")).isEmpty();
+    }
+
+    private static String leadId(JsonNode today, int index) {
+        return today.get("items").get(index).get("lead").get("id").asText();
+    }
+
+    private java.util.List<String> kinds(UUID tenantId, UUID membershipId, LocalDate date) {
+        return jdbcTemplate.queryForList(
+                "SELECT kind FROM lead_task WHERE tenant_id = ? AND membership_id = ? "
+                        + "AND due_date = ? AND state <> 'MOVED'",
+                String.class, tenantId, membershipId, date);
     }
 
     private UUID addStaff(UUID tenantId, AppUser user) {

@@ -1,5 +1,7 @@
 package com.businessos.customer;
 
+import com.businessos.lead.Lead;
+import com.businessos.lead.LeadStatus;
 import com.businessos.common.ResourceNotFoundException;
 import com.businessos.tenant.TenantRole;
 import com.businessos.tenant.TenantService;
@@ -110,6 +112,30 @@ public class CustomerService {
         Specification<Customer> spec = buildCustomerSpecification(
                 tenantId, customerType, status, search);
         return customerRepository.findAll(spec, effectivePageable);
+    }
+
+    /** The list limited to customers whose lead has this status. */
+    @Transactional(readOnly = true)
+    public Page<Customer> listCustomersByLeadStatus(
+            UUID userId,
+            UUID tenantId,
+            CustomerType customerType,
+            CustomerStatus status,
+            String search,
+            LeadStatus leadStatus,
+            Pageable pageable) {
+        tenantService.requireActiveMembership(userId, tenantId);
+        Specification<Customer> hasLeadStatus = (root, query, cb) -> {
+            var subquery = query.subquery(UUID.class);
+            var lead = subquery.from(Lead.class);
+            subquery.select(lead.get("customerId"))
+                    .where(cb.equal(lead.get("tenantId"), tenantId),
+                            cb.equal(lead.get("status"), leadStatus));
+            return root.get("id").in(subquery);
+        };
+        return customerRepository.findAll(
+                buildCustomerSpecification(tenantId, customerType, status, search).and(hasLeadStatus),
+                resolvePageable(pageable));
     }
 
     @Transactional

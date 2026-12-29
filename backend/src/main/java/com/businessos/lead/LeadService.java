@@ -1,5 +1,12 @@
 package com.businessos.lead;
 
+import org.springframework.security.access.AccessDeniedException;
+import java.util.function.Function;
+import java.util.Comparator;
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import com.businessos.tenant.BusinessClock;
+import com.businessos.common.ConflictException;
 import com.businessos.common.BadRequestException;
 import com.businessos.common.ResourceNotFoundException;
 import com.businessos.customer.Customer;
@@ -40,6 +47,7 @@ public class LeadService {
 
     static final int MAX_NUMBERS_PER_UPLOAD = 5000;
     private static final int MAX_PAGE_SIZE = 100;
+    static final int MAX_UNANSWERED_ATTEMPTS = 5;
     private static final Set<TenantRole> OWNER_ONLY = EnumSet.of(TenantRole.OWNER);
 
     private final TenantService tenantService;
@@ -50,6 +58,11 @@ public class LeadService {
     private final LeadRepository leadRepository;
     private final LeadActivityRepository activityRepository;
     private final LeadImportRepository importRepository;
+    private final LeadSettingsRepository settingsRepository;
+    private final DailyListService dailyLists;
+    private final BusinessClock clock;
+    private final LeadTaskRepository taskRepository;
+    private final LeadDailyLimitRepository limitRepository;
 
     public LeadService(
             TenantService tenantService,
@@ -59,7 +72,12 @@ public class LeadService {
             CustomerAuthorNames authorNames,
             LeadRepository leadRepository,
             LeadActivityRepository activityRepository,
-            LeadImportRepository importRepository) {
+            LeadImportRepository importRepository,
+            DailyListService dailyLists,
+            BusinessClock clock,
+            LeadTaskRepository taskRepository,
+            LeadDailyLimitRepository limitRepository,
+            LeadSettingsRepository settingsRepository) {
         this.tenantService = tenantService;
         this.tenantRepository = tenantRepository;
         this.membershipRepository = membershipRepository;
@@ -68,6 +86,11 @@ public class LeadService {
         this.leadRepository = leadRepository;
         this.activityRepository = activityRepository;
         this.importRepository = importRepository;
+        this.dailyLists = dailyLists;
+        this.clock = clock;
+        this.taskRepository = taskRepository;
+        this.limitRepository = limitRepository;
+        this.settingsRepository = settingsRepository;
     }
 
     @Transactional
@@ -104,7 +127,7 @@ public class LeadService {
             duplicate += existing.size();
             existing.forEach(phones::remove);
         }
-        addLeads(tenantId, phones);
+        addLeads(tenantId, phones, LeadSource.OWNER_UPLOAD);
         importRepository.save(new LeadImport(
                 tenantId, entries.size(), phones.size(), duplicate, invalid.size()));
         return new ImportLeadsResponse(
@@ -117,6 +140,7 @@ public class LeadService {
             UUID tenantId,
             UUID assignee,
             boolean pool,
+            boolean review,
             String search,
             int page,
             int size) {
@@ -139,6 +163,7 @@ public class LeadService {
                         assignee,
                         pool,
                         "%" + digits + "%",
+                        review,
                         PageRequest.of(page, size, Sort.by("createdAt").descending().and(Sort.by("id"))))
                 .map(lead -> toResponse(lead, names));
     }
@@ -166,10 +191,13 @@ public class LeadService {
             throw new ResourceNotFoundException("Lead not found");
         }
         for (Lead lead : leads) {
-            if (java.util.Objects.equals(lead.getAssignedMembershipId(), membershipId)) {
+            if (java.util.Objects.equals(lead.getAssignedMembershipId(), membershipId)
+                    && !lead.isNeedsReview()) {
                 continue;
             }
             lead.assignTo(membershipId);
+            lead.clearReview();
+            dailyLists.reassigned(tenantId, lead, membershipId);
             activityRepository.save(new LeadActivity(
                     tenantId,
                     lead.getId(),
@@ -199,12 +227,208 @@ public class LeadService {
                                 activity.getType(),
                                 members.get(activity.getMembershipId()),
                                 users.get(activity.getCreatedBy()),
-                                activity.getCreatedAt()))
+                                activity.getCreatedAt(),
+                                activity.getOutcome(),
+                                activity.getStatus(),
+                                activity.getFollowUpDate(),
+                                activity.getNote()))
                         .toList());
     }
 
+    /** One lead, for its owner of the moment or the business owner. */
+    @Transactional(readOnly = true)
+    public LeadResponse get(UUID userId, UUID tenantId, UUID leadId) {
+        Lead lead = requireWorkable(userId, tenantId, leadId);
+        return toResponse(lead, memberNames(tenantId));
+    }
+
+    @Transactional
+    public LeadResponse recordCall(
+            UUID userId, UUID tenantId, UUID leadId, RecordCallRequest request) {
+        dailyLists.lock(tenantId);
+        Lead lead = requireWorkable(userId, tenantId, leadId);
+        LocalDate today = clock.today(tenantId);
+        LocalDate followUp = request.followUpDate();
+        if (followUp != null && !followUp.isAfter(today)) {
+            throw new BadRequestException("Choose a follow-up date after today");
+        }
+
+        boolean reviewBefore = lead.isNeedsReview();
+        switch (request.outcome()) {
+            case CONNECTED -> {
+                LeadStatus status = request.status();
+                if (status == null || status == LeadStatus.NEW || status == LeadStatus.INVALID) {
+                    throw new BadRequestException("Choose where this lead stands now");
+                }
+                boolean open = DailyListService.OPEN.contains(status);
+                if (open && followUp == null) {
+                    throw new BadRequestException("Choose a follow-up date");
+                }
+                lead.answered(status, open ? followUp : null);
+            }
+            case NO_ANSWER, BUSY, SWITCHED_OFF -> {
+                if (!DailyListService.OPEN.contains(lead.getStatus())) {
+                    throw new BadRequestException("This lead is closed");
+                }
+                lead.unanswered(
+                        followUp != null ? followUp : today.plusDays(1), MAX_UNANSWERED_ATTEMPTS);
+            }
+            case WRONG_NUMBER -> lead.markWrongNumber();
+        }
+        String note = request.note() == null || request.note().isBlank()
+                ? null
+                : request.note().trim();
+        activityRepository.save(LeadActivity.call(lead, tenantId, request.outcome(), note));
+        if (lead.isNeedsReview() && !reviewBefore) {
+            activityRepository.save(
+                    new LeadActivity(tenantId, lead.getId(), LeadActivityType.NEEDS_REVIEW, null));
+        }
+        taskRepository.findAllByLeadIdAndState(leadId, TaskState.PENDING)
+                .forEach(LeadTask::complete);
+        leadRepository.flush();
+        return toResponse(lead, memberNames(tenantId));
+    }
+
+    /** A number that messaged the employee from an advertisement. */
+    @Transactional
+    public LeadResponse addAdLead(UUID userId, UUID tenantId, String rawPhone) {
+        UUID membershipId = requireEmployee(userId, tenantId);
+        String phone = PhoneNumbers.normalize(rawPhone)
+                .orElseThrow(() -> new BadRequestException("Enter a valid phone number"));
+        dailyLists.lock(tenantId);
+        Lead lead = leadRepository.findByTenantIdAndPhone(tenantId, phone).orElse(null);
+        if (lead == null) {
+            addLeads(tenantId, new LinkedHashSet<>(List.of(phone)), LeadSource.AD_WHATSAPP);
+            lead = leadRepository.findByTenantIdAndPhone(tenantId, phone).orElseThrow();
+        } else if (lead.getAssignedMembershipId() != null
+                && !lead.getAssignedMembershipId().equals(membershipId)) {
+            throw new ConflictException("This number is already with "
+                    + memberNames(tenantId).get(lead.getAssignedMembershipId()));
+        }
+        if (!membershipId.equals(lead.getAssignedMembershipId())) {
+            lead.assignTo(membershipId);
+            lead.clearReview();
+            activityRepository.save(new LeadActivity(
+                    tenantId, lead.getId(), LeadActivityType.ASSIGNED, membershipId));
+        }
+        if (DailyListService.OPEN.contains(lead.getStatus())
+                && taskRepository.findAllByLeadIdAndState(lead.getId(), TaskState.PENDING).isEmpty()) {
+            taskRepository.save(new LeadTask(
+                    tenantId, lead.getId(), membershipId, TaskKind.AD, clock.today(tenantId)));
+        }
+        leadRepository.flush();
+        return toResponse(lead, memberNames(tenantId));
+    }
+
+    @Transactional(readOnly = true)
+    public TodayResponse today(UUID userId, UUID tenantId) {
+        UUID membershipId = requireEmployee(userId, tenantId);
+        LocalDate date = clock.today(tenantId);
+        Map<UUID, String> names = memberNames(tenantId);
+        List<LeadTask> tasks = taskRepository
+                .findAllByTenantIdAndMembershipIdAndDueDate(tenantId, membershipId, date)
+                .stream()
+                .filter(task -> task.getState() != TaskState.MOVED)
+                .sorted(Comparator.comparing(LeadTask::getKind)
+                        .thenComparing(LeadTask::getCreatedAt)
+                        .thenComparing(LeadTask::getId))
+                .toList();
+        Map<UUID, Lead> leads = leadRepository
+                .findAllById(tasks.stream().map(LeadTask::getLeadId).toList())
+                .stream()
+                .collect(Collectors.toMap(Lead::getId, Function.identity()));
+        return new TodayResponse(
+                date,
+                tasks.size(),
+                (int) tasks.stream().filter(task -> task.getState() == TaskState.DONE).count(),
+                tasks.stream()
+                        .map(task -> new TodayResponse.Item(
+                                task.getKind(),
+                                task.getState(),
+                                toResponse(leads.get(task.getLeadId()), names)))
+                        .toList());
+    }
+
+    @Transactional
+    public GenerateResponse generate(UUID userId, UUID tenantId) {
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
+        ZonedDateTime now = ZonedDateTime.now(clock.zoneOf(tenantId));
+        return dailyLists.generate(
+                tenantId,
+                now.toLocalDate(),
+                !now.toLocalTime().isBefore(DailyListService.NOON_CUT_OFF));
+    }
+
+    @Transactional(readOnly = true)
+    public LeadLimits limits(UUID userId, UUID tenantId) {
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
+        Map<UUID, Integer> own = limitRepository.findAllByTenantId(tenantId).stream()
+                .collect(Collectors.toMap(
+                        LeadDailyLimit::getMembershipId, LeadDailyLimit::getDailyLimit));
+        int fallback = settingsRepository.findByTenantId(tenantId)
+                .map(LeadSettings::getDefaultDailyLimit)
+                .orElse(LeadSettings.DEFAULT_DAILY_LIMIT);
+        return new LeadLimits(
+                fallback,
+                membershipRepository.findAllWithUserByTenantId(tenantId).stream()
+                        .filter(LeadService::canHoldLeads)
+                        .map(member -> new LeadLimits.Employee(
+                                member.getId(), member.getDisplayName(), own.get(member.getId())))
+                        .toList());
+    }
+
+    /** Applies from each person's next list. */
+    @Transactional
+    public LeadLimits updateLimits(UUID userId, UUID tenantId, LeadLimits request) {
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
+        dailyLists.lock(tenantId);
+        dailyLists.settings(tenantId).setDefaultDailyLimit(request.defaultLimit());
+        Map<UUID, LeadDailyLimit> existing = limitRepository.findAllByTenantId(tenantId).stream()
+                .collect(Collectors.toMap(LeadDailyLimit::getMembershipId, Function.identity()));
+        for (LeadLimits.Employee employee : request.employees()) {
+            membershipRepository.findByIdAndTenantId(employee.membershipId(), tenantId)
+                    .filter(LeadService::canHoldLeads)
+                    .orElseThrow(() -> new BadRequestException("Choose an active employee"));
+            LeadDailyLimit current = existing.get(employee.membershipId());
+            if (employee.limit() == null) {
+                if (current != null) {
+                    limitRepository.delete(current);
+                }
+            } else if (current == null) {
+                limitRepository.save(
+                        new LeadDailyLimit(tenantId, employee.membershipId(), employee.limit()));
+            } else {
+                current.setDailyLimit(employee.limit());
+            }
+        }
+        limitRepository.flush();
+        return limits(userId, tenantId);
+    }
+
+    private UUID requireEmployee(UUID userId, UUID tenantId) {
+        if (tenantService.requireActiveMembership(userId, tenantId) == TenantRole.OWNER) {
+            throw new AccessDeniedException("Owners do not have a daily list");
+        }
+        return membershipRepository.findByTenantIdAndUserId(tenantId, userId).orElseThrow().getId();
+    }
+
+    /** Someone else's lead is reported as missing, so its existence is not revealed. */
+    private Lead requireWorkable(UUID userId, UUID tenantId, UUID leadId) {
+        TenantRole role = tenantService.requireActiveMembership(userId, tenantId);
+        Lead lead = leadRepository.findByIdAndTenantId(leadId, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Lead not found"));
+        if (role != TenantRole.OWNER) {
+            UUID membershipId =
+                    membershipRepository.findByTenantIdAndUserId(tenantId, userId).orElseThrow().getId();
+            if (!membershipId.equals(lead.getAssignedMembershipId())) {
+                throw new ResourceNotFoundException("Lead not found");
+            }
+        }
+        return lead;
+    }
+
     /** Creates a lead for each number, with a customer for any number that has none. */
-    private void addLeads(UUID tenantId, Set<String> phones) {
+    private void addLeads(UUID tenantId, Set<String> phones, LeadSource source) {
         if (phones.isEmpty()) {
             return;
         }
@@ -225,7 +449,7 @@ public class LeadService {
                 customerId = customerRepository.save(customer).getId();
             }
             Lead lead = leadRepository.save(
-                    new Lead(tenantId, phone, LeadSource.OWNER_UPLOAD, customerId));
+                    new Lead(tenantId, phone, source, customerId));
             activityRepository.save(
                     new LeadActivity(tenantId, lead.getId(), LeadActivityType.ADDED, null));
         }
@@ -253,6 +477,8 @@ public class LeadService {
                 names.get(lead.getAssignedMembershipId()),
                 lead.getCustomerId(),
                 lead.getNextFollowUpDate(),
+                lead.getUnansweredAttempts(),
+                lead.isNeedsReview(),
                 lead.getCreatedAt());
     }
 }

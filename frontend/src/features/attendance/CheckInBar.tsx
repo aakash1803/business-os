@@ -5,6 +5,7 @@ import {
   myAttendanceQueryOptions,
   recordAttendance,
 } from '@/features/attendance/attendance-api';
+import { leadKeys } from '@/features/leads/lead-api';
 import { getErrorMessage } from '@/lib/errors';
 
 /** An employee's check-in and check-out, at the top of every screen. */
@@ -25,6 +26,8 @@ export function CheckInBar({
       void queryClient.invalidateQueries({
         queryKey: ['attendance', userSub ?? null, tenantId, 'history'],
       });
+      // Checking in hands out the day's leads.
+      void queryClient.invalidateQueries({ queryKey: leadKeys.all(userSub, tenantId) });
     },
     // Another tab or device may have recorded it first.
     onError: () => void query.refetch(),

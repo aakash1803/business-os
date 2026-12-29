@@ -42,6 +42,9 @@ server:
         secure: ${SESSION_COOKIE_SECURE:true}
 
 app:
+  leads:
+    # Off: leads are shared only when the owner presses Generate. On: also at each check-in and at noon.
+    auto-distribution: ${LEADS_AUTO_DISTRIBUTION:false}
   billing:
     # A business is usable only with an active subscription.
     required: true

@@ -3,5 +3,7 @@ package com.businessos.lead;
 public enum LeadActivityType {
     ADDED,
     ASSIGNED,
-    UNASSIGNED
+    UNASSIGNED,
+    CALL,
+    NEEDS_REVIEW
 }

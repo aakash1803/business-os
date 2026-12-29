@@ -4,6 +4,8 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CallsCard } from '@/features/leads/TodayPage';
+import { featureFlags } from '@/lib/features';
 import { useAuth } from '@/features/auth/useAuth';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
@@ -92,6 +94,15 @@ export function DashboardPage() {
           </Link>
         )}
       </section>
+
+      {featureFlags.leads && workspace.role !== 'OWNER' && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold">Today's tasks</h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <CallsCard tenantId={workspace.tenantId} userSub={user?.sub} />
+          </div>
+        </section>
+      )}
 
       <section className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         <Card>

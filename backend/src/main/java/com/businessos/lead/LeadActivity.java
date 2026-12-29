@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /** One entry in a lead's history. Never changed once written. */
@@ -26,7 +27,31 @@ public class LeadActivity extends BaseEntity {
     @Column(name = "membership_id", updatable = false)
     private UUID membershipId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "outcome", updatable = false, length = 32)
+    private CallOutcome outcome;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", updatable = false, length = 32)
+    private LeadStatus status;
+
+    @Column(name = "follow_up_date", updatable = false)
+    private LocalDate followUpDate;
+
+    @Column(name = "note", updatable = false, length = 2000)
+    private String note;
+
     protected LeadActivity() {}
+
+    static LeadActivity call(Lead lead, UUID tenantId, CallOutcome outcome, String note) {
+        LeadActivity activity =
+                new LeadActivity(tenantId, lead.getId(), LeadActivityType.CALL, null);
+        activity.outcome = outcome;
+        activity.status = lead.getStatus();
+        activity.followUpDate = lead.getNextFollowUpDate();
+        activity.note = note;
+        return activity;
+    }
 
     LeadActivity(UUID tenantId, UUID leadId, LeadActivityType type, UUID membershipId) {
         this.tenantId = tenantId;
@@ -37,6 +62,22 @@ public class LeadActivity extends BaseEntity {
 
     public LeadActivityType getType() {
         return type;
+    }
+
+    public CallOutcome getOutcome() {
+        return outcome;
+    }
+
+    public LeadStatus getStatus() {
+        return status;
+    }
+
+    public LocalDate getFollowUpDate() {
+        return followUpDate;
+    }
+
+    public String getNote() {
+        return note;
     }
 
     public UUID getMembershipId() {

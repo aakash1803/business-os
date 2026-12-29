@@ -51,6 +51,7 @@ export function LeadHistoryCard({
                 })}
                 {entry.by && ` · by ${entry.by}`}
               </span>
+              {entry.note && <span className="mt-1 block whitespace-pre-wrap">{entry.note}</span>}
             </li>
           ))}
         </ul>
@@ -61,6 +62,18 @@ export function LeadHistoryCard({
 
 function describe(entry: LeadHistory['history'][number]): string {
   switch (entry.type) {
+    case 'CALL': {
+      const parts = [`Call: ${formatLeadStatus(entry.outcome ?? 'CONNECTED')}`];
+      if (entry.status) {
+        parts.push(formatLeadStatus(entry.status));
+      }
+      if (entry.followUpDate) {
+        parts.push(`next call ${entry.followUpDate}`);
+      }
+      return parts.join(' · ');
+    }
+    case 'NEEDS_REVIEW':
+      return 'Sent to the owner after repeated unanswered calls';
     case 'ASSIGNED':
       return `Assigned to ${entry.employee ?? 'an employee'}`;
     case 'UNASSIGNED':

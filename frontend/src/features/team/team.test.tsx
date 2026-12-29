@@ -33,8 +33,9 @@ import {
   teamMemberQueryOptions,
 } from '@/features/team/team-query';
 import { myAttendanceQueryOptions } from '@/features/attendance/attendance-api';
-import { leadListQueryOptions } from '@/features/leads/lead-api';
+import { leadListQueryOptions, todayQueryOptions } from '@/features/leads/lead-api';
 import { phoneCells } from '@/features/leads/lead-file';
+import { TodayPage } from '@/features/leads/TodayPage';
 import { LeadsPage } from '@/features/leads/LeadsPage';
 import { TeamMemberPage } from '@/features/team/TeamMemberPage';
 import { TeamPage } from '@/features/team/TeamPage';
@@ -481,6 +482,8 @@ describe('team management UI, invitation links & token preservation', () => {
               assignedTo: null,
               customerId: 'customer-1',
               nextFollowUpDate: null,
+              unansweredAttempts: 0,
+              needsReview: false,
               createdAt: '2026-12-30T00:00:00Z',
             },
           ],
@@ -505,11 +508,54 @@ describe('team management UI, invitation links & token preservation', () => {
     const owner = render('OWNER');
     assert.match(owner, /Add leads/);
     assert.match(owner, /Select \+919876500001/);
-    assert.match(owner, /customers\/customer-1/);
+    assert.match(owner, /leads\/lead-1/);
+    assert.match(owner, /Leads per day/);
+    assert.match(owner, />Generate</);
     const staff = render('STAFF');
     assert.match(staff, /My leads/);
     assert.match(staff, /\+919876500001/);
     assert.doesNotMatch(staff, /Add leads|type="checkbox"|Assigned to/);
+  });
+
+  it('shows an employee the day’s calls with progress', () => {
+    const client = createSettledClient();
+    seedTeamWorkspace(client, 'STAFF');
+    const lead = {
+      id: 'lead-1',
+      phone: '+919876500001',
+      source: 'OWNER_UPLOAD' as const,
+      status: 'FOLLOW_UP' as const,
+      assignedMembershipId: 'member-1',
+      assignedTo: 'Ravi',
+      customerId: 'customer-1',
+      nextFollowUpDate: '2026-12-30',
+      unansweredAttempts: 0,
+      needsReview: false,
+      createdAt: '2026-12-29T00:00:00Z',
+    };
+    client.setQueryData(todayQueryOptions(AUTH_USER.sub, TENANT_A).queryKey, {
+      date: '2026-12-30',
+      total: 37,
+      done: 12,
+      items: [{ kind: 'FOLLOW_UP' as const, state: 'PENDING' as const, lead }],
+    });
+
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <AuthContext.Provider value={createAuthValue()}>
+          <MemoryRouter initialEntries={[`/workspaces/${TENANT_A}/today`]}>
+            <Routes>
+              <Route path="/workspaces/:tenantId/today" element={<TodayPage />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    assert.match(html, /12 of 37 done/);
+    assert.match(html, /\+919876500001/);
+    assert.match(html, />Follow-up</);
+    assert.match(html, /leads\/lead-1/);
   });
 
   it('disables invitations query for MANAGER and STAFF and scopes team caches by tenant and user', () => {

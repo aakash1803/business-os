@@ -14,4 +14,6 @@ public record LeadResponse(
         String assignedTo,
         UUID customerId,
         LocalDate nextFollowUpDate,
+        int unansweredAttempts,
+        boolean needsReview,
         Instant createdAt) {}

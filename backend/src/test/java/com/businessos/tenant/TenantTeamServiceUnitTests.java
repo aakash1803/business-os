@@ -51,7 +51,8 @@ class TenantTeamServiceUnitTests {
             appUserRepository,
             DEFAULT_TTL,
             Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
-            new SecureRandom());
+            new SecureRandom(),
+            event -> {});
 
     @Test
     void createInvitationGenerates256BitTokenStoresOnlySha256HashAndUses7DayDefaultTtl() {

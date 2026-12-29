@@ -11,6 +11,41 @@ export type LeadStatus =
   | 'DO_NOT_CONTACT'
   | 'INVALID';
 
+export type CallOutcome = 'CONNECTED' | 'NO_ANSWER' | 'BUSY' | 'SWITCHED_OFF' | 'WRONG_NUMBER';
+
+export interface TodayList {
+  date: string;
+  total: number;
+  done: number;
+  items: {
+    kind: 'FOLLOW_UP' | 'CARRIED' | 'NEW' | 'AD';
+    state: 'PENDING' | 'DONE';
+    lead: Lead;
+  }[];
+}
+
+export interface CallRecord {
+  outcome: CallOutcome;
+  status: LeadStatus | null;
+  followUpDate: string | null;
+  note: string | null;
+}
+
+export interface LeadLimits {
+  defaultLimit: number;
+  employees: { membershipId: string; name: string; limit: number | null }[];
+}
+
+export const LEAD_STATUSES: LeadStatus[] = [
+  'NEW',
+  'INTERESTED',
+  'FOLLOW_UP',
+  'CONVERTED',
+  'NOT_INTERESTED',
+  'DO_NOT_CONTACT',
+  'INVALID',
+];
+
 export interface Lead {
   id: string;
   phone: string;
@@ -20,6 +55,8 @@ export interface Lead {
   assignedTo: string | null;
   customerId: string;
   nextFollowUpDate: string | null;
+  unansweredAttempts: number;
+  needsReview: boolean;
   createdAt: string;
 }
 
@@ -33,10 +70,14 @@ export interface LeadPage {
 export interface LeadHistory {
   lead: Lead | null;
   history: {
-    type: 'ADDED' | 'ASSIGNED' | 'UNASSIGNED';
+    type: 'ADDED' | 'ASSIGNED' | 'UNASSIGNED' | 'CALL' | 'NEEDS_REVIEW';
     employee: string | null;
     by: string | null;
     at: string;
+    outcome?: CallOutcome | null;
+    status?: LeadStatus | null;
+    followUpDate?: string | null;
+    note?: string | null;
   }[];
 }
 
@@ -48,7 +89,7 @@ export interface LeadImportResult {
 }
 
 export interface LeadFilters {
-  /** '' for everyone, 'pool' for unassigned, otherwise a membership ID. */
+  /** '' for everyone, 'pool' for unassigned, 'review', otherwise a membership ID. */
   assignee: string;
   search: string;
   page: number;
@@ -67,7 +108,9 @@ export function leadListQueryOptions(
   filters: LeadFilters,
 ) {
   const params = new URLSearchParams({ page: String(filters.page) });
-  if (filters.assignee === 'pool') {
+  if (filters.assignee === 'review') {
+    params.set('review', 'true');
+  } else if (filters.assignee === 'pool') {
     params.set('pool', 'true');
   } else if (filters.assignee) {
     params.set('assignee', filters.assignee);
@@ -129,7 +172,68 @@ export function assignLeads(
   });
 }
 
-export function formatLeadStatus(status: LeadStatus): string {
+export function todayQueryOptions(userSub: string | null | undefined, tenantId: string) {
+  return queryOptions({
+    queryKey: [...leadKeys.all(userSub, tenantId), 'today'] as const,
+    queryFn: () => apiFetch<TodayList>(`${base(tenantId)}/today`),
+    enabled: Boolean(userSub),
+    retry: shouldRetryQuery,
+  });
+}
+
+export function leadQueryOptions(
+  userSub: string | null | undefined,
+  tenantId: string,
+  leadId: string,
+) {
+  return queryOptions({
+    queryKey: [...leadKeys.all(userSub, tenantId), 'detail', leadId] as const,
+    queryFn: () => apiFetch<Lead>(`${base(tenantId)}/${encodeURIComponent(leadId)}`),
+    enabled: Boolean(userSub),
+    retry: shouldRetryQuery,
+  });
+}
+
+export function leadLimitsQueryOptions(userSub: string | null | undefined, tenantId: string) {
+  return queryOptions({
+    queryKey: [...leadKeys.all(userSub, tenantId), 'limits'] as const,
+    queryFn: () => apiFetch<LeadLimits>(`${base(tenantId)}/limits`),
+    enabled: Boolean(userSub),
+    retry: shouldRetryQuery,
+  });
+}
+
+export function updateLeadLimits(tenantId: string, limits: LeadLimits): Promise<LeadLimits> {
+  return apiFetch<LeadLimits>(`${base(tenantId)}/limits`, {
+    method: 'PUT',
+    body: JSON.stringify(limits),
+  });
+}
+
+export interface GenerateResult {
+  employees: { name: string; total: number }[];
+  unassigned: number;
+}
+
+export function generateLists(tenantId: string): Promise<GenerateResult> {
+  return apiFetch<GenerateResult>(`${base(tenantId)}/generate`, { method: 'POST' });
+}
+
+export function recordCall(tenantId: string, leadId: string, call: CallRecord): Promise<Lead> {
+  return apiFetch<Lead>(`${base(tenantId)}/${encodeURIComponent(leadId)}/calls`, {
+    method: 'POST',
+    body: JSON.stringify(call),
+  });
+}
+
+export function addAdLead(tenantId: string, phone: string): Promise<Lead> {
+  return apiFetch<Lead>(`${base(tenantId)}/ad`, {
+    method: 'POST',
+    body: JSON.stringify({ phone }),
+  });
+}
+
+export function formatLeadStatus(status: LeadStatus | CallOutcome): string {
   const words = status.toLowerCase().replace(/_/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

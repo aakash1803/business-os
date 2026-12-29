@@ -1,10 +1,13 @@
 package com.businessos.customer;
 
+import com.businessos.lead.LeadRepository;
+import com.businessos.lead.LeadStatus;
 import com.businessos.tenant.TenantMembership;
 import com.businessos.tenant.TenantMembershipRepository;
 import com.businessos.tenant.TenantProfile;
 import com.businessos.tenant.TenantProfileRepository;
 import com.businessos.tenant.TenantRole;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -19,12 +22,26 @@ public class CustomerAuthorNames {
 
     private final TenantMembershipRepository membershipRepository;
     private final TenantProfileRepository profileRepository;
+    private final LeadRepository leadRepository;
 
     public CustomerAuthorNames(
             TenantMembershipRepository membershipRepository,
-            TenantProfileRepository profileRepository) {
+            TenantProfileRepository profileRepository,
+            LeadRepository leadRepository) {
+        this.leadRepository = leadRepository;
         this.membershipRepository = membershipRepository;
         this.profileRepository = profileRepository;
+    }
+
+    /** Lead status by customer ID, for the customers that are leads. */
+    @Transactional(readOnly = true)
+    public Map<UUID, LeadStatus> leadStatuses(UUID tenantId, Collection<UUID> customerIds) {
+        Map<UUID, LeadStatus> statuses = new HashMap<>();
+        if (!customerIds.isEmpty()) {
+            leadRepository.findAllByTenantIdAndCustomerIdIn(tenantId, customerIds)
+                    .forEach(lead -> statuses.put(lead.getCustomerId(), lead.getStatus()));
+        }
+        return statuses;
     }
 
     /** Name by user ID, for everyone who has ever been a member of the business. */

@@ -25,7 +25,7 @@ import { WorkspaceOnboardingPage } from '@/features/workspaces/WorkspaceOnboardi
 import { WorkspaceSelectorPage } from '@/features/workspaces/WorkspaceSelectorPage';
 
 // Where an address for an unreleased screen leads.
-const backToOverview = <Navigate to=".." relative="path" replace />;
+const backToDashboard = <Navigate to=".." relative="path" replace />;
 
 export function AppRouter() {
   return (
@@ -42,11 +42,11 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/customers" element={<CustomersPage />} />
             <Route path="/workspaces/:tenantId/customers/new" element={<CustomerCreatePage />} />
             <Route path="/workspaces/:tenantId/customers/:customerId" element={<CustomerDetailPage />} />
-            <Route path="/workspaces/:tenantId/capabilities" element={featureFlags.capabilities ? <CapabilitiesPage /> : backToOverview} />
+            <Route path="/workspaces/:tenantId/capabilities" element={featureFlags.capabilities ? <CapabilitiesPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/catalogue" element={<CataloguePage />} />
             <Route path="/workspaces/:tenantId/catalogue/new" element={<CatalogueItemCreatePage />} />
             <Route path="/workspaces/:tenantId/catalogue/:itemId" element={<CatalogueItemDetailPage />} />
-            <Route path="/workspaces/:tenantId/operating-schedule" element={featureFlags.operatingSchedule ? <OperatingSchedulePage /> : backToOverview} />
+            <Route path="/workspaces/:tenantId/operating-schedule" element={featureFlags.operatingSchedule ? <OperatingSchedulePage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/attendance" element={<AttendancePage />} />
             <Route path="/workspaces/:tenantId/my-attendance" element={<MyAttendancePage />} />
             <Route path="/workspaces/:tenantId/profile" element={<ProfilePage />} />

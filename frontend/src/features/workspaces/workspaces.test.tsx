@@ -484,7 +484,7 @@ describe('workspace UI states', () => {
       createQueryClientWithData([WORKSPACE_ONE]),
     );
     assert.match(singleWorkspaceHtml, /href="\/workspaces"[^>]*>.*Workspaces/);
-    assert.match(singleWorkspaceHtml, />Overview</);
+    assert.match(singleWorkspaceHtml, />Dashboard</);
     assert.match(singleWorkspaceHtml, />Customers</);
     assert.match(singleWorkspaceHtml, />Business Settings</);
 
@@ -554,7 +554,7 @@ describe('workspace UI states', () => {
     const healthyHtml = renderWithAppLayout(`/workspaces/${WORKSPACE_ONE.tenantId}`, client);
     assert.match(healthyHtml, /Glow Studio/);
     assert.match(healthyHtml, /Open your profile, /);
-    assert.match(healthyHtml, />Overview</);
+    assert.match(healthyHtml, />Dashboard</);
     assert.match(healthyHtml, />Workspaces</);
 
     globalThis.fetch = (async () =>
@@ -573,7 +573,7 @@ describe('workspace UI states', () => {
     assert.match(errorHtml, /Logout/);
     assert.doesNotMatch(errorHtml, /Glow Studio/);
     assert.doesNotMatch(errorHtml, /Open your profile, /);
-    assert.doesNotMatch(errorHtml, />Overview</);
+    assert.doesNotMatch(errorHtml, />Dashboard</);
     assert.doesNotMatch(errorHtml, new RegExp(`/workspaces/${WORKSPACE_ONE.tenantId}`));
   });
 });

@@ -72,7 +72,7 @@ export function AppLayout() {
     : activeWorkspace !== null
       ? [
           {
-            label: 'Overview',
+            label: 'Dashboard',
             to: `/workspaces/${activeWorkspace.tenantId}`,
             icon: LayoutDashboard,
             end: true,

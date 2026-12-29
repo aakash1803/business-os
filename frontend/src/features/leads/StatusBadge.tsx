@@ -7,6 +7,7 @@ const COLOURS: Record<LeadStatus, string> = {
   NEW: 'bg-sky-100 text-sky-800',
   INTERESTED: 'bg-violet-100 text-violet-800',
   FOLLOW_UP: 'bg-amber-100 text-amber-900',
+  READY_FOR_PAYMENT: 'bg-teal-100 text-teal-800',
   CONVERTED: 'bg-green-100 text-green-800',
   NOT_INTERESTED: 'bg-slate-100 text-slate-700',
   DO_NOT_CONTACT: 'bg-red-100 text-red-800',

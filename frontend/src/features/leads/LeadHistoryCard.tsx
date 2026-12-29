@@ -5,6 +5,7 @@ import {
   leadHistoryQueryOptions,
   type LeadHistory,
 } from '@/features/leads/lead-api';
+import { formatRupees } from '@/features/leads/revenue-api';
 import { getErrorMessage } from '@/lib/errors';
 
 /** A customer's lead status and history. Shows nothing for a customer who is not a lead. */
@@ -72,6 +73,8 @@ function describe(entry: LeadHistory['history'][number]): string {
       }
       return parts.join(' · ');
     }
+    case 'PAYMENT':
+      return `Client paid ${formatRupees(entry.amount ?? 0)}`;
     case 'NEEDS_REVIEW':
       return 'Sent to the owner after repeated unanswered calls';
     case 'ASSIGNED':

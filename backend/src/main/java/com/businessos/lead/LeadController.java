@@ -28,7 +28,13 @@ public class LeadController {
 
     private final LeadProgressService progressService;
 
-    public LeadController(LeadService leadService, LeadProgressService progressService) {
+    private final LeadRevenueService revenueService;
+
+    public LeadController(
+            LeadService leadService,
+            LeadProgressService progressService,
+            LeadRevenueService revenueService) {
+        this.revenueService = revenueService;
         this.progressService = progressService;
         this.leadService = leadService;
     }
@@ -128,6 +134,26 @@ public class LeadController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
                     LocalDate date) {
         return progressService.mine(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, date);
+    }
+
+    @PostMapping("/{leadId}/payments")
+    public LeadResponse recordPayment(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID leadId,
+            @Valid @RequestBody RecordPaymentRequest request) {
+        return leadService.recordPayment(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, leadId, request);
+    }
+
+    @GetMapping("/revenue")
+    public RevenueResponse revenue(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate date) {
+        return revenueService.revenue(
                 AuthenticatedUserPrincipal.requireUserId(principal), tenantId, date);
     }
 

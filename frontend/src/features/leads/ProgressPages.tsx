@@ -1,16 +1,28 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  AlarmClock,
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  PhoneCall,
+  Trophy,
+  UserCheck,
+} from 'lucide-react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { PageHero } from '@/components/layout/PageHero';
 import { Badge } from '@/components/ui/badge';
+import { StatTile } from '@/components/ui/stat-tile';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatClockTime } from '@/features/attendance/attendance-api';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import { formatLeadStatus, type CallOutcome } from '@/features/leads/lead-api';
+import { ProgressBar } from '@/features/leads/ProgressBar';
 import {
   employeeProgressQueryOptions,
   myHistoryQueryOptions,
   type EmployeeProgress,
+  type TeamProgress,
   teamProgressQueryOptions,
 } from '@/features/leads/progress-api';
 import { StatusBadge } from '@/features/leads/StatusBadge';
@@ -47,7 +59,7 @@ export function EmployeeProgressPage() {
   );
 }
 
-function OwnerOnly({
+export function OwnerOnly({
   children,
 }: {
   children: (tenantId: string, userSub: string | undefined) => React.ReactNode;
@@ -83,7 +95,7 @@ function shiftDay(date: string, days: number): string {
   return moved.toISOString().slice(0, 10);
 }
 
-function DateInput({
+export function DateInput({
   value,
   max,
   onChange,
@@ -133,86 +145,122 @@ function TeamView({ tenantId, userSub }: { tenantId: string; userSub: string | u
     refetchInterval: REFRESH_MS,
   });
   const data = query.data;
+  const rows = data?.employees;
   const clock = (value: string | null) =>
     value && data ? formatClockTime(value, data.timezone) : '—';
+  const total = (value: (row: TeamProgress['employees'][number]) => number) =>
+    rows?.reduce((sum, row) => sum + value(row), 0);
+  const isToday = data?.date === data?.today;
 
   return (
-    <Card>
-      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1.5">
-          <CardTitle className="text-lg">Team progress</CardTitle>
-          <CardDescription>
-            Calls as recorded by employees. Tap a name to see their list.
-          </CardDescription>
-        </div>
-        <DateInput value={date || data?.date || ''} max={data?.today} onChange={setDate} />
-      </CardHeader>
-      <CardContent>
-        {query.isError ? (
-          <p role="alert" className="text-sm text-destructive">
-            {getErrorMessage(query.error, 'Unable to load progress.')}
-          </p>
-        ) : !data ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading progress...
-          </p>
-        ) : data.employees.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No employees yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full whitespace-nowrap text-left text-sm">
-              <thead className="border-b text-muted-foreground">
-                <tr>
-                  {[
-                    'Employee',
-                    'Checked in',
-                    'Checked out',
-                    'Assigned',
-                    'Done',
-                    'Pending',
-                    'Overdue',
-                    'Converted',
-                    'Calls',
-                    ...OUTCOMES.map(formatLeadStatus),
-                  ].map((heading) => (
-                    <th key={heading} className="py-2 pr-4 font-medium">
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {data.employees.map((row) => (
-                  <tr key={row.membershipId}>
-                    <td className="py-3 pr-4">
+    <div className="space-y-6">
+      <PageHero
+        title="Team progress"
+        subtitle="Calls as recorded by employees. Tap a name to see their list."
+        action={
+          <div className="self-start rounded-xl bg-card p-1.5 text-foreground sm:self-auto">
+            <DateInput value={date || data?.date || ''} max={data?.today} onChange={setDate} />
+          </div>
+        }
+      />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile
+          label="Checked in"
+          value={rows && `${rows.filter((row) => row.checkInAt).length} of ${rows.length}`}
+          icon={UserCheck}
+          tone="sky"
+        />
+        <StatTile
+          label="Calls done"
+          value={rows && `${total((row) => row.done)} of ${total((row) => row.assigned)}`}
+          icon={PhoneCall}
+          tone="indigo"
+        />
+        <StatTile
+          label="Overdue follow-ups"
+          value={isToday ? total((row) => row.overdue ?? 0) : undefined}
+          icon={AlarmClock}
+          tone="amber"
+        />
+        <StatTile
+          label="Converted"
+          value={total((row) => row.converted)}
+          icon={Trophy}
+          tone="green"
+        />
+      </div>
+      {query.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {getErrorMessage(query.error, 'Unable to load progress.')}
+        </p>
+      ) : !data ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading progress...
+        </p>
+      ) : data.employees.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No employees yet.</p>
+      ) : (
+        <ul className="grid gap-4 xl:grid-cols-2">
+          {data.employees.map((row) => (
+            <li key={row.membershipId}>
+              <Card className="h-full transition-shadow hover:shadow-md">
+                <CardContent className="space-y-4 p-5">
+                  <div className="flex items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-secondary font-semibold text-secondary-foreground"
+                    >
+                      {row.name.charAt(0).toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
                       <Link
                         to={`/workspaces/${tenantId}/progress/${row.membershipId}?date=${data.date}`}
-                        className="font-medium text-primary underline-offset-4 hover:underline"
+                        className="block truncate font-semibold text-primary underline-offset-4 hover:underline"
                       >
                         {row.name}
                       </Link>
-                    </td>
-                    <td className="py-3 pr-4">{clock(row.checkInAt)}</td>
-                    <td className="py-3 pr-4">{clock(row.checkOutAt)}</td>
-                    <td className="py-3 pr-4">{row.assigned}</td>
-                    <td className="py-3 pr-4">{row.done}</td>
-                    <td className="py-3 pr-4">{row.pending}</td>
-                    <td className="py-3 pr-4">{row.overdue ?? '—'}</td>
-                    <td className="py-3 pr-4">{row.converted}</td>
-                    <td className="py-3 pr-4">{row.calls}</td>
-                    {OUTCOMES.map((outcome) => (
-                      <td key={outcome} className="py-3 pr-4 text-muted-foreground">
-                        {row.outcomes[outcome] ?? 0}
-                      </td>
+                      <p className="text-sm text-muted-foreground">
+                        {row.checkInAt
+                          ? `In ${clock(row.checkInAt)} · Out ${clock(row.checkOutAt)}`
+                          : 'Not checked in'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <p className="text-sm">
+                      <span className="font-semibold">
+                        {row.done} of {row.assigned}
+                      </span>{' '}
+                      done · {row.pending} pending
+                    </p>
+                    <ProgressBar done={row.done} total={row.assigned} />
+                  </div>
+                  <dl className="grid grid-cols-3 gap-2 text-center">
+                    {[
+                      ['Calls', row.calls],
+                      ['Overdue', row.overdue ?? '—'],
+                      ['Converted', row.converted],
+                    ].map(([label, value]) => (
+                      <div key={label} className="rounded-lg bg-muted p-2">
+                        <dd className="text-lg font-semibold">{value}</dd>
+                        <dt className="text-xs text-muted-foreground">{label}</dt>
+                      </div>
                     ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+                  </dl>
+                  <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    {OUTCOMES.map((outcome) => (
+                      <span key={outcome}>
+                        {formatLeadStatus(outcome)}: {row.outcomes[outcome] ?? 0}
+                      </span>
+                    ))}
+                  </p>
+                </CardContent>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

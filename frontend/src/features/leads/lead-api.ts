@@ -6,6 +6,7 @@ export type LeadStatus =
   | 'NEW'
   | 'INTERESTED'
   | 'FOLLOW_UP'
+  | 'READY_FOR_PAYMENT'
   | 'CONVERTED'
   | 'NOT_INTERESTED'
   | 'DO_NOT_CONTACT'
@@ -40,6 +41,7 @@ export const LEAD_STATUSES: LeadStatus[] = [
   'NEW',
   'INTERESTED',
   'FOLLOW_UP',
+  'READY_FOR_PAYMENT',
   'CONVERTED',
   'NOT_INTERESTED',
   'DO_NOT_CONTACT',
@@ -70,7 +72,8 @@ export interface LeadPage {
 export interface LeadHistory {
   lead: Lead | null;
   history: {
-    type: 'ADDED' | 'ASSIGNED' | 'UNASSIGNED' | 'CALL' | 'NEEDS_REVIEW';
+    type: 'ADDED' | 'ASSIGNED' | 'UNASSIGNED' | 'CALL' | 'PAYMENT' | 'NEEDS_REVIEW';
+    amount?: number | null;
     employee: string | null;
     by: string | null;
     at: string;
@@ -217,6 +220,17 @@ export interface GenerateResult {
 
 export function generateLists(tenantId: string): Promise<GenerateResult> {
   return apiFetch<GenerateResult>(`${base(tenantId)}/generate`, { method: 'POST' });
+}
+
+export function recordPayment(
+  tenantId: string,
+  leadId: string,
+  body: { amount: number; note: string | null },
+): Promise<Lead> {
+  return apiFetch<Lead>(`${base(tenantId)}/${encodeURIComponent(leadId)}/payments`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 }
 
 export function recordCall(tenantId: string, leadId: string, call: CallRecord): Promise<Lead> {

@@ -1,6 +1,9 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Inbox, Users } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { PageHero } from '@/components/layout/PageHero';
+import { StatTile } from '@/components/ui/stat-tile';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
@@ -88,10 +91,24 @@ function LeadsView({
   const allSelected = leads.length > 0 && leads.every((lead) => selected.has(lead.id));
 
   return (
-    <div className="space-y-4">
-      {isOwner && <ImportCard tenantId={tenantId} onImported={refresh} />}
-      {isOwner && <GenerateCard tenantId={tenantId} onGenerated={refresh} />}
-      {isOwner && <LeadLimitsCard tenantId={tenantId} userSub={userSub} />}
+    <div className="space-y-6">
+      {isOwner ? (
+        <>
+          <GenerateHero tenantId={tenantId} onGenerated={refresh} />
+          <LeadCounts
+            tenantId={tenantId}
+            userSub={userSub}
+            assignee={filters.assignee}
+            onShow={(assignee) => changeFilters({ assignee, search: '' })}
+          />
+          <div className="grid items-start gap-6 xl:grid-cols-2">
+            <ImportCard tenantId={tenantId} onImported={refresh} />
+            <LeadLimitsCard tenantId={tenantId} userSub={userSub} />
+          </div>
+        </>
+      ) : (
+        <PageHero title="My leads" subtitle="Everyone assigned to you." />
+      )}
 
       <Card>
         <CardHeader className="space-y-3">
@@ -266,7 +283,49 @@ function LeadsView({
   );
 }
 
-function GenerateCard({
+/** How many leads there are; tapping a number shows those leads below. */
+function LeadCounts({
+  tenantId,
+  userSub,
+  assignee,
+  onShow,
+}: {
+  tenantId: string;
+  userSub: string | undefined;
+  assignee: string;
+  onShow: (assignee: string) => void;
+}) {
+  const count = (which: string) =>
+    leadListQueryOptions(userSub, tenantId, { assignee: which, search: '', page: 0 });
+  const all = useQuery(count('')).data?.totalElements;
+  const pool = useQuery(count('pool')).data?.totalElements;
+  const review = useQuery(count('review')).data?.totalElements;
+
+  return (
+    <div className="grid grid-cols-3 gap-3">
+      {[
+        { which: '', label: 'All leads', value: all, icon: Users, tone: 'indigo' as const },
+        { which: 'pool', label: 'Unassigned', value: pool, icon: Inbox, tone: 'sky' as const },
+        {
+          which: 'review',
+          label: 'Need review',
+          value: review,
+          icon: AlertTriangle,
+          tone: 'amber' as const,
+        },
+      ].map(({ which, ...tile }) => (
+        <StatTile
+          key={which}
+          {...tile}
+          selected={assignee === which}
+          onClick={() => onShow(which)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function GenerateHero({
   tenantId,
   onGenerated,
 }: {
@@ -279,35 +338,33 @@ function GenerateCard({
   });
 
   return (
-    <Card>
-      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1.5">
-          <CardTitle className="text-lg">Today's lists</CardTitle>
-          <CardDescription>
-            Shares leads among the employees who have checked in. Press again after more arrive.
-          </CardDescription>
-        </div>
-        <Button type="button" disabled={generate.isPending} onClick={() => generate.mutate()}>
+    <PageHero
+      title="Leads"
+      subtitle="Generate shares leads among the employees who have checked in. Press again after more arrive."
+      action={
+        <Button
+          type="button"
+          size="lg"
+          className="self-start bg-white text-indigo-700 hover:bg-indigo-50 sm:self-auto"
+          disabled={generate.isPending}
+          onClick={() => generate.mutate()}
+        >
           {generate.isPending ? 'Generating...' : 'Generate'}
         </Button>
-      </CardHeader>
-      {(generate.isError || generate.data) && (
-        <CardContent>
-          {generate.isError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {getErrorMessage(generate.error, 'Unable to generate the lists.')}
-            </p>
-          ) : (
-            <p role="status" className="text-sm">
-              {generate.data?.employees
-                .map((person) => `${person.name}: ${person.total}`)
-                .join(' · ')}
-              . Still unassigned: {generate.data?.unassigned}.
-            </p>
-          )}
-        </CardContent>
+      }
+    >
+      {generate.isError && (
+        <p role="alert" className="pt-2 text-sm font-medium">
+          {getErrorMessage(generate.error, 'Unable to generate the lists.')}
+        </p>
       )}
-    </Card>
+      {generate.data && (
+        <p role="status" className="pt-2 text-sm font-medium">
+          {generate.data.employees.map((person) => `${person.name}: ${person.total}`).join(' · ')}.
+          Still unassigned: {generate.data.unassigned}.
+        </p>
+      )}
+    </PageHero>
   );
 }
 

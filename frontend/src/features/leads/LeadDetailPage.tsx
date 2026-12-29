@@ -12,6 +12,7 @@ import {
   leadQueryOptions,
   nextPendingLead,
   recordCall,
+  recordPayment,
   todayQueryOptions,
   type CallOutcome,
   type LeadStatus,
@@ -19,6 +20,7 @@ import {
 import { LeadHistoryCard } from '@/features/leads/LeadHistoryCard';
 import { ProgressBar } from '@/features/leads/ProgressBar';
 import { StatusBadge } from '@/features/leads/StatusBadge';
+import { formatRupees } from '@/features/leads/revenue-api';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 
@@ -32,6 +34,7 @@ const OUTCOMES: CallOutcome[] = [
 const CONNECTED_STATUSES: LeadStatus[] = [
   'INTERESTED',
   'FOLLOW_UP',
+  'READY_FOR_PAYMENT',
   'CONVERTED',
   'NOT_INTERESTED',
   'DO_NOT_CONTACT',
@@ -157,6 +160,7 @@ function LeadView({
             leadId={leadId}
             userSub={userSub}
             goToNext={position >= 0}
+            phase={lead.status}
           />
           <LeadHistoryCard tenantId={tenantId} customerId={lead.customerId} userSub={userSub} />
         </>
@@ -170,7 +174,9 @@ function CallForm({
   leadId,
   userSub,
   goToNext,
+  phase,
 }: {
+  phase: LeadStatus;
   tenantId: string;
   leadId: string;
   userSub: string | undefined;
@@ -185,9 +191,12 @@ function CallForm({
   const [note, setNote] = useState('');
 
   const connected = outcome === 'CONNECTED';
-  const needsDate = connected && (status === 'INTERESTED' || status === 'FOLLOW_UP');
+  const needsDate = connected && (status === 'INTERESTED' || status === 'FOLLOW_UP' || status === 'READY_FOR_PAYMENT');
   const mayRetry = outcome === 'NO_ANSWER' || outcome === 'BUSY' || outcome === 'SWITCHED_OFF';
   const ready = Boolean(outcome) && (!connected || status) && (!needsDate || followUpDate);
+  const [amount, setAmount] = useState('');
+  const awaitingPayment =
+    phase === 'READY_FOR_PAYMENT' || (connected && status === 'READY_FOR_PAYMENT');
   // The server has the final say, using the business's own date.
   const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('en-CA');
 
@@ -199,24 +208,40 @@ function CallForm({
         followUpDate: (needsDate || mayRetry) && followUpDate ? followUpDate : null,
         note: note.trim() || null,
       }),
-    onSuccess: async () => {
-      setOutcome('');
-      setStatus('');
-      setFollowUpDate('');
-      setNote('');
-      await queryClient.invalidateQueries({ queryKey: leadKeys.all(userSub, tenantId) });
-      if (!goToNext) {
-        return;
-      }
-      // The call is saved; if the list cannot be read, going back to it shows why.
-      const list = await queryClient
-        .fetchQuery({ ...todayQueryOptions(userSub, tenantId), staleTime: 0 })
-        .catch(() => null);
-      const next = list ? nextPendingLead(list, leadId) : null;
-      navigate(`/workspaces/${tenantId}/${next ? `leads/${next}` : 'today'}`, { replace: true });
-      window.scrollTo(0, 0);
-    },
+    onSuccess: afterSave,
   });
+
+  const pay = useMutation({
+    mutationFn: () =>
+      recordPayment(tenantId, leadId, { amount: Number(amount), note: note.trim() || null }),
+    onSuccess: afterSave,
+  });
+
+  async function afterSave() {
+    setAmount('');
+    setOutcome('');
+    setStatus('');
+    setFollowUpDate('');
+    setNote('');
+    await queryClient.invalidateQueries({ queryKey: leadKeys.all(userSub, tenantId) });
+    if (!goToNext) {
+      return;
+    }
+    // The call is saved; if the list cannot be read, going back to it shows why.
+    const list = await queryClient
+      .fetchQuery({ ...todayQueryOptions(userSub, tenantId), staleTime: 0 })
+      .catch(() => null);
+    const next = list ? nextPendingLead(list, leadId) : null;
+    navigate(`/workspaces/${tenantId}/${next ? `leads/${next}` : 'today'}`, { replace: true });
+    window.scrollTo(0, 0);
+  }
+
+  function handlePaid() {
+    // Money goes straight into revenue, so read it back first.
+    if (window.confirm(`Record ${formatRupees(Number(amount))} as paid by this client?`)) {
+      pay.mutate();
+    }
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -277,6 +302,35 @@ function CallForm({
                 className={`${INPUT} h-11`}
               />
             </label>
+          )}
+          {awaitingPayment && (
+            <div className="space-y-2 rounded-lg border border-primary/40 bg-secondary p-3">
+              <label className="block space-y-1.5 text-sm font-medium">
+                Amount (₹)
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="1"
+                  step="0.01"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  className={`${INPUT} h-11`}
+                />
+              </label>
+              <Button
+                type="button"
+                className="h-12 w-full text-base"
+                disabled={!(Number(amount) >= 1) || pay.isPending || save.isPending}
+                onClick={handlePaid}
+              >
+                {pay.isPending ? 'Saving...' : 'Client paid'}
+              </Button>
+              {pay.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {getErrorMessage(pay.error, 'Unable to record this payment.')}
+                </p>
+              )}
+            </div>
           )}
           <label className="block space-y-1.5 text-sm font-medium">
             Note

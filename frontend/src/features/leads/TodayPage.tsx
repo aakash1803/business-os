@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Phone, PhoneCall } from 'lucide-react';
+import { ChevronRight, Phone } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -34,22 +34,40 @@ export function CallsCard({
   userSub: string | undefined;
 }) {
   const list = useQuery(todayQueryOptions(userSub, tenantId)).data;
+  const total = list?.total ?? 0;
+  const done = list?.done ?? 0;
+  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+  const followUps =
+    list?.items?.filter((item) => item.state === 'PENDING' && item.kind === 'FOLLOW_UP').length ?? 0;
 
   return (
     <Link to={`/workspaces/${tenantId}/today`} className="block">
-      <Card className="transition-colors hover:bg-secondary/40">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Calls</CardTitle>
-          <PhoneCall className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-        </CardHeader>
-        <CardContent className="space-y-1">
-          <div className="text-xl font-semibold">
-            {list ? `${list.done} of ${list.total} done` : "Today's calls"}
+      <Card className="transition-shadow hover:shadow-md">
+        <CardContent className="flex items-center gap-5 p-5">
+          <span
+            aria-hidden="true"
+            className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full"
+            style={{
+              background: `conic-gradient(var(--primary) ${percent}%, var(--secondary) 0)`,
+            }}
+          >
+            <span className="flex h-19 w-19 items-center justify-center rounded-full bg-card text-xl font-semibold">
+              {percent}%
+            </span>
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm text-muted-foreground">Today's calls</p>
+            <p className="text-xl font-semibold">
+              {total > 0 ? `${done} of ${total} done` : 'No list yet.'}
+            </p>
+            {followUps > 0 && (
+              <p className="text-sm text-amber-800">
+                {followUps} follow-up{followUps === 1 ? '' : 's'} due
+              </p>
+            )}
+            <p className="text-sm font-medium text-primary">Open your call list</p>
           </div>
-          {list && list.total > 0 && <ProgressBar done={list.done} total={list.total} />}
-          <CardDescription>
-            {list && list.total === 0 ? 'No list yet.' : 'Open your call list.'}
-          </CardDescription>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
         </CardContent>
       </Card>
     </Link>

@@ -122,6 +122,24 @@ class LeadGenerateIntegrationTests {
         assertThat(detail.get("items").toString()).contains("Bought");
         send(a, get(memberPath, tenantId), null, 403);
 
+        // A payment converts the lead, counts once and shows in the owner's revenue only.
+        String third = listA.get("items").get(2).get("lead").get("id").asText();
+        send(a, post(LEADS + "/{l}/calls", tenantId, third),
+                "{\"outcome\":\"CONNECTED\",\"status\":\"READY_FOR_PAYMENT\",\"followUpDate\":\""
+                        + java.time.LocalDate.now().plusDays(3) + "\"}", 200);
+        send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":0}", 400);
+        send(b, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":10}", 404);
+        assertThat(send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":1500.50}", 200)
+                .get("status").asText()).isEqualTo("CONVERTED");
+        send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":1500.50}", 409);
+        send(a, get(LEADS + "/revenue", tenantId), null, 403);
+        JsonNode revenue = send(owner, get(LEADS + "/revenue", tenantId), null, 200);
+        for (String period : new String[] {"day", "week", "month", "year"}) {
+            assertThat(revenue.get(period).get("total").asDouble()).isEqualTo(1500.50);
+        }
+        assertThat(revenue.get("payments")).hasSize(1);
+        assertThat(revenue.get("year").get("points")).hasSize(12);
+
         // Employees see their own days, and only theirs.
         assertThat(send(a, get(LEADS + "/history", tenantId), null, 200).get("items")).hasSize(3);
         assertThat(send(b, get(LEADS + "/history", tenantId), null, 200).get("items")).hasSize(2);

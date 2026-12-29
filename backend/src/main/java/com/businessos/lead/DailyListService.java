@@ -43,7 +43,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class DailyListService {
 
     static final Set<LeadStatus> OPEN =
-            EnumSet.of(LeadStatus.NEW, LeadStatus.INTERESTED, LeadStatus.FOLLOW_UP);
+            EnumSet.of(
+            LeadStatus.NEW,
+            LeadStatus.INTERESTED,
+            LeadStatus.FOLLOW_UP,
+            LeadStatus.READY_FOR_PAYMENT);
     static final LocalTime NOON_CUT_OFF = LocalTime.NOON;
 
     /** Feature flag for sharing leads without the owner asking. */

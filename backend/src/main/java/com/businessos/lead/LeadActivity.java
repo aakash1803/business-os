@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -41,7 +42,24 @@ public class LeadActivity extends BaseEntity {
     @Column(name = "note", updatable = false, length = 2000)
     private String note;
 
+    @Column(name = "amount", updatable = false, precision = 12, scale = 2)
+    private BigDecimal amount;
+
     protected LeadActivity() {}
+
+    static LeadActivity payment(UUID tenantId, UUID leadId, BigDecimal amount) {
+        LeadActivity activity = new LeadActivity(tenantId, leadId, LeadActivityType.PAYMENT, null);
+        activity.amount = amount;
+        return activity;
+    }
+
+    void describe(String text) {
+        note = text == null || text.isBlank() ? null : text.trim();
+    }
+
+    public BigDecimal getAmount() {
+        return amount;
+    }
 
     static LeadActivity call(Lead lead, UUID tenantId, CallOutcome outcome, String note) {
         LeadActivity activity =

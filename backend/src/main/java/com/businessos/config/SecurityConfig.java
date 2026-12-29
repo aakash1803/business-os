@@ -75,6 +75,7 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/invitations/inspect").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/public/pay/*").permitAll()
                         .requestMatchers("/oauth2/**", "/login/**", "/error").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated())

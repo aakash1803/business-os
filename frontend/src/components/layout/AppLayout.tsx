@@ -6,6 +6,8 @@ import {
   Building2,
   CalendarCheck,
   ChartColumn,
+  CreditCard,
+  IndianRupee,
   Clock,
   Layers,
   LayoutDashboard,
@@ -99,6 +101,12 @@ export function AppLayout() {
                 icon: ChartColumn,
                 end: false,
               },
+              {
+                label: 'Revenue',
+                to: `/workspaces/${activeWorkspace.tenantId}/revenue`,
+                icon: IndianRupee,
+                end: false,
+              },
               ]
             : []),
           ...(featureFlags.leads
@@ -111,6 +119,12 @@ export function AppLayout() {
               },
               ]
             : []),
+          {
+            label: 'Billing',
+            to: `/workspaces/${activeWorkspace.tenantId}/billing`,
+            icon: CreditCard,
+            end: false,
+          },
           {
             label: 'Customers',
             to: `/workspaces/${activeWorkspace.tenantId}/customers`,

@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,6 +71,9 @@ public class LeadProgressService {
                 .findAllByTenantIdAndWorkDateOrderByCheckInAt(tenantId, day.date())
                 .stream()
                 .collect(Collectors.groupingBy(Attendance::getMembershipId));
+        Map<UUID, List<LeadActivity>> payments = activities(tenantId, day, LeadActivityType.PAYMENT)
+                .stream()
+                .collect(Collectors.groupingBy(LeadActivity::getCreatedBy));
         boolean isToday = day.date().equals(day.today());
         Map<UUID, Long> overdue = leadRepository
                 .findOverdue(tenantId, DailyListService.OPEN, day.today())
@@ -88,6 +92,7 @@ public class LeadProgressService {
                         member,
                         tasks.getOrDefault(member.getId(), List.of()),
                         calls.getOrDefault(member.getUserId(), List.of()),
+                        payments.getOrDefault(member.getUserId(), List.of()),
                         attendance.getOrDefault(member.getId(), List.of()),
                         isToday ? overdue.getOrDefault(member.getId(), 0L).intValue() : null))
                 .toList();
@@ -170,17 +175,22 @@ public class LeadProgressService {
     }
 
     private List<LeadActivity> calls(UUID tenantId, Day day) {
+        return activities(tenantId, day, LeadActivityType.CALL);
+    }
+
+    private List<LeadActivity> activities(UUID tenantId, Day day, LeadActivityType type) {
         Instant from = day.date().atStartOfDay(day.zone()).toInstant();
         Instant to = day.date().plusDays(1).atStartOfDay(day.zone()).toInstant();
         return activityRepository
                 .findAllByTenantIdAndTypeAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAt(
-                        tenantId, LeadActivityType.CALL, from, to);
+                        tenantId, type, from, to);
     }
 
     private static TeamProgressResponse.Row row(
             TenantMembership member,
             List<LeadTask> tasks,
             List<LeadActivity> calls,
+            List<LeadActivity> payments,
             List<Attendance> attendance,
             Integer overdue) {
         int done = (int) tasks.stream().filter(task -> task.getState() == TaskState.DONE).count();
@@ -194,8 +204,10 @@ public class LeadProgressService {
                 done,
                 tasks.size() - done,
                 overdue,
-                (int) calls.stream()
-                        .filter(call -> call.getStatus() == LeadStatus.CONVERTED)
+                (int) Stream.concat(
+                                calls.stream()
+                                        .filter(call -> call.getStatus() == LeadStatus.CONVERTED),
+                                payments.stream())
                         .map(LeadActivity::getLeadId)
                         .distinct()
                         .count(),

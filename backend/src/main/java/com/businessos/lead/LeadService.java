@@ -57,6 +57,7 @@ public class LeadService {
     private final CustomerAuthorNames authorNames;
     private final LeadRepository leadRepository;
     private final LeadActivityRepository activityRepository;
+    private final LeadPaymentRepository paymentRepository;
     private final LeadImportRepository importRepository;
     private final LeadSettingsRepository settingsRepository;
     private final DailyListService dailyLists;
@@ -72,6 +73,7 @@ public class LeadService {
             CustomerAuthorNames authorNames,
             LeadRepository leadRepository,
             LeadActivityRepository activityRepository,
+            LeadPaymentRepository paymentRepository,
             LeadImportRepository importRepository,
             DailyListService dailyLists,
             BusinessClock clock,
@@ -85,6 +87,7 @@ public class LeadService {
         this.authorNames = authorNames;
         this.leadRepository = leadRepository;
         this.activityRepository = activityRepository;
+        this.paymentRepository = paymentRepository;
         this.importRepository = importRepository;
         this.dailyLists = dailyLists;
         this.clock = clock;
@@ -231,7 +234,8 @@ public class LeadService {
                                 activity.getOutcome(),
                                 activity.getStatus(),
                                 activity.getFollowUpDate(),
-                                activity.getNote()))
+                                activity.getNote(),
+                                activity.getAmount()))
                         .toList());
     }
 
@@ -283,7 +287,34 @@ public class LeadService {
             activityRepository.save(
                     new LeadActivity(tenantId, lead.getId(), LeadActivityType.NEEDS_REVIEW, null));
         }
-        // A call today does not finish an earlier day's task, which was left undone.
+        finishTasks(leadId, today);
+        leadRepository.flush();
+        return toResponse(lead, memberNames(tenantId));
+    }
+
+    /** The client has paid: the money is counted as revenue and the lead is converted. */
+    @Transactional
+    public LeadResponse recordPayment(
+            UUID userId, UUID tenantId, UUID leadId, RecordPaymentRequest request) {
+        dailyLists.lock(tenantId);
+        Lead lead = requireWorkable(userId, tenantId, leadId);
+        // Also what stops a second tap from counting the same money twice.
+        if (!DailyListService.OPEN.contains(lead.getStatus())) {
+            throw new ConflictException("This lead is closed");
+        }
+        LocalDate today = clock.today(tenantId);
+        paymentRepository.save(new LeadPayment(tenantId, leadId, request.amount(), today));
+        LeadActivity activity = LeadActivity.payment(tenantId, leadId, request.amount());
+        activity.describe(request.note());
+        activityRepository.save(activity);
+        lead.answered(LeadStatus.CONVERTED, null);
+        finishTasks(leadId, today);
+        leadRepository.flush();
+        return toResponse(lead, memberNames(tenantId));
+    }
+
+    /** Work today does not finish an earlier day's task, which was left undone. */
+    private void finishTasks(UUID leadId, LocalDate today) {
         for (LeadTask task : taskRepository.findAllByLeadIdAndState(leadId, TaskState.PENDING)) {
             if (task.getDueDate().isBefore(today)) {
                 task.carry();
@@ -291,8 +322,6 @@ public class LeadService {
                 task.complete();
             }
         }
-        leadRepository.flush();
-        return toResponse(lead, memberNames(tenantId));
     }
 
     /** A number that messaged the employee from an advertisement. */

@@ -1,5 +1,6 @@
 package com.businessos.lead;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -15,5 +16,6 @@ public record LeadHistoryResponse(LeadResponse lead, List<Entry> history) {
             CallOutcome outcome,
             LeadStatus status,
             LocalDate followUpDate,
-            String note) {}
+            String note,
+            BigDecimal amount) {}
 }

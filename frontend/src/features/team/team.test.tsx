@@ -36,7 +36,10 @@ import { myAttendanceQueryOptions } from '@/features/attendance/attendance-api';
 import { leadListQueryOptions, todayQueryOptions, nextPendingLead, type TodayList } from '@/features/leads/lead-api';
 import { phoneCells } from '@/features/leads/lead-file';
 import { TeamProgressPage } from '@/features/leads/ProgressPages';
-import { teamProgressQueryOptions } from '@/features/leads/progress-api';
+import { RevenueChart } from '@/features/leads/RevenueChart';
+import { OwnerSummary } from '@/features/leads/OwnerSummary';
+import { teamProgressQueryOptions, type TeamProgress } from '@/features/leads/progress-api';
+import { upiLink } from '@/features/paypage/paypage-api';
 import { TodayPage } from '@/features/leads/TodayPage';
 import { LeadsPage } from '@/features/leads/LeadsPage';
 import { TeamMemberPage } from '@/features/team/TeamMemberPage';
@@ -606,6 +609,46 @@ describe('team management UI, invitation links & token preservation', () => {
     assert.match(html, /No answer/);
     assert.match(html, /9:05/);
     assert.doesNotMatch(render('STAFF'), /Ravi Shah/);
+
+    const client = createSettledClient();
+    client.setQueryData(teamProgressQueryOptions(AUTH_USER.sub, TENANT_A, '').queryKey, {
+      date: '2026-12-30',
+      today: '2026-12-30',
+      timezone: 'Asia/Kolkata',
+      employees: [
+        { name: 'Ravi', checkInAt: '2026-12-30T03:35:00Z', assigned: 80, done: 37, overdue: 2, converted: 3 },
+        { name: 'Meena', checkInAt: null, assigned: 0, done: 0, overdue: 1, converted: 0 },
+      ] as TeamProgress['employees'],
+    });
+    const summary = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <OwnerSummary tenantId={TENANT_A} userSub={AUTH_USER.sub} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    assert.match(summary, /1 of 2/);
+    assert.match(summary, /37 of 80/);
+    assert.match(summary, /Not checked in yet: Meena/);
+
+    const period = (total: number) => ({ total, points: [{ label: '9 am', amount: total }] });
+    const chart = renderToStaticMarkup(
+      <RevenueChart
+        revenue={{
+          date: '2026-12-30',
+          today: '2026-12-30',
+          timezone: 'Asia/Kolkata',
+          day: period(1500),
+          week: period(9000),
+          month: period(40000),
+          year: period(150000),
+          payments: [],
+        }}
+      />,
+    );
+    for (const text of [/Today/, /This week/, /This month/, /This year/, /₹1,50,000/, /9 am: ₹1,500/]) {
+      assert.match(chart, text);
+    }
   });
 
   it('moves on to the next lead still to call, going round the list', () => {
@@ -621,6 +664,18 @@ describe('team management UI, invitation links & token preservation', () => {
     assert.equal(nextPendingLead(list, 'a'), 'c');
     assert.equal(nextPendingLead(list, 'c'), 'a');
     assert.equal(nextPendingLead({ ...list, items: [item('a', 'DONE')] }, 'a'), null);
+  });
+
+  it('builds a UPI link for the plan and account the server gave', () => {
+    const link = upiLink(
+      { businessName: 'DK News', payeeName: 'A & Co', upiId: 'aco@okaxis' },
+      { name: 'Yearly', amount: 29000 },
+    );
+
+    assert.equal(
+      link,
+      'upi://pay?pa=aco@okaxis&pn=A%20%26%20Co&am=29000.00&cu=INR&tn=DK%20News%20-%20Yearly',
+    );
   });
 
   it('disables invitations query for MANAGER and STAFF and scopes team caches by tenant and user', () => {

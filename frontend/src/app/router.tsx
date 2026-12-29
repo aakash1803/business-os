@@ -5,8 +5,11 @@ import { AttendancePage } from '@/features/attendance/AttendancePage';
 import { MyAttendancePage } from '@/features/attendance/MyAttendancePage';
 import { LeadDetailPage } from '@/features/leads/LeadDetailPage';
 import { EmployeeProgressPage, MyHistoryPage, TeamProgressPage } from '@/features/leads/ProgressPages';
+import { RevenuePage } from '@/features/leads/RevenuePage';
 import { TodayPage } from '@/features/leads/TodayPage';
 import { LeadsPage } from '@/features/leads/LeadsPage';
+import { BillingPage } from '@/features/paypage/BillingPage';
+import { PublicPayPage } from '@/features/paypage/PublicPayPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
 import { CapabilitiesPage } from '@/features/catalogue/CapabilitiesPage';
@@ -36,6 +39,7 @@ export function AppRouter() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/invitations/accept" element={<InvitationAcceptPage />} />
+      <Route path="/pay/:token" element={<PublicPayPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<OnboardingGate />}>
           <Route element={<AppLayout />}>
@@ -59,6 +63,8 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/progress" element={featureFlags.leads ? <TeamProgressPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/progress/:membershipId" element={featureFlags.leads ? <EmployeeProgressPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/history" element={featureFlags.leads ? <MyHistoryPage /> : backToDashboard} />
+            <Route path="/workspaces/:tenantId/revenue" element={featureFlags.leads ? <RevenuePage /> : backToDashboard} />
+            <Route path="/workspaces/:tenantId/billing" element={<BillingPage />} />
             <Route path="/workspaces/:tenantId/profile" element={<ProfilePage />} />
             <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
             <Route path="/workspaces/:tenantId/team/:membershipId" element={<TeamMemberPage />} />

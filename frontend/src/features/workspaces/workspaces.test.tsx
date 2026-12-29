@@ -1009,3 +1009,32 @@ describe('tenant settings API foundation', () => {
     assert.notDeepEqual(cfgUser1TenantA.queryKey, cfgUser2TenantA.queryKey);
   });
 });
+
+describe('employees cannot create a business', () => {
+  function employeeClient(workspaces: WorkspaceSummary[]): QueryClient {
+    const client = createQueryClientWithData(workspaces);
+    const response: WorkspaceListResponse = { workspaces, canCreateBusiness: false };
+    client.setQueryData(workspacesQueryOptions(AUTH_USER.sub).queryKey, response);
+    return client;
+  }
+
+  it('hides business creation on the workspace selector', () => {
+    const html = renderWithAppLayout('/workspaces', employeeClient([WORKSPACE_ONE, WORKSPACE_TWO]));
+    assert.match(html, /Select a workspace/);
+    assert.doesNotMatch(html, /Create Another Business/);
+  });
+
+  it('shows no creation form at /onboarding without an accessible business', () => {
+    const html = renderWithAppLayout('/onboarding', employeeClient([]));
+    assert.match(html, /No business access/);
+    assert.doesNotMatch(html, /Business name/);
+  });
+
+  it('omits the Workspaces link when there is only one business', () => {
+    const html = renderWithAppLayout(
+      `/workspaces/${WORKSPACE_ONE.tenantId}`,
+      employeeClient([WORKSPACE_ONE]),
+    );
+    assert.doesNotMatch(html, /href="\/workspaces"/);
+  });
+});

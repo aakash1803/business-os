@@ -60,12 +60,15 @@ public class TenantService {
                 .stream()
                 .map(membership -> toWorkspaceDto(membership.getTenant(), membership))
                 .toList();
-        return new WorkspaceListResponse(workspaces);
+        return new WorkspaceListResponse(workspaces, canCreateBusiness(userId));
     }
 
     @Transactional
     public WorkspaceDto createTenant(UUID userId, CreateTenantRequest request) {
         AppUser user = requireActiveUser(userId);
+        if (!canCreateBusiness(userId)) {
+            throw new AccessDeniedException("Team members cannot create a business");
+        }
 
         Tenant tenant = new Tenant(
                 request.name().trim(),
@@ -168,6 +171,16 @@ public class TenantService {
         return requireActiveTenantMembershipWithRoles(userId, tenantId, allowedRoles)
                 .membership()
                 .getRole();
+    }
+
+    /**
+     * A user who belongs to businesses without owning any of them is an employee and cannot create
+     * one. Memberships of every status count, so suspending an employee does not lift the limit.
+     */
+    private boolean canCreateBusiness(UUID userId) {
+        List<TenantMembership> memberships = tenantMembershipRepository.findAllByUserId(userId);
+        return memberships.isEmpty()
+                || memberships.stream().anyMatch(m -> m.getRole() == TenantRole.OWNER);
     }
 
     private AppUser requireActiveUser(UUID userId) {

@@ -692,7 +692,7 @@ describe('team management UI, invitation links & token preservation', () => {
       expiresAt: '2026-12-07T10:00:00Z',
     };
 
-    // Unauthenticated preview shows Sign in with Cognito (no Accept button)
+    // Unauthenticated preview shows the business name and Continue
     const unauthClient = createSettledClient();
     unauthClient.setQueryData(['invitationInspection', 'valid-token-xyz'], pendingInspection);
     const unauthHtml = renderInvitationAcceptRoute(
@@ -701,10 +701,9 @@ describe('team management UI, invitation links & token preservation', () => {
     );
     assert.match(unauthHtml, /Glow Studio/);
     assert.match(unauthHtml, /staff@example\.com/);
-    assert.match(unauthHtml, /Sign in with Cognito/);
-    assert.doesNotMatch(unauthHtml, /Accept invitation/);
+    assert.match(unauthHtml, /Continue/);
 
-    // Authenticated with matching email shows Accept invitation
+    // Authenticated with matching email shows only Continue
     const matchClient = createSettledClient();
     matchClient.setQueryData(['invitationInspection', 'valid-token-xyz'], pendingInspection);
     const matchHtml = renderInvitationAcceptRoute(
@@ -714,8 +713,9 @@ describe('team management UI, invitation links & token preservation', () => {
         user: { ...AUTH_USER, email: 'STAFF@example.com' },
       }),
     );
-    assert.match(matchHtml, /Signed in as/);
-    assert.match(matchHtml, /Accept invitation/);
+    assert.match(matchHtml, /Glow Studio/);
+    assert.match(matchHtml, /Continue/);
+    assert.doesNotMatch(matchHtml, /Cancel/);
     assert.doesNotMatch(matchHtml, /does not match/);
 
     // Authenticated with wrong email warns user clearly
@@ -739,7 +739,7 @@ describe('team management UI, invitation links & token preservation', () => {
       createAuthValue({ isAuthenticated: true }),
     );
     assert.match(expiredHtml, /This invitation has expired/);
-    assert.doesNotMatch(expiredHtml, /Accept invitation/);
+    assert.doesNotMatch(expiredHtml, /Continue/);
 
     // Invalid (404) inspect error view
     const errorClient = createSettledClient();

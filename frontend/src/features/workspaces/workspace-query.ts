@@ -6,7 +6,12 @@ import {
   getTenantProfile,
   getWorkspaces,
 } from '@/services/workspace-service';
-import type { WorkspaceSummary } from '@/types/workspace';
+import type { WorkspaceListResponse, WorkspaceSummary } from '@/types/workspace';
+
+/** Employees (members who own no business) are not offered business creation. */
+export function selectCanCreateBusiness(response: WorkspaceListResponse): boolean {
+  return response.canCreateBusiness !== false;
+}
 
 export function workspacesQueryOptions(userSub?: string | null) {
   return queryOptions({

@@ -20,7 +20,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/useAuth';
 import { tenantCapabilitiesQueryOptions } from '@/features/catalogue/catalogue-query';
-import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
+import {
+  selectCanCreateBusiness,
+  workspacesQueryOptions,
+} from '@/features/workspaces/workspace-query';
 import {
   findWorkspaceByTenantId,
   formatBusinessType,
@@ -34,6 +37,10 @@ export function AppLayout() {
   const { user, logout } = useAuth();
   const { tenantId } = useParams<{ tenantId?: string }>();
   const workspacesQuery = useQuery(workspacesQueryOptions(user?.sub));
+  const canCreateQuery = useQuery({
+    ...workspacesQueryOptions(user?.sub),
+    select: selectCanCreateBusiness,
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -58,6 +65,9 @@ export function AppLayout() {
     icon: Building2,
     end: true,
   };
+
+  // An employee with a single business has nothing to switch between.
+  const showWorkspacesNav = canCreateQuery.data !== false || workspaces.length > 1;
 
   const navigationItems = workspacesQuery.isError
     ? [workspacesNavItem]
@@ -109,7 +119,7 @@ export function AppLayout() {
             icon: Settings,
             end: true,
           },
-          workspacesNavItem,
+          ...(showWorkspacesNav ? [workspacesNavItem] : []),
         ]
       : [workspacesNavItem];
 

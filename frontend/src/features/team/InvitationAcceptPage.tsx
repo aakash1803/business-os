@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowRight, CheckCircle2, Layers, Loader2, LogIn, Mail } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, Layers, Loader2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/useAuth';
@@ -12,7 +11,6 @@ import {
   readPendingInvitationToken,
   resolveAndPreserveInvitationToken,
 } from '@/features/team/invitation-token';
-import { formatDateTimeDisplay, formatInvitationStatus } from '@/features/team/team-form';
 import { invalidateAfterInvitationAcceptance } from '@/features/team/team-query';
 import { formatTenantRole } from '@/features/workspaces/workspace-state';
 import { getErrorMessage, getErrorStatus } from '@/lib/errors';
@@ -123,10 +121,8 @@ export function InvitationAcceptPage() {
             <Layers className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <CardTitle className="text-xl">Team Invitation</CardTitle>
-            <CardDescription>
-              Join a Business OS workspace using your invited email address.
-            </CardDescription>
+            <CardTitle className="text-xl">{inspection?.tenantName ?? 'Team Invitation'}</CardTitle>
+            <CardDescription>You have been invited to join this business.</CardDescription>
           </div>
         </CardHeader>
 
@@ -195,138 +191,87 @@ export function InvitationAcceptPage() {
               </Button>
             </div>
           ) : inspection ? (
-            <>
-              <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 text-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Workspace</span>
-                  <span className="font-semibold text-slate-900">{inspection.tenantName}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Invited email</span>
-                  <span className="font-medium text-slate-900">{inspection.email}</span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Assigned role</span>
-                  <Badge variant="outline">{formatTenantRole(inspection.role)}</Badge>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Status</span>
-                  <Badge variant={inspection.status === 'PENDING' ? 'secondary' : 'outline'}>
-                    {formatInvitationStatus(inspection.status)}
-                  </Badge>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Expires</span>
-                  <span className="text-xs text-slate-700">
-                    {formatDateTimeDisplay(inspection.expiresAt)}
+            inspection.status !== 'PENDING' ? (
+              <div className="space-y-4">
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <span>
+                    {inspection.status === 'EXPIRED'
+                      ? 'This invitation has expired. Ask a workspace owner or admin for a new invitation link.'
+                      : inspection.status === 'REVOKED'
+                        ? 'This invitation has been revoked by a workspace owner or admin.'
+                        : 'This invitation has already been accepted.'}
                   </span>
                 </div>
+                <Button type="button" variant="outline" className="w-full" onClick={handleCancel}>
+                  Back to Business OS
+                </Button>
               </div>
-
-              {inspection.status !== 'PENDING' ? (
-                <div className="space-y-4">
+            ) : !isAuthenticated ? (
+              <div className="space-y-3 text-center">
+                <p className="text-sm text-muted-foreground">
+                  Sign in with <strong className="text-foreground">{inspection.email}</strong> to
+                  continue.
+                </p>
+                <Button type="button" className="w-full" onClick={handleSignInToAccept}>
+                  Continue
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {emailMismatch ? (
                   <div
                     role="alert"
                     className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
                   >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                     <span>
-                      {inspection.status === 'EXPIRED'
-                        ? 'This invitation has expired. Ask a workspace owner or admin for a new invitation link.'
-                        : inspection.status === 'REVOKED'
-                          ? 'This invitation has been revoked by a workspace owner or admin.'
-                          : 'This invitation has already been accepted.'}
+                      Your signed-in email ({user?.email}) does not match the invited email (
+                      {inspection.email}). Sign in with the invited account to accept.
                     </span>
                   </div>
+                ) : null}
+
+                {acceptError ? (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                    <span>{acceptError}</span>
+                  </div>
+                ) : null}
+
+                <Button
+                  type="button"
+                  disabled={acceptMutation.isPending || emailMismatch}
+                  className="w-full"
+                  onClick={() => acceptMutation.mutate(token)}
+                >
+                  {acceptMutation.isPending ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Joining...
+                    </>
+                  ) : (
+                    <>
+                      Continue
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </>
+                  )}
+                </Button>
+
+                {emailMismatch || acceptError ? (
                   <Button type="button" variant="outline" className="w-full" onClick={handleCancel}>
-                    Back to Business OS
+                    Cancel
                   </Button>
-                </div>
-              ) : !isAuthenticated ? (
-                <div className="space-y-4">
-                  <div className="flex items-start gap-2.5 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
-                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
-                    <span>
-                      Sign in or create your Cognito account with{' '}
-                      <strong>{inspection.email}</strong> to accept this invitation.
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="sm:flex-1"
-                      onClick={handleCancel}
-                    >
-                      Cancel
-                    </Button>
-                    <Button type="button" className="sm:flex-1" onClick={handleSignInToAccept}>
-                      <LogIn className="mr-2 h-4 w-4" />
-                      Sign in with Cognito
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
-                    Signed in as <strong className="text-slate-900">{user?.email}</strong>
-                  </div>
-
-                  {emailMismatch ? (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
-                    >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                      <span>
-                        Your signed-in email ({user?.email}) does not match the invited email (
-                        {inspection.email}). Sign in with the invited account to accept.
-                      </span>
-                    </div>
-                  ) : null}
-
-                  {acceptError ? (
-                    <div
-                      role="alert"
-                      className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900"
-                    >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-                      <span>{acceptError}</span>
-                    </div>
-                  ) : null}
-
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={acceptMutation.isPending}
-                      className="sm:flex-1"
-                      onClick={handleCancel}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      disabled={acceptMutation.isPending || emailMismatch}
-                      className="sm:flex-1"
-                      onClick={() => acceptMutation.mutate(token)}
-                    >
-                      {acceptMutation.isPending ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Accepting...
-                        </>
-                      ) : (
-                        <>
-                          Accept invitation
-                          <ArrowRight className="ml-2 h-4 w-4" />
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </>
+                ) : null}
+              </div>
+            )
           ) : null}
         </CardContent>
       </Card>

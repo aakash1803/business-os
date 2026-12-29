@@ -115,7 +115,7 @@ export function applyCreatedWorkspaceAndNavigate(
     if (alreadyExists) {
       return existing;
     }
-    return { workspaces: [...existing.workspaces, createdWorkspace] };
+    return { ...existing, workspaces: [...existing.workspaces, createdWorkspace] };
   });
 
   void queryClient.invalidateQueries({ queryKey });

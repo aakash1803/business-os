@@ -90,7 +90,7 @@ class WorkspaceAndTenantWebTests {
         UUID userId = UUID.randomUUID();
         UUID tenantId = UUID.randomUUID();
         when(tenantService.listWorkspaces(userId)).thenReturn(new WorkspaceListResponse(List.of(
-                new WorkspaceDto(tenantId, "My Salon", BusinessType.SALON, TenantRole.OWNER))));
+                new WorkspaceDto(tenantId, "My Salon", BusinessType.SALON, TenantRole.OWNER)), true));
 
         mockMvc.perform(get("/api/workspaces").with(authentication(localUserAuth(userId))))
                 .andExpect(status().isOk())

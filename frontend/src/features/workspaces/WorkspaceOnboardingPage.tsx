@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowLeft, ArrowRight, Building2, Loader2 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,7 +14,10 @@ import {
   validateOnboardingForm,
   type OnboardingFieldErrors,
 } from '@/features/workspaces/onboarding';
-import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
+import {
+  selectCanCreateBusiness,
+  workspacesQueryOptions,
+} from '@/features/workspaces/workspace-query';
 import { retryWorkspaceQuery } from '@/features/workspaces/workspace-state';
 import {
   WorkspaceErrorState,
@@ -28,6 +31,10 @@ export function WorkspaceOnboardingPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const workspacesQuery = useQuery(workspacesQueryOptions(user?.sub));
+  const canCreateQuery = useQuery({
+    ...workspacesQueryOptions(user?.sub),
+    select: selectCanCreateBusiness,
+  });
 
   const [name, setName] = useState('');
   const [businessType, setBusinessType] = useState('');
@@ -69,6 +76,25 @@ export function WorkspaceOnboardingPage() {
 
   const hasExistingWorkspaces = workspacesQuery.data.length > 0;
   const isSubmitting = createBusinessMutation.isPending;
+
+  if (canCreateQuery.data === false) {
+    if (hasExistingWorkspaces) {
+      return <Navigate to="/" replace />;
+    }
+    return (
+      <div className="flex min-h-[55vh] items-center justify-center">
+        <Card className="w-full max-w-lg text-center">
+          <CardHeader className="space-y-1.5">
+            <CardTitle className="text-xl">No business access</CardTitle>
+            <CardDescription>
+              You do not currently have access to a business. Ask the business owner to restore your
+              access or send you a new invitation.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    );
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

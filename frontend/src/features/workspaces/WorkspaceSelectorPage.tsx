@@ -12,7 +12,10 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/useAuth';
-import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
+import {
+  selectCanCreateBusiness,
+  workspacesQueryOptions,
+} from '@/features/workspaces/workspace-query';
 import {
   formatBusinessType,
   formatTenantRole,
@@ -27,6 +30,10 @@ import { cn } from '@/lib/utils';
 export function WorkspaceSelectorPage() {
   const { user, refreshUser } = useAuth();
   const workspacesQuery = useQuery(workspacesQueryOptions(user?.sub));
+  const canCreateQuery = useQuery({
+    ...workspacesQueryOptions(user?.sub),
+    select: selectCanCreateBusiness,
+  });
 
   if (workspacesQuery.isPending || (workspacesQuery.isError && workspacesQuery.isFetching)) {
     return <WorkspaceLoadingState />;
@@ -52,6 +59,11 @@ export function WorkspaceSelectorPage() {
     return <Navigate to="/onboarding" replace />;
   }
 
+  const canCreateBusiness = canCreateQuery.data !== false;
+  if (!canCreateBusiness && workspaces.length === 1) {
+    return <Navigate to={`/workspaces/${workspaces[0].tenantId}`} replace />;
+  }
+
   return (
     <div className="space-y-6">
       <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -62,13 +74,15 @@ export function WorkspaceSelectorPage() {
           </p>
         </div>
 
-        <Link
-          to="/onboarding"
-          className={cn(buttonVariants({ variant: 'default' }), 'self-start sm:self-auto')}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Create Another Business
-        </Link>
+        {canCreateBusiness && (
+          <Link
+            to="/onboarding"
+            className={cn(buttonVariants({ variant: 'default' }), 'self-start sm:self-auto')}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Create Another Business
+          </Link>
+        )}
       </section>
 
       <section

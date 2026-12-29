@@ -13,6 +13,7 @@ export type TenantContext = WorkspaceSummary;
 
 export interface WorkspaceListResponse {
   workspaces: WorkspaceSummary[];
+  canCreateBusiness?: boolean;
 }
 
 export interface CreateWorkspaceRequest {

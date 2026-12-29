@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -446,19 +447,39 @@ class TenantTeamApiIntegrationTests {
                             .with(authentication(localAuth(invitee, true))))
                     .andExpect(status().isOk());
 
-            // Only the owner sees what the employee entered
-            mockMvc.perform(get("/api/tenants/{id}/members", tenantId)
+            // Only the owner can open and change what the employee entered
+            MvcResult members = mockMvc.perform(get("/api/tenants/{id}/members", tenantId)
                             .with(authentication(localAuth(owner, true))))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$[?(@.role == 'STAFF')].details.phone").value("9876543210"));
-            mockMvc.perform(get("/api/tenants/{id}/members", tenantId)
-                            .with(authentication(localAuth(invitee, true))))
-                    .andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].details").doesNotExist())
-                    .andExpect(jsonPath("$[1].details").doesNotExist());
-            mockMvc.perform(get("/api/invitations/pending")
+                    .andReturn();
+            String staffId = "";
+            for (JsonNode member : objectMapper.readTree(members.getResponse().getContentAsString())) {
+                if ("STAFF".equals(member.get("role").asText())) {
+                    staffId = member.get("membershipId").asText();
+                }
+            }
+            String changed = "{\"firstName\":\"Ravi\",\"lastName\":\"Shah\",\"address\":\"2 Ring Road\","
+                    + "\"city\":\"Surat\",\"state\":\"Gujarat\",\"phone\":\"9123456780\"}";
+            mockMvc.perform(get("/api/tenants/{id}/members/{m}", tenantId, staffId)
+                            .with(authentication(localAuth(owner, true))))
+                    .andExpect(jsonPath("$.details.phone").value("9876543210"));
+            mockMvc.perform(get("/api/tenants/{id}/members/{m}", tenantId, staffId)
                             .with(authentication(localAuth(invitee, true))))
-                    .andExpect(jsonPath("$", hasSize(0)));
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(put("/api/tenants/{id}/members/{m}/details", tenantId, staffId)
+                            .with(authentication(localAuth(invitee, true)))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(changed))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(put("/api/tenants/{id}/members/{m}/details", tenantId, staffId)
+                            .with(authentication(localAuth(owner, true)))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(changed))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.details.address").value("2 Ring Road"));
         } finally {
             cleanupTenantsAndUsers(listOfNullable(tenantId, null), userIds);
         }

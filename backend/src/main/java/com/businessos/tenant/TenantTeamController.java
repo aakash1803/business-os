@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -43,6 +44,27 @@ public class TenantTeamController {
                 .map(TenantMemberResponse::from)
                 .toList();
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/members/{membershipId}")
+    public ResponseEntity<TenantMemberResponse> getMember(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID membershipId) {
+        UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
+        return ResponseEntity.ok(TenantMemberResponse.from(
+                tenantTeamService.getMember(userId, tenantId, membershipId)));
+    }
+
+    @PutMapping("/members/{membershipId}/details")
+    public ResponseEntity<TenantMemberResponse> updateMemberDetails(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID membershipId,
+            @Valid @RequestBody CompleteOnboardingRequest request) {
+        UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
+        return ResponseEntity.ok(TenantMemberResponse.from(
+                tenantTeamService.updateMemberDetails(userId, tenantId, membershipId, request)));
     }
 
     @PatchMapping("/members/{membershipId}/role")

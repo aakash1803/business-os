@@ -4,36 +4,11 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/useAuth';
+import { EmployeeDetailsFields } from '@/features/workspaces/EmployeeDetailsFields';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import { getErrorMessage } from '@/lib/errors';
-import { cn } from '@/lib/utils';
 import { completeEmployeeOnboarding } from '@/services/workspace-service';
 import type { CompleteOnboardingRequest, WorkspaceSummary } from '@/types/workspace';
-
-const FIELDS: readonly {
-  key: keyof CompleteOnboardingRequest;
-  label: string;
-  maxLength: number;
-  autoComplete: string;
-  wide?: boolean;
-  pattern?: string;
-  title?: string;
-}[] = [
-  { key: 'firstName', label: 'Name', maxLength: 100, autoComplete: 'given-name' },
-  { key: 'lastName', label: 'Surname', maxLength: 100, autoComplete: 'family-name' },
-  { key: 'address', label: 'Address', maxLength: 255, autoComplete: 'street-address', wide: true },
-  { key: 'city', label: 'City', maxLength: 100, autoComplete: 'address-level2' },
-  { key: 'state', label: 'State', maxLength: 100, autoComplete: 'address-level1' },
-  {
-    key: 'phone',
-    label: 'Phone number',
-    maxLength: 10,
-    autoComplete: 'tel-national',
-    wide: true,
-    pattern: '[6-9][0-9]{9}',
-    title: 'Enter a 10-digit mobile number',
-  },
-];
 
 /** Shown to an employee, in place of the app, until they have given their details. */
 export function EmployeeOnboardingScreen({
@@ -77,27 +52,7 @@ export function EmployeeOnboardingScreen({
             </p>
           )}
           <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {FIELDS.map((field) => (
-              <div key={field.key} className={cn('space-y-1.5', field.wide && 'sm:col-span-2')}>
-                <label htmlFor={`employee-${field.key}`} className="text-sm font-medium">
-                  {field.label}
-                </label>
-                <input
-                  id={`employee-${field.key}`}
-                  name={field.key}
-                  required
-                  maxLength={field.maxLength}
-                  pattern={field.pattern}
-                  title={field.title}
-                  autoComplete={field.autoComplete}
-                  value={values[field.key]}
-                  onChange={(event) =>
-                    setValues((prev) => ({ ...prev, [field.key]: event.target.value }))
-                  }
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-              </div>
-            ))}
+            <EmployeeDetailsFields values={values} onChange={setValues} />
             <Button type="submit" className="sm:col-span-2" disabled={submission.isPending}>
               {submission.isPending ? 'Saving...' : 'Finish onboarding'}
             </Button>

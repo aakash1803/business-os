@@ -1,3 +1,4 @@
+import type { CompleteOnboardingRequest } from '@/types/workspace';
 import type { TenantRole, WorkspaceSummary } from '@/types/workspace';
 
 export type TenantMembershipStatus = 'ACTIVE' | 'INVITED' | 'SUSPENDED';
@@ -20,14 +21,7 @@ export interface TenantMember {
   updatedAt: string;
   // Sent to the owner only.
   onboardingPending?: boolean | null;
-  details?: {
-    firstName: string;
-    lastName: string;
-    address: string;
-    city: string;
-    state: string;
-    phone: string;
-  } | null;
+  details?: CompleteOnboardingRequest | null;
 }
 
 export interface TenantInvitation {

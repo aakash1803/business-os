@@ -4,7 +4,7 @@ import {
   workspacesQueryOptions,
 } from '@/features/workspaces/workspace-query';
 import { shouldRetryQuery } from '@/lib/errors';
-import { listTenantInvitations, listTenantMembers } from '@/services/team-service';
+import { getTeamMember, listTenantInvitations, listTenantMembers } from '@/services/team-service';
 import type { InvitationListParams, MemberListParams } from '@/types/team';
 
 export const teamKeys = {
@@ -39,6 +39,19 @@ export const teamKeys = {
       params.status ?? 'ALL',
     ] as const,
 };
+
+export function teamMemberQueryOptions(
+  userSub: string | null | undefined,
+  tenantId: string,
+  membershipId: string,
+) {
+  return queryOptions({
+    queryKey: [...teamKeys.membersRoot(userSub, tenantId), 'detail', membershipId] as const,
+    queryFn: () => getTeamMember(tenantId, membershipId),
+    enabled: Boolean(userSub),
+    retry: shouldRetryQuery,
+  });
+}
 
 export function tenantMembersQueryOptions(
   userSub: string | null | undefined,

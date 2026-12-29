@@ -140,7 +140,7 @@ public class TenantMembership extends BaseEntity {
         onboardingPending = firstName == null;
     }
 
-    void completeOnboarding(CompleteOnboardingRequest details) {
+    void saveDetails(CompleteOnboardingRequest details) {
         firstName = details.firstName().trim();
         lastName = details.lastName().trim();
         address = details.address().trim();

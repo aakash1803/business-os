@@ -1,3 +1,4 @@
+import type { CompleteOnboardingRequest } from '@/types/workspace';
 import { apiFetch } from '@/services/api-client';
 import type {
   AcceptInvitationResponse,
@@ -115,6 +116,23 @@ export function acceptPendingInvitation(invitationId: string): Promise<AcceptInv
   return apiFetch<AcceptInvitationResponse>(
     `/api/invitations/${encodeURIComponent(invitationId)}/accept`,
     { method: 'POST' },
+  );
+}
+
+export function getTeamMember(tenantId: string, membershipId: string): Promise<TenantMember> {
+  return apiFetch<TenantMember>(
+    `/api/tenants/${encodeURIComponent(tenantId)}/members/${encodeURIComponent(membershipId)}`,
+  );
+}
+
+export function updateTeamMemberDetails(
+  tenantId: string,
+  membershipId: string,
+  details: CompleteOnboardingRequest,
+): Promise<TenantMember> {
+  return apiFetch<TenantMember>(
+    `/api/tenants/${encodeURIComponent(tenantId)}/members/${encodeURIComponent(membershipId)}/details`,
+    { method: 'PUT', body: JSON.stringify(details) },
   );
 }
 

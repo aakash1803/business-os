@@ -30,7 +30,9 @@ import {
   teamKeys,
   tenantInvitationsQueryOptions,
   tenantMembersQueryOptions,
+  teamMemberQueryOptions,
 } from '@/features/team/team-query';
+import { TeamMemberPage } from '@/features/team/TeamMemberPage';
 import { TeamPage } from '@/features/team/TeamPage';
 import {
   tenantContextQueryOptions,
@@ -359,30 +361,59 @@ describe('team management UI, invitation links & token preservation', () => {
     ]);
   });
 
-  it('shows onboarding details, or that onboarding is not completed, when the server sends them', () => {
+  it('links the owner to each employee and marks unfinished onboarding', () => {
     const client = createSettledClient();
     seedTeamWorkspace(client, 'OWNER', {
-      members: [
-        {
-          ...SAMPLE_MEMBERS[0],
-          details: {
-            firstName: 'Ravi',
-            lastName: 'Shah',
-            address: '1 MG Road',
-            city: 'Surat',
-            state: 'Gujarat',
-            phone: '9876543210',
-          },
-        },
-        { ...SAMPLE_MEMBERS[1], onboardingPending: true },
-      ],
+      members: [SAMPLE_MEMBERS[0], { ...SAMPLE_MEMBERS[1], role: 'STAFF', onboardingPending: true }],
       invitations: [],
     });
 
     const html = renderTeamRoute(client);
-    assert.match(html, /9876543210/);
-    assert.match(html, /1 MG Road, Surat, Gujarat/);
+    assert.match(html, new RegExp(`/team/${SAMPLE_MEMBERS[1].membershipId}"`));
+    assert.match(html, /View details/);
     assert.match(html, /Onboarding not completed/);
+  });
+
+  it('opens an employee page with an editable form for the owner only', () => {
+    const member: TenantMember = {
+      ...SAMPLE_MEMBERS[1],
+      role: 'STAFF',
+      details: {
+        firstName: 'Ravi',
+        lastName: 'Shah',
+        address: '1 MG Road',
+        city: 'Surat',
+        state: 'Gujarat',
+        phone: '9876543210',
+      },
+    };
+    const render = (role: TenantRole) => {
+      const client = createSettledClient();
+      seedTeamWorkspace(client, role);
+      client.setQueryData(
+        teamMemberQueryOptions(AUTH_USER.sub, TENANT_A, member.membershipId).queryKey,
+        member,
+      );
+      return renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <AuthContext.Provider value={createAuthValue()}>
+            <MemoryRouter initialEntries={[`/workspaces/${TENANT_A}/team/${member.membershipId}`]}>
+              <Routes>
+                <Route
+                  path="/workspaces/:tenantId/team/:membershipId"
+                  element={<TeamMemberPage />}
+                />
+              </Routes>
+            </MemoryRouter>
+          </AuthContext.Provider>
+        </QueryClientProvider>,
+      );
+    };
+
+    const html = render('OWNER');
+    assert.match(html, /value="9876543210"/);
+    assert.match(html, /Save changes/);
+    assert.doesNotMatch(render('ADMIN'), /9876543210|Save changes/);
   });
 
   it('disables invitations query for MANAGER and STAFF and scopes team caches by tenant and user', () => {

@@ -46,6 +46,8 @@ public class TenantTeamService {
     private static final Set<TenantRole> MANAGE_ROLES =
             EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN);
 
+    private static final Set<TenantRole> OWNER_ONLY = EnumSet.of(TenantRole.OWNER);
+
     private final TenantService tenantService;
     private final TenantRepository tenantRepository;
     private final TenantMembershipRepository tenantMembershipRepository;
@@ -369,8 +371,39 @@ public class TenantTeamService {
         return tenantMembershipRepository
                 .findAllWithUserByTenantIdAndOptionalStatus(tenantId, statusFilter)
                 .stream()
-                .map(membership -> toMemberResult(membership, forOwner))
+                .map(membership -> toMemberResult(membership, forOwner, false))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public TenantMemberResult getMember(UUID actorUserId, UUID tenantId, UUID membershipId) {
+        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, OWNER_ONLY);
+        TenantMembership member = tenantMembershipRepository
+                .findByIdAndTenantId(membershipId, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Membership not found"));
+        return toMemberResult(member, true, true);
+    }
+
+    /** Lets the owner correct what an employee entered during onboarding. */
+    @Transactional
+    public TenantMemberResult updateMemberDetails(
+            UUID actorUserId,
+            UUID tenantId,
+            UUID membershipId,
+            CompleteOnboardingRequest details) {
+        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, OWNER_ONLY);
+        TenantMembership member = tenantMembershipRepository
+                .findByIdAndTenantIdForUpdate(membershipId, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Membership not found"));
+        if (member.getRole() == TenantRole.OWNER) {
+            throw new BadRequestException("Owners do not have employee details");
+        }
+        // Saving for them would skip the onboarding they still have to do.
+        if (member.isOnboardingPending()) {
+            throw new ConflictException("This employee has not completed onboarding yet");
+        }
+        member.saveDetails(details);
+        return toMemberResult(member, true, true);
     }
 
     @Transactional
@@ -408,7 +441,7 @@ public class TenantTeamService {
 
         target.setRole(newRole);
         TenantMembership saved = tenantMembershipRepository.saveAndFlush(target);
-        return toMemberResult(saved, false);
+        return toMemberResult(saved, false, false);
     }
 
     @Transactional
@@ -446,7 +479,7 @@ public class TenantTeamService {
 
         target.setStatus(newStatus);
         TenantMembership saved = tenantMembershipRepository.saveAndFlush(target);
-        return toMemberResult(saved, false);
+        return toMemberResult(saved, false, false);
     }
 
     private void ensureNotLastActiveOwner(UUID tenantId, String message) {
@@ -548,7 +581,7 @@ public class TenantTeamService {
     }
 
     private static TenantMemberResult toMemberResult(
-            TenantMembership membership, boolean withDetails) {
+            TenantMembership membership, boolean forOwner, boolean withDetails) {
         AppUser user = membership.getUser();
         return new TenantMemberResult(
                 membership.getId(),
@@ -560,7 +593,7 @@ public class TenantTeamService {
                 membership.getStatus(),
                 membership.getCreatedAt(),
                 membership.getUpdatedAt(),
-                withDetails ? membership.isOnboardingPending() : null,
+                forOwner ? membership.isOnboardingPending() : null,
                 withDetails && membership.getFirstName() != null
                         ? new TenantMemberResponse.Details(
                                 membership.getFirstName(),

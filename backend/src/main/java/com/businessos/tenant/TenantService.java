@@ -193,7 +193,7 @@ public class TenantService {
         if (!membership.isOnboardingPending()) {
             throw new ConflictException("Onboarding is already complete");
         }
-        membership.completeOnboarding(request);
+        membership.saveDetails(request);
     }
 
     public TenantRole requireActiveMembership(UUID userId, UUID tenantId) {

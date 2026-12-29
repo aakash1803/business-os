@@ -35,6 +35,8 @@ import {
 import { myAttendanceQueryOptions } from '@/features/attendance/attendance-api';
 import { leadListQueryOptions, todayQueryOptions } from '@/features/leads/lead-api';
 import { phoneCells } from '@/features/leads/lead-file';
+import { TeamProgressPage } from '@/features/leads/ProgressPages';
+import { teamProgressQueryOptions } from '@/features/leads/progress-api';
 import { TodayPage } from '@/features/leads/TodayPage';
 import { LeadsPage } from '@/features/leads/LeadsPage';
 import { TeamMemberPage } from '@/features/team/TeamMemberPage';
@@ -556,6 +558,51 @@ describe('team management UI, invitation links & token preservation', () => {
     assert.match(html, /\+919876500001/);
     assert.match(html, />Follow-up</);
     assert.match(html, /leads\/lead-1/);
+  });
+
+  it('shows the owner each employee’s day, and nobody else', () => {
+    const render = (role: TenantRole) => {
+      const client = createSettledClient();
+      seedTeamWorkspace(client, role);
+      client.setQueryData(teamProgressQueryOptions(AUTH_USER.sub, TENANT_A, '').queryKey, {
+        date: '2026-12-30',
+        today: '2026-12-30',
+        timezone: 'Asia/Kolkata',
+        employees: [
+          {
+            membershipId: 'member-1',
+            name: 'Ravi Shah',
+            checkInAt: '2026-12-30T03:35:00Z',
+            checkOutAt: null,
+            assigned: 80,
+            done: 37,
+            pending: 43,
+            overdue: 2,
+            converted: 3,
+            calls: 41,
+            outcomes: { NO_ANSWER: 12 },
+          },
+        ],
+      });
+      return renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <AuthContext.Provider value={createAuthValue()}>
+            <MemoryRouter initialEntries={[`/workspaces/${TENANT_A}/progress`]}>
+              <Routes>
+                <Route path="/workspaces/:tenantId/progress" element={<TeamProgressPage />} />
+              </Routes>
+            </MemoryRouter>
+          </AuthContext.Provider>
+        </QueryClientProvider>,
+      );
+    };
+
+    const html = render('OWNER');
+    assert.match(html, /Ravi Shah/);
+    assert.match(html, /progress\/member-1\?date=2026-12-30/);
+    assert.match(html, /No answer/);
+    assert.match(html, /9:05/);
+    assert.doesNotMatch(render('STAFF'), /Ravi Shah/);
   });
 
   it('disables invitations query for MANAGER and STAFF and scopes team caches by tenant and user', () => {

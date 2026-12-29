@@ -283,8 +283,14 @@ public class LeadService {
             activityRepository.save(
                     new LeadActivity(tenantId, lead.getId(), LeadActivityType.NEEDS_REVIEW, null));
         }
-        taskRepository.findAllByLeadIdAndState(leadId, TaskState.PENDING)
-                .forEach(LeadTask::complete);
+        // A call today does not finish an earlier day's task, which was left undone.
+        for (LeadTask task : taskRepository.findAllByLeadIdAndState(leadId, TaskState.PENDING)) {
+            if (task.getDueDate().isBefore(today)) {
+                task.carry();
+            } else {
+                task.complete();
+            }
+        }
         leadRepository.flush();
         return toResponse(lead, memberNames(tenantId));
     }
@@ -328,7 +334,7 @@ public class LeadService {
         List<LeadTask> tasks = taskRepository
                 .findAllByTenantIdAndMembershipIdAndDueDate(tenantId, membershipId, date)
                 .stream()
-                .filter(task -> task.getState() != TaskState.MOVED)
+                .filter(LeadTask::isOnList)
                 .sorted(Comparator.comparing(LeadTask::getKind)
                         .thenComparing(LeadTask::getCreatedAt)
                         .thenComparing(LeadTask::getId))
@@ -467,7 +473,7 @@ public class LeadService {
         return names;
     }
 
-    private static LeadResponse toResponse(Lead lead, Map<UUID, String> names) {
+    static LeadResponse toResponse(Lead lead, Map<UUID, String> names) {
         return new LeadResponse(
                 lead.getId(),
                 lead.getPhone(),

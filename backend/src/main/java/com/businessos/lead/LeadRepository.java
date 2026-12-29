@@ -59,6 +59,18 @@ public interface LeadRepository extends JpaRepository<Lead, UUID> {
             @Param("membershipId") UUID membershipId,
             @Param("open") Collection<LeadStatus> open);
 
+    /** Assigned open leads whose follow-up date has passed. */
+    @Query("""
+            SELECT l FROM Lead l
+            WHERE l.tenantId = :tenantId AND l.assignedMembershipId IS NOT NULL
+              AND l.needsReview = FALSE AND l.status IN :open
+              AND l.nextFollowUpDate < :date
+            """)
+    List<Lead> findOverdue(
+            @Param("tenantId") UUID tenantId,
+            @Param("open") Collection<LeadStatus> open,
+            @Param("date") LocalDate date);
+
     /** Unassigned leads that may be handed out on {@code date}, oldest first. */
     @Query("""
             SELECT l FROM Lead l

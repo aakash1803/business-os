@@ -91,6 +91,36 @@ class LeadGenerateIntegrationTests {
                 .isEqualTo(3);
         assertThat(send(b, get(LEADS + "/today", tenantId), null, 200).get("total").asInt())
                 .isEqualTo(2);
+
+        // The owner sees what each employee did with their list.
+        JsonNode listA = send(a, get(LEADS + "/today", tenantId), null, 200);
+        String first = listA.get("items").get(0).get("lead").get("id").asText();
+        String second = listA.get("items").get(1).get("lead").get("id").asText();
+        send(a, post(LEADS + "/{l}/calls", tenantId, first),
+                "{\"outcome\":\"CONNECTED\",\"status\":\"CONVERTED\",\"note\":\"Bought\"}", 200);
+        send(a, post(LEADS + "/{l}/calls", tenantId, second), "{\"outcome\":\"NO_ANSWER\"}", 200);
+        send(a, get(LEADS + "/progress", tenantId), null, 403);
+        send(owner, get(LEADS + "/progress?date=2999-01-01", tenantId), null, 400);
+
+        JsonNode rowA = null;
+        for (JsonNode row : send(owner, get(LEADS + "/progress", tenantId), null, 200).get("employees")) {
+            if ("gen-a".equals(row.get("name").asText())) {
+                rowA = row;
+            }
+        }
+        assertThat(rowA.get("assigned").asInt()).isEqualTo(3);
+        assertThat(rowA.get("done").asInt()).isEqualTo(2);
+        assertThat(rowA.get("pending").asInt()).isEqualTo(1);
+        assertThat(rowA.get("converted").asInt()).isEqualTo(1);
+        assertThat(rowA.get("calls").asInt()).isEqualTo(2);
+        assertThat(rowA.get("outcomes").get("NO_ANSWER").asInt()).isEqualTo(1);
+        assertThat(rowA.get("checkInAt").isNull()).isFalse();
+
+        String memberPath = LEADS + "/progress/" + rowA.get("membershipId").asText();
+        JsonNode detail = send(owner, get(memberPath, tenantId), null, 200);
+        assertThat(detail.get("items")).hasSize(3);
+        assertThat(detail.get("items").toString()).contains("Bought");
+        send(a, get(memberPath, tenantId), null, 403);
     }
 
     private UUID addStaff(UUID tenantId, AppUser user) {

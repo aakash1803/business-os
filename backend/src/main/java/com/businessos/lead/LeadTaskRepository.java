@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface LeadTaskRepository extends JpaRepository<LeadTask, UUID> {
 
+    List<LeadTask> findAllByTenantIdAndDueDate(UUID tenantId, LocalDate dueDate);
+
     List<LeadTask> findAllByTenantIdAndMembershipIdAndDueDate(
             UUID tenantId, UUID membershipId, LocalDate dueDate);
 

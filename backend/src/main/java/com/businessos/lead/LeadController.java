@@ -3,9 +3,11 @@ package com.businessos.lead;
 import com.businessos.auth.AuthenticatedUserPrincipal;
 import com.businessos.common.PageResponse;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,7 +26,10 @@ public class LeadController {
 
     private final LeadService leadService;
 
-    public LeadController(LeadService leadService) {
+    private final LeadProgressService progressService;
+
+    public LeadController(LeadService leadService, LeadProgressService progressService) {
+        this.progressService = progressService;
         this.leadService = leadService;
     }
 
@@ -93,6 +98,27 @@ public class LeadController {
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable UUID tenantId) {
         return leadService.generate(AuthenticatedUserPrincipal.requireUserId(principal), tenantId);
+    }
+
+    @GetMapping("/progress")
+    public TeamProgressResponse teamProgress(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate date) {
+        return progressService.team(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, date);
+    }
+
+    @GetMapping("/progress/{membershipId}")
+    public EmployeeProgressResponse employeeProgress(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID membershipId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate date) {
+        return progressService.employee(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, membershipId, date);
     }
 
     @GetMapping("/limits")

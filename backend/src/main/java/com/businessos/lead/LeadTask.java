@@ -54,8 +54,18 @@ public class LeadTask extends BaseEntity {
         state = TaskState.DONE;
     }
 
+    /** Left unfinished on its day, which still counts it. */
+    void carry() {
+        state = TaskState.CARRIED;
+    }
+
     void move() {
         state = TaskState.MOVED;
+    }
+
+    /** Still part of that day's work for this person, as far as that day's own screens go. */
+    boolean isOnList() {
+        return state == TaskState.PENDING || state == TaskState.DONE;
     }
 
     public UUID getLeadId() {

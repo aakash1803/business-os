@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Building2,
   CalendarCheck,
+  ChartColumn,
   Clock,
   Layers,
   LayoutDashboard,
@@ -86,6 +87,16 @@ export function AppLayout() {
                 to: `/workspaces/${activeWorkspace.tenantId}/today`,
                 icon: ListChecks,
                 end: true,
+              },
+              ]
+            : []),
+          ...(featureFlags.leads && activeWorkspace.role === 'OWNER'
+            ? [
+              {
+                label: 'Team Progress',
+                to: `/workspaces/${activeWorkspace.tenantId}/progress`,
+                icon: ChartColumn,
+                end: false,
               },
               ]
             : []),

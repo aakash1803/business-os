@@ -60,6 +60,10 @@ public class LeadActivity extends BaseEntity {
         this.membershipId = membershipId;
     }
 
+    public UUID getLeadId() {
+        return leadId;
+    }
+
     public LeadActivityType getType() {
         return type;
     }

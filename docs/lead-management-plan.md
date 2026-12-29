@@ -1,6 +1,6 @@
 # Lead management plan
 
-Status: 30 December 2026. Phases 1 and 2 are built; phases 3 to 5 are not.
+Status: 30 December 2026. Phases 1 to 3 are built; phases 4 and 5 are not.
 
 ## 1. Goal
 

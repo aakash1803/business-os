@@ -230,7 +230,7 @@ public class DailyListService {
         Set<UUID> listed = taskRepository
                 .findAllByTenantIdAndMembershipIdAndDueDate(tenantId, membershipId, date)
                 .stream()
-                .filter(task -> task.getKind() != TaskKind.AD && task.getState() != TaskState.MOVED)
+                .filter(task -> task.getKind() != TaskKind.AD && task.isOnList())
                 .map(LeadTask::getLeadId)
                 .collect(Collectors.toCollection(HashSet::new));
 
@@ -362,7 +362,7 @@ public class DailyListService {
         return (int) taskRepository
                 .findAllByTenantIdAndMembershipIdAndDueDate(tenantId, membershipId, date)
                 .stream()
-                .filter(task -> task.getKind() != TaskKind.AD && task.getState() != TaskState.MOVED)
+                .filter(task -> task.getKind() != TaskKind.AD && task.isOnList())
                 .count();
     }
 
@@ -378,7 +378,7 @@ public class DailyListService {
             LocalDate date,
             LeadTask earlier) {
         if (earlier != null) {
-            earlier.move();
+            earlier.carry();
         }
         boolean alreadyListed = taskRepository
                 .findAllByLeadIdAndState(lead.getId(), TaskState.PENDING)

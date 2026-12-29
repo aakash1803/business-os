@@ -12,13 +12,11 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/useAuth';
-import {
-  selectCanCreateBusiness,
-  workspacesQueryOptions,
-} from '@/features/workspaces/workspace-query';
+import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
   formatBusinessType,
   formatTenantRole,
+  ownsABusiness,
   retryWorkspaceQuery,
 } from '@/features/workspaces/workspace-state';
 import {
@@ -30,10 +28,6 @@ import { cn } from '@/lib/utils';
 export function WorkspaceSelectorPage() {
   const { user, refreshUser } = useAuth();
   const workspacesQuery = useQuery(workspacesQueryOptions(user?.sub));
-  const canCreateQuery = useQuery({
-    ...workspacesQueryOptions(user?.sub),
-    select: selectCanCreateBusiness,
-  });
 
   if (workspacesQuery.isPending || (workspacesQuery.isError && workspacesQuery.isFetching)) {
     return <WorkspaceLoadingState />;
@@ -59,8 +53,8 @@ export function WorkspaceSelectorPage() {
     return <Navigate to="/onboarding" replace />;
   }
 
-  const canCreateBusiness = canCreateQuery.data !== false;
-  if (!canCreateBusiness && workspaces.length === 1) {
+  const isOwner = ownsABusiness(workspaces);
+  if (!isOwner && workspaces.length === 1) {
     return <Navigate to={`/workspaces/${workspaces[0].tenantId}`} replace />;
   }
 
@@ -74,7 +68,7 @@ export function WorkspaceSelectorPage() {
           </p>
         </div>
 
-        {canCreateBusiness && (
+        {isOwner && (
           <Link
             to="/onboarding"
             className={cn(buttonVariants({ variant: 'default' }), 'self-start sm:self-auto')}

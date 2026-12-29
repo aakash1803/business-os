@@ -1,5 +1,8 @@
 package com.businessos.tenant;
 
+import java.util.List;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.GetMapping;
 import com.businessos.auth.AuthenticatedUserPrincipal;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -53,5 +56,35 @@ public class InvitationController {
                 tenantTeamService.acceptInvitation(
                         userId, authenticatedEmail, emailVerified, request.token());
         return ResponseEntity.ok(AcceptInvitationResponse.from(result));
+    }
+
+    @GetMapping("/pending")
+    public List<TenantTeamService.PendingInvitationResult> listPendingInvitations(
+            @AuthenticationPrincipal Object principal) {
+        OidcUser oidcUser = requireOidcUser(principal);
+        return tenantTeamService.listPendingInvitationsForEmail(
+                oidcUser.getEmail(), Boolean.TRUE.equals(oidcUser.getEmailVerified()));
+    }
+
+    @PostMapping("/{invitationId}/accept")
+    public ResponseEntity<AcceptInvitationResponse> acceptPendingInvitation(
+            @AuthenticationPrincipal Object principal, @PathVariable UUID invitationId) {
+        OidcUser oidcUser = requireOidcUser(principal);
+        return ResponseEntity.ok(AcceptInvitationResponse.from(
+                tenantTeamService.acceptPendingInvitation(
+                        AuthenticatedUserPrincipal.requireUserId(
+                                (AuthenticatedUserPrincipal) principal),
+                        oidcUser.getEmail(),
+                        Boolean.TRUE.equals(oidcUser.getEmailVerified()),
+                        invitationId)));
+    }
+
+    private static OidcUser requireOidcUser(Object principal) {
+        if (!(principal instanceof AuthenticatedUserPrincipal)
+                || !(principal instanceof OidcUser oidcUser)) {
+            throw new AuthenticationCredentialsNotFoundException(
+                    "Authenticated Cognito OIDC principal is required");
+        }
+        return oidcUser;
     }
 }

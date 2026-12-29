@@ -42,6 +42,9 @@ server:
         secure: ${SESSION_COOKIE_SECURE:true}
 
 app:
+  billing:
+    # A business is usable only with an active subscription.
+    required: true
   invitations:
     ttl: ${INVITATION_TTL:PT168H}
   auth:

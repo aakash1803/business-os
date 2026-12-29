@@ -185,29 +185,6 @@ class WorkspaceAndTenantIntegrationTests {
     }
 
     @Test
-    void employeesCannotCreateABusinessEvenWhenSuspended() throws Exception {
-        AppUser employee = saveUser("sub-emp-" + UUID.randomUUID(), "emp@businessos.io", "Employee");
-        Tenant employer = saveTenant("Employer Salon", BusinessType.SALON, TenantStatus.ACTIVE);
-        tenantMembershipRepository.saveAndFlush(
-                new TenantMembership(employer, employee, TenantRole.STAFF, TenantMembershipStatus.SUSPENDED));
-
-        mockMvc.perform(get("/api/workspaces").with(authentication(localUserAuth(employee))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.canCreateBusiness").value(false));
-
-        mockMvc.perform(post("/api/tenants")
-                        .with(authentication(localUserAuth(employee)))
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"Side Business","businessType":"SALON"}
-                                """))
-                .andExpect(status().isForbidden());
-
-        assertThat(tenantRepository.findAll()).hasSize(1);
-    }
-
-    @Test
     void membershipFailureRollsBackTenantCreationInPostgres() {
         AppUser user = saveUser("sub-rollback-" + UUID.randomUUID(), "rollback@businessos.io", "Rollback");
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { NavLink, Outlet, useParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   Building2,
@@ -20,14 +20,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/useAuth';
 import { tenantCapabilitiesQueryOptions } from '@/features/catalogue/catalogue-query';
-import {
-  selectCanCreateBusiness,
-  workspacesQueryOptions,
-} from '@/features/workspaces/workspace-query';
+import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
   findWorkspaceByTenantId,
   formatBusinessType,
   formatTenantRole,
+  ownsABusiness,
 } from '@/features/workspaces/workspace-state';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { getErrorMessage } from '@/lib/errors';
@@ -37,10 +35,6 @@ export function AppLayout() {
   const { user, logout } = useAuth();
   const { tenantId } = useParams<{ tenantId?: string }>();
   const workspacesQuery = useQuery(workspacesQueryOptions(user?.sub));
-  const canCreateQuery = useQuery({
-    ...workspacesQueryOptions(user?.sub),
-    select: selectCanCreateBusiness,
-  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
@@ -67,7 +61,7 @@ export function AppLayout() {
   };
 
   // An employee with a single business has nothing to switch between.
-  const showWorkspacesNav = canCreateQuery.data !== false || workspaces.length > 1;
+  const showWorkspacesNav = ownsABusiness(workspaces) || workspaces.length > 1;
 
   const navigationItems = workspacesQuery.isError
     ? [workspacesNavItem]
@@ -135,6 +129,17 @@ export function AppLayout() {
     }
   }, [isDesktop]);
 
+  const showStartBusiness = workspaces.length > 0 && !ownsABusiness(workspaces);
+  const startBusinessLink = showStartBusiness && (
+    <Link
+      to="/onboarding"
+      onClick={() => setMobileMenuOpen(false)}
+      className="block text-xs font-medium text-primary underline-offset-4 hover:underline"
+    >
+      Start your own business
+    </Link>
+  );
+
   async function handleLogout() {
     if (isLoggingOut) {
       return;
@@ -181,8 +186,14 @@ export function AppLayout() {
           ))}
         </nav>
 
-        <div className="border-t p-4">
+        <div className="space-y-2 border-t p-4">
+          {user?.email && (
+            <p className="truncate text-xs text-muted-foreground" title={user.email}>
+              Signed in as {user.email}
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">{sidebarFooterText}</p>
+          {startBusinessLink}
         </div>
       </aside>
 
@@ -232,6 +243,7 @@ export function AppLayout() {
                 </NavLink>
               ))}
             </nav>
+            {showStartBusiness && <div className="border-t p-4">{startBusinessLink}</div>}
           </div>
         </div>
       )}

@@ -159,8 +159,8 @@ class TenantTeamServiceUnitTests {
                 UUID.randomUUID());
 
         when(appUserRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(tenantInvitationRepository.findByTokenHash(tokenHash))
-                .thenReturn(Optional.of(invitation));
+        when(tenantInvitationRepository.findTenantIdByTokenHash(tokenHash))
+                .thenReturn(Optional.of(tenantId));
         when(tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE))
                 .thenReturn(Optional.of(activeTenant(tenantId, "Horizon Salon")));
         when(tenantInvitationRepository.findByTokenHashForUpdate(tokenHash))
@@ -179,7 +179,7 @@ class TenantTeamServiceUnitTests {
                 .hasMessageContaining("does not match");
 
         // Unknown token rejected
-        when(tenantInvitationRepository.findByTokenHash(eq(TenantTeamService.sha256Hex("unknown"))))
+        when(tenantInvitationRepository.findTenantIdByTokenHash(eq(TenantTeamService.sha256Hex("unknown"))))
                 .thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.acceptInvitation(
                 userId, "invitee@example.com", true, "unknown"))

@@ -6,12 +6,8 @@ import {
   getTenantProfile,
   getWorkspaces,
 } from '@/services/workspace-service';
-import type { WorkspaceListResponse, WorkspaceSummary } from '@/types/workspace';
-
-/** Employees (members who own no business) are not offered business creation. */
-export function selectCanCreateBusiness(response: WorkspaceListResponse): boolean {
-  return response.canCreateBusiness !== false;
-}
+import { getPendingInvitations } from '@/services/team-service';
+import type { WorkspaceSummary } from '@/types/workspace';
 
 export function workspacesQueryOptions(userSub?: string | null) {
   return queryOptions({
@@ -20,6 +16,15 @@ export function workspacesQueryOptions(userSub?: string | null) {
     enabled: Boolean(userSub),
     retry: shouldRetryQuery,
     select: (response): WorkspaceSummary[] => response.workspaces,
+  });
+}
+
+export function pendingInvitationsQueryOptions(userSub?: string | null) {
+  return queryOptions({
+    queryKey: ['pendingInvitations', userSub ?? null] as const,
+    queryFn: getPendingInvitations,
+    enabled: Boolean(userSub),
+    retry: shouldRetryQuery,
   });
 }
 

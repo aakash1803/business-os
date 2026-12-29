@@ -34,6 +34,9 @@ server:
         secure: false
 
 app:
+  billing:
+    # Feature tests create businesses directly; SubscriptionIntegrationTests turns this back on.
+    required: false
   auth:
     frontend-origin: http://localhost:5173
     frontend-url: http://localhost:5173/

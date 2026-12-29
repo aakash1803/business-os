@@ -14,6 +14,16 @@ export function getWorkspaces(): Promise<WorkspaceListResponse> {
   return apiFetch<WorkspaceListResponse>('/api/workspaces');
 }
 
+export function activateSubscription(request: {
+  referralCode?: string;
+  tenantId?: string;
+}): Promise<void> {
+  return apiFetch<void>('/api/subscriptions', {
+    method: 'POST',
+    body: JSON.stringify(request),
+  });
+}
+
 export function createWorkspace(input: CreateWorkspaceRequest): Promise<WorkspaceSummary> {
   const payload: CreateWorkspaceRequest = {
     name: input.name,

@@ -194,6 +194,27 @@ public class TenantTeamService {
                 .toList();
     }
 
+    /** Open invitations addressed to the signed-in user's verified email, newest first. */
+    @Transactional(readOnly = true)
+    public List<PendingInvitationResult> listPendingInvitationsForEmail(
+            String authenticatedEmail, boolean emailVerified) {
+        if (!emailVerified) {
+            return List.of();
+        }
+        return tenantInvitationRepository
+                .findAllByEmailAndStatusAndExpiresAtAfterOrderByCreatedAtDesc(
+                        validateAuthenticatedEmail(authenticatedEmail),
+                        TenantInvitationStatus.PENDING,
+                        Instant.now(clock))
+                .stream()
+                .flatMap(invitation -> tenantRepository.findById(invitation.getTenantId())
+                        .filter(tenant -> tenant.getStatus() == TenantStatus.ACTIVE)
+                        .map(tenant -> new PendingInvitationResult(
+                                invitation.getId(), tenant.getName()))
+                        .stream())
+                .toList();
+    }
+
     @Transactional
     public InvitationAcceptanceResult acceptInvitation(
             UUID userId, String authenticatedEmail, boolean emailVerified, String rawToken) {
@@ -207,17 +228,49 @@ public class TenantTeamService {
         String normalizedAuthEmail = validateAuthenticatedEmail(authenticatedEmail);
 
         String tokenHash = sha256Hex(normalizedToken);
-        TenantInvitation preliminary = tenantInvitationRepository.findByTokenHash(tokenHash)
+        UUID invitedTenantId = tenantInvitationRepository.findTenantIdByTokenHash(tokenHash)
                 .orElseThrow(() -> new ResourceNotFoundException("Invitation not found"));
 
         // Consistent lock order: active Tenant first, then TenantInvitation row lock.
         Tenant tenant = tenantRepository
-                .findByIdAndStatusForUpdate(preliminary.getTenantId(), TenantStatus.ACTIVE)
+                .findByIdAndStatusForUpdate(invitedTenantId, TenantStatus.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
 
         TenantInvitation invitation = tenantInvitationRepository.findByTokenHashForUpdate(tokenHash)
                 .orElseThrow(() -> new ResourceNotFoundException("Invitation not found"));
 
+        return accept(user, normalizedAuthEmail, tenant, invitation);
+    }
+
+    /** Accepts an invitation without its link: the verified email proves who it was sent to. */
+    @Transactional
+    public InvitationAcceptanceResult acceptPendingInvitation(
+            UUID userId, String authenticatedEmail, boolean emailVerified, UUID invitationId) {
+        AppUser user = requireActiveUser(userId);
+        if (!emailVerified) {
+            throw new AccessDeniedException(
+                    "Authenticated email must be verified before accepting an invitation");
+        }
+        String normalizedAuthEmail = validateAuthenticatedEmail(authenticatedEmail);
+
+        UUID tenantId = tenantInvitationRepository
+                .findTenantIdByIdAndEmail(invitationId, normalizedAuthEmail)
+                .orElseThrow(() -> new ResourceNotFoundException("Invitation not found"));
+        Tenant tenant = tenantRepository
+                .findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE)
+                .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
+        TenantInvitation invitation = tenantInvitationRepository
+                .findByIdAndTenantIdForUpdate(invitationId, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invitation not found"));
+
+        return accept(user, normalizedAuthEmail, tenant, invitation);
+    }
+
+    private InvitationAcceptanceResult accept(
+            AppUser user,
+            String normalizedAuthEmail,
+            Tenant tenant,
+            TenantInvitation invitation) {
         if (!invitation.getEmail().equals(normalizedAuthEmail)) {
             throw new AccessDeniedException(
                     "Authenticated user email does not match the invitation email");
@@ -536,6 +589,8 @@ public class TenantTeamService {
             UUID revokedByUserId,
             Instant createdAt,
             Instant updatedAt) {}
+
+    public record PendingInvitationResult(UUID invitationId, String tenantName) {}
 
     public record InvitationAcceptanceResult(
             WorkspaceDto workspace,

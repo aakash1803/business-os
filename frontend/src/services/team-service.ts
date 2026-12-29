@@ -102,6 +102,22 @@ export function inspectInvitation(token: string): Promise<InvitationInspection> 
   });
 }
 
+export interface PendingInvitation {
+  invitationId: string;
+  tenantName: string;
+}
+
+export function getPendingInvitations(): Promise<PendingInvitation[]> {
+  return apiFetch<PendingInvitation[]>('/api/invitations/pending');
+}
+
+export function acceptPendingInvitation(invitationId: string): Promise<AcceptInvitationResponse> {
+  return apiFetch<AcceptInvitationResponse>(
+    `/api/invitations/${encodeURIComponent(invitationId)}/accept`,
+    { method: 'POST' },
+  );
+}
+
 export function acceptInvitation(token: string): Promise<AcceptInvitationResponse> {
   return apiFetch<AcceptInvitationResponse>('/api/invitations/accept', {
     method: 'POST',

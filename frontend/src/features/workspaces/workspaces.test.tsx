@@ -1,3 +1,5 @@
+import { OnboardingGate } from '@/features/workspaces/OnboardingGate';
+import { pendingInvitationsQueryOptions } from '@/features/workspaces/workspace-query';
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -1010,10 +1012,11 @@ describe('tenant settings API foundation', () => {
   });
 });
 
-describe('employees cannot create a business', () => {
-  function employeeClient(workspaces: WorkspaceSummary[]): QueryClient {
+describe('staff who own no business', () => {
+  function employeeClient(owned: WorkspaceSummary[]): QueryClient {
+    const workspaces = owned.map((item) => ({ ...item, role: 'STAFF' as const }));
     const client = createQueryClientWithData(workspaces);
-    const response: WorkspaceListResponse = { workspaces, canCreateBusiness: false };
+    const response: WorkspaceListResponse = { workspaces };
     client.setQueryData(workspacesQueryOptions(AUTH_USER.sub).queryKey, response);
     return client;
   }
@@ -1024,17 +1027,104 @@ describe('employees cannot create a business', () => {
     assert.doesNotMatch(html, /Create Another Business/);
   });
 
-  it('shows no creation form at /onboarding without an accessible business', () => {
-    const html = renderWithAppLayout('/onboarding', employeeClient([]));
-    assert.match(html, /No business access/);
-    assert.doesNotMatch(html, /Business name/);
-  });
-
   it('omits the Workspaces link when there is only one business', () => {
     const html = renderWithAppLayout(
       `/workspaces/${WORKSPACE_ONE.tenantId}`,
       employeeClient([WORKSPACE_ONE]),
     );
     assert.doesNotMatch(html, /href="\/workspaces"/);
+    assert.match(html, /Start your own business/);
   });
 });
+
+describe('onboarding gate for invited employees', () => {
+  function renderGate(workspaces: WorkspaceSummary[]): string {
+    const client = createQueryClientWithData(workspaces);
+    client.setQueryData(pendingInvitationsQueryOptions(AUTH_USER.sub).queryKey, [
+      { invitationId: 'invite-1', tenantName: 'Glow Studio' },
+    ]);
+    return renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <AuthContext.Provider value={createAuthValue()}>
+          <MemoryRouter initialEntries={['/workspaces']}>
+            <Routes>
+              <Route element={<OnboardingGate />}>
+                <Route path="/workspaces" element={<p>dashboard content</p>} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('shows only onboarding until the employee has joined', () => {
+    const html = renderGate([]);
+    assert.match(html, /Glow Studio/);
+    assert.match(html, /Continue/);
+    assert.doesNotMatch(html, /dashboard content|Primary navigation/);
+  });
+
+  it('lets a member of a business through', () => {
+    assert.match(renderGate([WORKSPACE_ONE]), /dashboard content/);
+  });
+});
+
+describe('subscription gate', () => {
+  function renderGate(response: WorkspaceListResponse, path = '/workspaces'): string {
+    const client = createQueryClientWithData([]);
+    client.setQueryData(workspacesQueryOptions(AUTH_USER.sub).queryKey, response);
+    client.setQueryData(pendingInvitationsQueryOptions(AUTH_USER.sub).queryKey, []);
+    return renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <AuthContext.Provider value={createAuthValue()}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route element={<OnboardingGate />}>
+                <Route path="*" element={<p>app content</p>} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </AuthContext.Provider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('asks a new owner to pay or enter a code before anything else', () => {
+    const html = renderGate({
+      workspaces: [],
+      hasUnusedSubscription: false,
+    });
+    assert.match(html, /Referral code/);
+    assert.match(html, /₹3,000/);
+    assert.match(html, /₹16,000/);
+    assert.match(html, /₹29,000/);
+    assert.equal(html.match(/disabled=""[^>]*>Pay ₹/g)?.length, 3);
+    assert.match(html, /Signed in as/);
+    assert.doesNotMatch(html, /app content/);
+  });
+
+  it('shows owners the access page and employees the renewal message', () => {
+    const blocked = (role: WorkspaceSummary['role']) =>
+      renderGate({
+        workspaces: [{ ...WORKSPACE_ONE, role }],
+        inactiveTenantIds: [WORKSPACE_ONE.tenantId],
+      });
+    assert.match(blocked('OWNER'), /Referral code/);
+    assert.match(blocked('STAFF'), /Ask your owner to renew/);
+    assert.doesNotMatch(blocked('STAFF'), /Referral code|app content/);
+  });
+
+  it('leaves active businesses open when another one is not active', () => {
+    const response: WorkspaceListResponse = {
+      workspaces: [WORKSPACE_ONE, WORKSPACE_TWO],
+      inactiveTenantIds: [WORKSPACE_TWO.tenantId],
+    };
+    assert.match(renderGate(response, `/workspaces/${WORKSPACE_ONE.tenantId}`), /app content/);
+    assert.doesNotMatch(
+      renderGate(response, `/workspaces/${WORKSPACE_TWO.tenantId}/customers`),
+      /app content/,
+    );
+  });
+});
+

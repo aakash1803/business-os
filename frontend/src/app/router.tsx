@@ -14,6 +14,7 @@ import { OperatingSchedulePage } from '@/features/operating/OperatingSchedulePag
 import { BusinessSettingsPage } from '@/features/settings/BusinessSettingsPage';
 import { InvitationAcceptPage } from '@/features/team/InvitationAcceptPage';
 import { TeamPage } from '@/features/team/TeamPage';
+import { OnboardingGate } from '@/features/workspaces/OnboardingGate';
 import { WorkspaceEntryPage } from '@/features/workspaces/WorkspaceEntryPage';
 import { WorkspaceOnboardingPage } from '@/features/workspaces/WorkspaceOnboardingPage';
 import { WorkspaceSelectorPage } from '@/features/workspaces/WorkspaceSelectorPage';
@@ -24,21 +25,23 @@ export function AppRouter() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/invitations/accept" element={<InvitationAcceptPage />} />
       <Route element={<ProtectedRoute />}>
-        <Route element={<AppLayout />}>
-          <Route path="/" element={<WorkspaceEntryPage />} />
-          <Route path="/onboarding" element={<WorkspaceOnboardingPage />} />
-          <Route path="/workspaces" element={<WorkspaceSelectorPage />} />
-          <Route path="/workspaces/:tenantId" element={<DashboardPage />} />
-          <Route path="/workspaces/:tenantId/customers" element={<CustomersPage />} />
-          <Route path="/workspaces/:tenantId/customers/new" element={<CustomerCreatePage />} />
-          <Route path="/workspaces/:tenantId/customers/:customerId" element={<CustomerDetailPage />} />
-          <Route path="/workspaces/:tenantId/capabilities" element={<CapabilitiesPage />} />
-          <Route path="/workspaces/:tenantId/catalogue" element={<CataloguePage />} />
-          <Route path="/workspaces/:tenantId/catalogue/new" element={<CatalogueItemCreatePage />} />
-          <Route path="/workspaces/:tenantId/catalogue/:itemId" element={<CatalogueItemDetailPage />} />
-          <Route path="/workspaces/:tenantId/operating-schedule" element={<OperatingSchedulePage />} />
-          <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
-          <Route path="/workspaces/:tenantId/settings" element={<BusinessSettingsPage />} />
+        <Route element={<OnboardingGate />}>
+          <Route element={<AppLayout />}>
+            <Route path="/" element={<WorkspaceEntryPage />} />
+            <Route path="/onboarding" element={<WorkspaceOnboardingPage />} />
+            <Route path="/workspaces" element={<WorkspaceSelectorPage />} />
+            <Route path="/workspaces/:tenantId" element={<DashboardPage />} />
+            <Route path="/workspaces/:tenantId/customers" element={<CustomersPage />} />
+            <Route path="/workspaces/:tenantId/customers/new" element={<CustomerCreatePage />} />
+            <Route path="/workspaces/:tenantId/customers/:customerId" element={<CustomerDetailPage />} />
+            <Route path="/workspaces/:tenantId/capabilities" element={<CapabilitiesPage />} />
+            <Route path="/workspaces/:tenantId/catalogue" element={<CataloguePage />} />
+            <Route path="/workspaces/:tenantId/catalogue/new" element={<CatalogueItemCreatePage />} />
+            <Route path="/workspaces/:tenantId/catalogue/:itemId" element={<CatalogueItemDetailPage />} />
+            <Route path="/workspaces/:tenantId/operating-schedule" element={<OperatingSchedulePage />} />
+            <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
+            <Route path="/workspaces/:tenantId/settings" element={<BusinessSettingsPage />} />
+          </Route>
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

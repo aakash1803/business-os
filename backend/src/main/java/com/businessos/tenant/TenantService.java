@@ -4,11 +4,13 @@ import com.businessos.common.ResourceNotFoundException;
 import com.businessos.user.AppUser;
 import com.businessos.user.AppUserRepository;
 import com.businessos.user.AppUserStatus;
+import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -36,18 +38,24 @@ public class TenantService {
     private final TenantProfileRepository tenantProfileRepository;
     private final TenantConfigurationRepository tenantConfigurationRepository;
     private final AppUserRepository appUserRepository;
+    private final TenantSubscriptionRepository subscriptionRepository;
+    private final boolean subscriptionRequired;
 
     public TenantService(
             TenantRepository tenantRepository,
             TenantMembershipRepository tenantMembershipRepository,
             TenantProfileRepository tenantProfileRepository,
             TenantConfigurationRepository tenantConfigurationRepository,
-            AppUserRepository appUserRepository) {
+            AppUserRepository appUserRepository,
+            TenantSubscriptionRepository subscriptionRepository,
+            @Value("${app.billing.required:true}") boolean subscriptionRequired) {
         this.tenantRepository = tenantRepository;
         this.tenantMembershipRepository = tenantMembershipRepository;
         this.tenantProfileRepository = tenantProfileRepository;
         this.tenantConfigurationRepository = tenantConfigurationRepository;
         this.appUserRepository = appUserRepository;
+        this.subscriptionRepository = subscriptionRepository;
+        this.subscriptionRequired = subscriptionRequired;
     }
 
     @Transactional(readOnly = true)
@@ -60,14 +68,20 @@ public class TenantService {
                 .stream()
                 .map(membership -> toWorkspaceDto(membership.getTenant(), membership))
                 .toList();
-        return new WorkspaceListResponse(workspaces, canCreateBusiness(userId));
+        return new WorkspaceListResponse(
+                workspaces,
+                !subscriptionRequired || subscriptionRepository.existsByUserIdAndTenantIdIsNull(userId),
+                inactiveTenantIds(workspaces));
     }
 
     @Transactional
     public WorkspaceDto createTenant(UUID userId, CreateTenantRequest request) {
         AppUser user = requireActiveUser(userId);
-        if (!canCreateBusiness(userId)) {
-            throw new AccessDeniedException("Team members cannot create a business");
+        TenantSubscription subscription = subscriptionRepository
+                .findUnusedForUpdate(userId, Instant.now())
+                .orElse(null);
+        if (subscriptionRequired && subscription == null) {
+            throw new AccessDeniedException("Pay or enter a referral code to create a business");
         }
 
         Tenant tenant = new Tenant(
@@ -75,6 +89,9 @@ public class TenantService {
                 request.businessType(),
                 TenantStatus.ACTIVE);
         Tenant savedTenant = tenantRepository.save(tenant);
+        if (subscription != null) {
+            subscription.assignTo(savedTenant.getId());
+        }
 
         TenantMembership membership = new TenantMembership(
                 savedTenant,
@@ -173,17 +190,17 @@ public class TenantService {
                 .getRole();
     }
 
-    /**
-     * A user who belongs to businesses without owning any of them is an employee and cannot create
-     * one. Memberships of every status count, so suspending an employee does not lift the limit.
-     */
-    private boolean canCreateBusiness(UUID userId) {
-        List<TenantMembership> memberships = tenantMembershipRepository.findAllByUserId(userId);
-        return memberships.isEmpty()
-                || memberships.stream().anyMatch(m -> m.getRole() == TenantRole.OWNER);
+    private List<UUID> inactiveTenantIds(List<WorkspaceDto> workspaces) {
+        if (!subscriptionRequired || workspaces.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> tenantIds = workspaces.stream().map(WorkspaceDto::tenantId).toList();
+        Set<UUID> subscribed =
+                subscriptionRepository.findSubscribedTenantIds(tenantIds, Instant.now());
+        return tenantIds.stream().filter(id -> !subscribed.contains(id)).toList();
     }
 
-    private AppUser requireActiveUser(UUID userId) {
+    AppUser requireActiveUser(UUID userId) {
         AppUser user = appUserRepository.findById(userId)
                 .orElseThrow(() -> new AuthenticationCredentialsNotFoundException(
                         "Authenticated local user not found"));
@@ -205,6 +222,12 @@ public class TenantService {
                 .filter(candidate -> candidate.getStatus() == TenantMembershipStatus.ACTIVE)
                 .orElseThrow(() -> new AccessDeniedException(
                         "User does not have active membership in this tenant"));
+
+        if (subscriptionRequired && subscriptionRepository
+                .findSubscribedTenantIds(List.of(tenantId), Instant.now())
+                .isEmpty()) {
+            throw new AccessDeniedException("This business does not have an active subscription");
+        }
 
         return new TenantAccess(tenant, membership);
     }

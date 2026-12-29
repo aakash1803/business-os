@@ -24,6 +24,17 @@ public interface TenantInvitationRepository extends JpaRepository<TenantInvitati
 
     Optional<TenantInvitation> findByTokenHash(String tokenHash);
 
+    // Accepting needs the tenant ID before it can lock. Loading only the ID keeps the entity out
+    // of the persistence context, so the locked read that follows sees the current status.
+    @Query("SELECT ti.tenantId FROM TenantInvitation ti WHERE ti.tokenHash = :tokenHash")
+    Optional<UUID> findTenantIdByTokenHash(@Param("tokenHash") String tokenHash);
+
+    @Query("SELECT ti.tenantId FROM TenantInvitation ti WHERE ti.id = :id AND ti.email = :email")
+    Optional<UUID> findTenantIdByIdAndEmail(@Param("id") UUID id, @Param("email") String email);
+
+    List<TenantInvitation> findAllByEmailAndStatusAndExpiresAtAfterOrderByCreatedAtDesc(
+            String email, TenantInvitationStatus status, Instant now);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT ti FROM TenantInvitation ti WHERE ti.tokenHash = :tokenHash")
     Optional<TenantInvitation> findByTokenHashForUpdate(@Param("tokenHash") String tokenHash);

@@ -27,6 +27,11 @@ export function resolveWorkspaceRoute(
   return { kind: 'multiple', redirectTo: '/workspaces' };
 }
 
+/** Owners get the create and switch controls; others only a quiet "start your own" link. */
+export function ownsABusiness(workspaces: readonly WorkspaceSummary[]): boolean {
+  return workspaces.some((workspace) => workspace.role === 'OWNER');
+}
+
 export function findWorkspaceByTenantId(
   workspaces: readonly WorkspaceSummary[],
   tenantId: string | undefined,

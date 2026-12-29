@@ -392,6 +392,58 @@ class TenantTeamApiIntegrationTests {
         }
     }
 
+    @Test
+    void invitedEmployeeCanOnboardByVerifiedEmailWithoutTheLink() throws Exception {
+        UUID tenantId = null;
+        List<UUID> userIds = new ArrayList<>();
+        try {
+            AppUser owner = saveCommittedUser("api-onb-owner", "onb-owner@businessos.io");
+            AppUser invitee = saveCommittedUser("api-onb-emp", "onb-emp@businessos.io");
+            AppUser other = saveCommittedUser("api-onb-other", "onb-other@businessos.io");
+            userIds.addAll(List.of(owner.getId(), invitee.getId(), other.getId()));
+            tenantId = tenantService.createTenant(
+                    owner.getId(), new CreateTenantRequest("Onboard Salon", BusinessType.SALON))
+                    .tenantId();
+
+            MvcResult created = mockMvc.perform(post("/api/tenants/{tenantId}/invitations", tenantId)
+                            .with(authentication(localAuth(owner, true)))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"onb-emp@businessos.io\",\"role\":\"STAFF\"}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            String invitationId = objectMapper.readTree(created.getResponse().getContentAsString())
+                    .get("invitationId").asText();
+
+            mockMvc.perform(get("/api/invitations/pending")
+                            .with(authentication(localAuth(invitee, false))))
+                    .andExpect(jsonPath("$", hasSize(0)));
+            mockMvc.perform(get("/api/invitations/pending")
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(jsonPath("$", hasSize(1)))
+                    .andExpect(jsonPath("$[0].tenantName").value("Onboard Salon"));
+
+            mockMvc.perform(post("/api/invitations/{id}/accept", invitationId)
+                            .with(authentication(localAuth(other, true)))
+                            .with(csrf()))
+                    .andExpect(status().isNotFound());
+            mockMvc.perform(post("/api/invitations/{id}/accept", invitationId)
+                            .with(authentication(localAuth(invitee, false)))
+                            .with(csrf()))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/invitations/{id}/accept", invitationId)
+                            .with(authentication(localAuth(invitee, true)))
+                            .with(csrf()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.workspace.role").value("STAFF"));
+            mockMvc.perform(get("/api/invitations/pending")
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(jsonPath("$", hasSize(0)));
+        } finally {
+            cleanupTenantsAndUsers(listOfNullable(tenantId, null), userIds);
+        }
+    }
+
     private static List<UUID> listOfNullable(UUID a, UUID b) {
         List<UUID> ids = new ArrayList<>();
         if (a != null) {

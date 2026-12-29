@@ -121,6 +121,12 @@ class LeadGenerateIntegrationTests {
         assertThat(detail.get("items")).hasSize(3);
         assertThat(detail.get("items").toString()).contains("Bought");
         send(a, get(memberPath, tenantId), null, 403);
+
+        // Employees see their own days, and only theirs.
+        assertThat(send(a, get(LEADS + "/history", tenantId), null, 200).get("items")).hasSize(3);
+        assertThat(send(b, get(LEADS + "/history", tenantId), null, 200).get("items")).hasSize(2);
+        assertThat(send(a, get(LEADS + "/history?date=2020-01-01", tenantId), null, 200).get("items"))
+                .isEmpty();
     }
 
     private UUID addStaff(UUID tenantId, AppUser user) {

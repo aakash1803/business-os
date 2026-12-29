@@ -71,3 +71,20 @@ export function employeeProgressQueryOptions(
     retry: shouldRetryQuery,
   });
 }
+
+/** The signed-in employee's own list for a day. */
+export function myHistoryQueryOptions(
+  userSub: string | null | undefined,
+  tenantId: string,
+  date: string,
+) {
+  return queryOptions({
+    queryKey: [...leadKeys.all(userSub, tenantId), 'history', date] as const,
+    queryFn: () =>
+      apiFetch<EmployeeProgress>(
+        `/api/tenants/${encodeURIComponent(tenantId)}/leads/history${onDate(date)}`,
+      ),
+    enabled: Boolean(userSub),
+    retry: shouldRetryQuery,
+  });
+}

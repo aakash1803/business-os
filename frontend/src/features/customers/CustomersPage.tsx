@@ -40,6 +40,7 @@ import {
   formatTenantRole,
   retryWorkspaceQuery,
 } from '@/features/workspaces/workspace-state';
+import { StatusBadge } from '@/features/leads/StatusBadge';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 import { updateCustomerStatus } from '@/services/customer-service';
@@ -469,7 +470,7 @@ function CustomersWorkspaceView({
                           {customer.addedBy ?? '—'}
                         </td>
                         <td className="px-4 py-3 text-muted-foreground">
-                          {customer.leadStatus ? formatLeadStatus(customer.leadStatus) : '—'}
+                          {customer.leadStatus ? <StatusBadge status={customer.leadStatus} /> : '—'}
                         </td>
                         <td className="px-4 py-3">
                           <Badge

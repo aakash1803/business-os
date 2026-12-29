@@ -1,14 +1,12 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import {
   assignLeads,
   generateLists,
-  formatLeadStatus,
   importLeads,
   leadAssigneesQueryOptions,
   leadKeys,
@@ -17,6 +15,7 @@ import {
 } from '@/features/leads/lead-api';
 import { LeadLimitsCard } from '@/features/leads/LeadLimitsCard';
 import { readLeadFile } from '@/features/leads/lead-file';
+import { StatusBadge } from '@/features/leads/StatusBadge';
 import { getErrorMessage } from '@/lib/errors';
 
 const INPUT = 'h-9 rounded-md border border-input bg-background px-3 text-sm';
@@ -215,7 +214,7 @@ function LeadsView({
                         </a>
                       </td>
                       <td className="py-3 pr-4">
-                        <Badge variant="outline">{formatLeadStatus(lead.status)}</Badge>
+                        <StatusBadge status={lead.status} />
                       </td>
                       {isOwner && (
                         <td className="py-3 pr-4 text-muted-foreground">

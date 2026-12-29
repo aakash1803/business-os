@@ -1,19 +1,22 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PhoneCall } from 'lucide-react';
+import { ChevronRight, Phone, PhoneCall } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import {
   addAdLead,
-  formatLeadStatus,
   leadKeys,
   todayQueryOptions,
   type TodayList,
+  formatLeadStatus,
 } from '@/features/leads/lead-api';
+import { ProgressBar } from '@/features/leads/ProgressBar';
+import { StatusBadge } from '@/features/leads/StatusBadge';
 import { getErrorMessage } from '@/lib/errors';
+import { cn } from '@/lib/utils';
 
 const KIND_LABELS: Record<TodayList['items'][number]['kind'], string> = {
   FOLLOW_UP: 'Follow-up',
@@ -43,6 +46,7 @@ export function CallsCard({
           <div className="text-xl font-semibold">
             {list ? `${list.done} of ${list.total} done` : "Today's calls"}
           </div>
+          {list && list.total > 0 && <ProgressBar done={list.done} total={list.total} />}
           <CardDescription>
             {list && list.total === 0 ? 'No list yet.' : 'Open your call list.'}
           </CardDescription>
@@ -77,10 +81,10 @@ function TodayView({ tenantId, userSub }: { tenantId: string; userSub: string | 
   const query = useQuery(todayQueryOptions(userSub, tenantId));
   const list = query.data;
   const items = list?.items.filter((item) => (item.state === 'DONE') === showDone) ?? [];
+  const next = list?.items.find((item) => item.state === 'PENDING');
 
   return (
     <div className="space-y-4">
-      <AdLeadCard tenantId={tenantId} userSub={userSub} />
       <Card>
         <CardHeader className="space-y-3">
           <div className="space-y-1.5">
@@ -89,12 +93,28 @@ function TodayView({ tenantId, userSub }: { tenantId: string; userSub: string | 
               {list ? `${list.done} of ${list.total} done` : 'Loading...'}
             </CardDescription>
           </div>
-          <div className="flex gap-2">
+          {list && list.total > 0 && <ProgressBar done={list.done} total={list.total} />}
+          {next && (
+            <Link
+              to={`/workspaces/${tenantId}/leads/${next.lead.id}`}
+              className={cn(buttonVariants(), 'h-12 w-full text-base')}
+            >
+              <Phone className="h-5 w-5" aria-hidden="true" />
+              {list?.done ? 'Continue calling' : 'Start calling'}
+            </Link>
+          )}
+          <Link
+            to={`/workspaces/${tenantId}/history`}
+            className="block text-sm font-medium text-primary underline-offset-4 hover:underline"
+          >
+            See past days
+          </Link>
+          <div className="grid grid-cols-2 gap-2">
             {[false, true].map((done) => (
               <Button
                 key={String(done)}
                 type="button"
-                size="sm"
+                className="h-10"
                 variant={showDone === done ? 'default' : 'outline'}
                 aria-pressed={showDone === done}
                 onClick={() => setShowDone(done)}
@@ -123,13 +143,22 @@ function TodayView({ tenantId, userSub }: { tenantId: string; userSub: string | 
                 <li key={lead.id}>
                   <Link
                     to={`/workspaces/${tenantId}/leads/${lead.id}`}
-                    className="flex items-center justify-between gap-3 py-3 hover:bg-secondary/40"
+                    className="flex min-h-16 items-center justify-between gap-3 py-3 hover:bg-secondary/40"
                   >
-                    <span className="font-medium">{lead.phone}</span>
-                    <span className="flex flex-wrap justify-end gap-2">
-                      <Badge variant="secondary">{KIND_LABELS[kind]}</Badge>
-                      <Badge variant="outline">{formatLeadStatus(lead.status)}</Badge>
+                    <span className="space-y-1.5">
+                      <span className="block text-base font-semibold">{lead.phone}</span>
+                      <span className="flex flex-wrap gap-2">
+                        {/* Left out when the status already says the same. */}
+                        {KIND_LABELS[kind] !== formatLeadStatus(lead.status) && (
+                          <Badge variant="secondary">{KIND_LABELS[kind]}</Badge>
+                        )}
+                        <StatusBadge status={lead.status} />
+                      </span>
                     </span>
+                    <ChevronRight
+                      className="h-5 w-5 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
                   </Link>
                 </li>
               ))}
@@ -137,6 +166,7 @@ function TodayView({ tenantId, userSub }: { tenantId: string; userSub: string | 
           )}
         </CardContent>
       </Card>
+      <AdLeadCard tenantId={tenantId} userSub={userSub} />
     </div>
   );
 }

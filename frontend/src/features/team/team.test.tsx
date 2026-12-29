@@ -33,7 +33,7 @@ import {
   teamMemberQueryOptions,
 } from '@/features/team/team-query';
 import { myAttendanceQueryOptions } from '@/features/attendance/attendance-api';
-import { leadListQueryOptions, todayQueryOptions } from '@/features/leads/lead-api';
+import { leadListQueryOptions, todayQueryOptions, nextPendingLead, type TodayList } from '@/features/leads/lead-api';
 import { phoneCells } from '@/features/leads/lead-file';
 import { TeamProgressPage } from '@/features/leads/ProgressPages';
 import { teamProgressQueryOptions } from '@/features/leads/progress-api';
@@ -555,6 +555,9 @@ describe('team management UI, invitation links & token preservation', () => {
     );
 
     assert.match(html, /12 of 37 done/);
+    assert.match(html, /role="progressbar"/);
+    assert.match(html, /Continue calling/);
+    assert.match(html, /See past days/);
     assert.match(html, /\+919876500001/);
     assert.match(html, />Follow-up</);
     assert.match(html, /leads\/lead-1/);
@@ -603,6 +606,21 @@ describe('team management UI, invitation links & token preservation', () => {
     assert.match(html, /No answer/);
     assert.match(html, /9:05/);
     assert.doesNotMatch(render('STAFF'), /Ravi Shah/);
+  });
+
+  it('moves on to the next lead still to call, going round the list', () => {
+    const item = (id: string, state: 'PENDING' | 'DONE') =>
+      ({ state, lead: { id } }) as TodayList['items'][number];
+    const list = {
+      date: '2026-12-30',
+      total: 3,
+      done: 1,
+      items: [item('a', 'PENDING'), item('b', 'DONE'), item('c', 'PENDING')],
+    };
+
+    assert.equal(nextPendingLead(list, 'a'), 'c');
+    assert.equal(nextPendingLead(list, 'c'), 'a');
+    assert.equal(nextPendingLead({ ...list, items: [item('a', 'DONE')] }, 'a'), null);
   });
 
   it('disables invitations query for MANAGER and STAFF and scopes team caches by tenant and user', () => {

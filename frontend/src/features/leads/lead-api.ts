@@ -234,6 +234,15 @@ export function addAdLead(tenantId: string, phone: string): Promise<Lead> {
 }
 
 export function formatLeadStatus(status: LeadStatus | CallOutcome): string {
-  const words = status.toLowerCase().replace(/_/g, ' ');
+  const words = status.toLowerCase().replace('follow_up', 'follow-up').replace(/_/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The next lead still to call after this one, going round to the top of the list. */
+export function nextPendingLead(list: TodayList, currentId: string): string | null {
+  const at = list.items.findIndex((item) => item.lead.id === currentId);
+  const fromHere = [...list.items.slice(at + 1), ...list.items.slice(0, at + 1)];
+  return (
+    fromHere.find((item) => item.state === 'PENDING' && item.lead.id !== currentId)?.lead.id ?? null
+  );
 }

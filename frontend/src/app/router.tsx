@@ -4,7 +4,7 @@ import { AppLayout } from '@/components/layout/AppLayout';
 import { AttendancePage } from '@/features/attendance/AttendancePage';
 import { MyAttendancePage } from '@/features/attendance/MyAttendancePage';
 import { LeadDetailPage } from '@/features/leads/LeadDetailPage';
-import { EmployeeProgressPage, TeamProgressPage } from '@/features/leads/ProgressPages';
+import { EmployeeProgressPage, MyHistoryPage, TeamProgressPage } from '@/features/leads/ProgressPages';
 import { TodayPage } from '@/features/leads/TodayPage';
 import { LeadsPage } from '@/features/leads/LeadsPage';
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -58,6 +58,7 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/today" element={featureFlags.leads ? <TodayPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/progress" element={featureFlags.leads ? <TeamProgressPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/progress/:membershipId" element={featureFlags.leads ? <EmployeeProgressPage /> : backToDashboard} />
+            <Route path="/workspaces/:tenantId/history" element={featureFlags.leads ? <MyHistoryPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/profile" element={<ProfilePage />} />
             <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
             <Route path="/workspaces/:tenantId/team/:membershipId" element={<TeamMemberPage />} />

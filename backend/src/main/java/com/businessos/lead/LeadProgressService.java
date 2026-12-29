@@ -101,6 +101,21 @@ public class LeadProgressService {
         TenantMembership member = membershipRepository.findByIdAndTenantId(membershipId, tenantId)
                 .filter(found -> found.getRole() != TenantRole.OWNER)
                 .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
+        return listOf(member, day);
+    }
+
+    /** The signed-in employee's own list for a day. */
+    @Transactional(readOnly = true)
+    public EmployeeProgressResponse mine(UUID userId, UUID tenantId, LocalDate requested) {
+        tenantService.requireActiveMembership(userId, tenantId);
+        TenantMembership member = membershipRepository.findByTenantIdAndUserId(tenantId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
+        return listOf(member, dayOf(tenantId, requested));
+    }
+
+    private EmployeeProgressResponse listOf(TenantMembership member, Day day) {
+        UUID tenantId = member.getTenantId();
+        UUID membershipId = member.getId();
         List<LeadTask> tasks = taskRepository
                 .findAllByTenantIdAndMembershipIdAndDueDate(tenantId, membershipId, day.date())
                 .stream()
@@ -141,6 +156,10 @@ public class LeadProgressService {
 
     private Day day(UUID userId, UUID tenantId, LocalDate requested) {
         tenantService.requireActiveMembershipWithRoles(userId, tenantId, EnumSet.of(TenantRole.OWNER));
+        return dayOf(tenantId, requested);
+    }
+
+    private Day dayOf(UUID tenantId, LocalDate requested) {
         ZoneId zone = clock.zoneOf(tenantId);
         LocalDate today = LocalDate.now(zone);
         LocalDate date = Objects.requireNonNullElse(requested, today);

@@ -121,6 +121,16 @@ public class LeadController {
                 AuthenticatedUserPrincipal.requireUserId(principal), tenantId, membershipId, date);
     }
 
+    @GetMapping("/history")
+    public EmployeeProgressResponse myHistory(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate date) {
+        return progressService.mine(
+                AuthenticatedUserPrincipal.requireUserId(principal), tenantId, date);
+    }
+
     @GetMapping("/limits")
     public LeadLimits limits(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,

@@ -21,6 +21,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { BottomNav } from '@/components/layout/BottomNav';
 import { Button } from '@/components/ui/button';
 import { CheckInBar } from '@/features/attendance/CheckInBar';
 import { useAuth } from '@/features/auth/useAuth';
@@ -183,6 +184,8 @@ export function AppLayout() {
         ]
       : [workspacesNavItem];
 
+  const showBottomNav =
+    featureFlags.leads && activeWorkspace !== null && activeWorkspace.role !== 'OWNER';
   const headerTitle = activeWorkspace !== null ? activeWorkspace.name : 'Workspaces';
   // Profiles belong to a business; outside one, only a person's single business can be meant.
   const profileWorkspace = activeWorkspace ?? (workspaces.length === 1 ? workspaces[0] : null);
@@ -376,7 +379,13 @@ export function AppLayout() {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 md:px-6 md:py-8 lg:px-8">
+        <main
+          className={cn(
+            'flex-1 px-4 py-6 md:px-6 md:py-8 lg:px-8',
+            // Room for the bottom menu.
+            showBottomNav && 'pb-24 md:pb-24 lg:pb-8',
+          )}
+        >
           <div className="mx-auto w-full max-w-6xl space-y-4">
             {logoutError !== null && (
               <div
@@ -410,6 +419,10 @@ export function AppLayout() {
           </div>
         </main>
       </div>
+
+      {showBottomNav && activeWorkspace !== null && (
+        <BottomNav tenantId={activeWorkspace.tenantId} onMore={() => setMobileMenuOpen(true)} />
+      )}
     </div>
   );
 }

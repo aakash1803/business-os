@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, MessageCircle, Phone } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,12 +10,17 @@ import {
   formatLeadStatus,
   leadKeys,
   leadQueryOptions,
+  nextPendingLead,
   recordCall,
+  todayQueryOptions,
   type CallOutcome,
   type LeadStatus,
 } from '@/features/leads/lead-api';
 import { LeadHistoryCard } from '@/features/leads/LeadHistoryCard';
+import { ProgressBar } from '@/features/leads/ProgressBar';
+import { StatusBadge } from '@/features/leads/StatusBadge';
 import { getErrorMessage } from '@/lib/errors';
+import { cn } from '@/lib/utils';
 
 const OUTCOMES: CallOutcome[] = [
   'CONNECTED',
@@ -69,6 +74,12 @@ function LeadView({
 }) {
   const query = useQuery(leadQueryOptions(userSub, tenantId, leadId));
   const lead = query.data;
+  // Where this lead sits in the day's list. Owners have no list of their own.
+  const today = useQuery({
+    ...todayQueryOptions(userSub, tenantId),
+    enabled: Boolean(userSub) && !isOwner,
+  }).data;
+  const position = today?.items.findIndex((item) => item.lead.id === leadId) ?? -1;
   const back = isOwner ? 'leads' : 'today';
 
   return (
@@ -91,11 +102,22 @@ function LeadView({
         </p>
       ) : (
         <>
+          {today && position >= 0 && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-sm text-muted-foreground">
+                <span>
+                  Lead {position + 1} of {today.total}
+                </span>
+                <span>{today.done} done</span>
+              </div>
+              <ProgressBar done={today.done} total={today.total} />
+            </div>
+          )}
           <Card>
             <CardContent className="space-y-3 pt-6">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-semibold">{lead.phone}</h1>
-                <Badge variant="outline">{formatLeadStatus(lead.status)}</Badge>
+                <StatusBadge status={lead.status} />
                 {lead.needsReview && <Badge variant="secondary">Needs owner review</Badge>}
               </div>
               <p className="text-sm text-muted-foreground">
@@ -104,30 +126,38 @@ function LeadView({
                   : 'No next call planned'}
                 {lead.unansweredAttempts > 0 && ` · Unanswered: ${lead.unansweredAttempts}`}
               </p>
-              <div className="flex flex-wrap gap-2">
-                <a href={`tel:${lead.phone}`} className={buttonVariants({ size: 'sm' })}>
-                  <Phone className="h-4 w-4" aria-hidden="true" />
+              <div className="grid grid-cols-2 gap-2">
+                <a
+                  href={`tel:${lead.phone}`}
+                  className={cn(buttonVariants(), 'h-14 text-base')}
+                >
+                  <Phone className="h-5 w-5" aria-hidden="true" />
                   Call
                 </a>
                 <a
                   href={`https://wa.me/${lead.phone.replace('+', '')}`}
                   target="_blank"
                   rel="noreferrer"
-                  className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                  className={cn(buttonVariants({ variant: 'outline' }), 'h-14 text-base')}
                 >
-                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <MessageCircle className="h-5 w-5" aria-hidden="true" />
                   WhatsApp
                 </a>
-                <Link
-                  to={`/workspaces/${tenantId}/customers/${lead.customerId}`}
-                  className={buttonVariants({ size: 'sm', variant: 'ghost' })}
-                >
-                  Customer details
-                </Link>
               </div>
+              <Link
+                to={`/workspaces/${tenantId}/customers/${lead.customerId}`}
+                className="inline-block text-sm font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Customer details
+              </Link>
             </CardContent>
           </Card>
-          <CallForm tenantId={tenantId} leadId={leadId} userSub={userSub} />
+          <CallForm
+            tenantId={tenantId}
+            leadId={leadId}
+            userSub={userSub}
+            goToNext={position >= 0}
+          />
           <LeadHistoryCard tenantId={tenantId} customerId={lead.customerId} userSub={userSub} />
         </>
       )}
@@ -139,12 +169,16 @@ function CallForm({
   tenantId,
   leadId,
   userSub,
+  goToNext,
 }: {
   tenantId: string;
   leadId: string;
   userSub: string | undefined;
+  /** Open the next lead on today's list after saving. */
+  goToNext: boolean;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [outcome, setOutcome] = useState<CallOutcome | ''>('');
   const [status, setStatus] = useState<LeadStatus | ''>('');
   const [followUpDate, setFollowUpDate] = useState('');
@@ -165,12 +199,22 @@ function CallForm({
         followUpDate: (needsDate || mayRetry) && followUpDate ? followUpDate : null,
         note: note.trim() || null,
       }),
-    onSuccess: () => {
+    onSuccess: async () => {
       setOutcome('');
       setStatus('');
       setFollowUpDate('');
       setNote('');
-      return queryClient.invalidateQueries({ queryKey: leadKeys.all(userSub, tenantId) });
+      await queryClient.invalidateQueries({ queryKey: leadKeys.all(userSub, tenantId) });
+      if (!goToNext) {
+        return;
+      }
+      // The call is saved; if the list cannot be read, going back to it shows why.
+      const list = await queryClient
+        .fetchQuery({ ...todayQueryOptions(userSub, tenantId), staleTime: 0 })
+        .catch(() => null);
+      const next = list ? nextPendingLead(list, leadId) : null;
+      navigate(`/workspaces/${tenantId}/${next ? `leads/${next}` : 'today'}`, { replace: true });
+      window.scrollTo(0, 0);
     },
   });
 
@@ -188,12 +232,12 @@ function CallForm({
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Outcome">
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Outcome">
             {OUTCOMES.map((option) => (
               <Button
                 key={option}
                 type="button"
-                size="sm"
+                className="h-12"
                 variant={outcome === option ? 'default' : 'outline'}
                 aria-pressed={outcome === option}
                 onClick={() => {
@@ -211,7 +255,7 @@ function CallForm({
               <select
                 value={status}
                 onChange={(event) => setStatus(event.target.value as LeadStatus)}
-                className={`${INPUT} h-9`}
+                className={`${INPUT} h-11`}
               >
                 <option value="">Choose...</option>
                 {CONNECTED_STATUSES.map((option) => (
@@ -230,7 +274,7 @@ function CallForm({
                 min={tomorrow}
                 value={followUpDate}
                 onChange={(event) => setFollowUpDate(event.target.value)}
-                className={`${INPUT} h-9`}
+                className={`${INPUT} h-11`}
               />
             </label>
           )}
@@ -254,9 +298,16 @@ function CallForm({
               Call saved.
             </p>
           )}
-          <Button type="submit" className="w-full" disabled={!ready || save.isPending}>
-            {save.isPending ? 'Saving...' : 'Save call'}
-          </Button>
+          {/* Once it can be pressed, it stays within reach of a thumb, above the bottom menu. */}
+          <div className={cn(ready && 'sticky bottom-20 lg:static')}>
+            <Button
+              type="submit"
+              className="h-12 w-full text-base"
+              disabled={!ready || save.isPending}
+            >
+              {save.isPending ? 'Saving...' : goToNext ? 'Save and next' : 'Save call'}
+            </Button>
+          </div>
         </form>
       </CardContent>
     </Card>

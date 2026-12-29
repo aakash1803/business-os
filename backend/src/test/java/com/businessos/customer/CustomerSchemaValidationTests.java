@@ -7,13 +7,9 @@ import com.businessos.tenant.Tenant;
 import com.businessos.tenant.TenantRepository;
 import com.businessos.tenant.TenantStatus;
 import jakarta.persistence.EntityManager;
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.util.UUID;
 import org.hibernate.Hibernate;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -25,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @SpringBootTest
 @ActiveProfiles("integration")
-@EnabledIf("isLocalPostgresAvailable")
 class CustomerSchemaValidationTests {
 
     @Autowired
@@ -48,15 +43,6 @@ class CustomerSchemaValidationTests {
 
     @Autowired
     private EntityManager entityManager;
-
-    static boolean isLocalPostgresAvailable() {
-        try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress("localhost", 5433), 500);
-            return true;
-        } catch (IOException ex) {
-            return false;
-        }
-    }
 
     @Test
     @Transactional

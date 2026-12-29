@@ -26,9 +26,6 @@ import com.businessos.user.AppUser;
 import com.businessos.user.AppUserRepository;
 import com.businessos.user.AppUserStatus;
 import jakarta.persistence.EntityManager;
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -43,7 +40,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
@@ -58,7 +54,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @SpringBootTest
 @ActiveProfiles("integration")
-@EnabledIf("isLocalPostgresAvailable")
 class OperatingConfigurationServiceIntegrationTests {
 
     @Autowired
@@ -84,15 +79,6 @@ class OperatingConfigurationServiceIntegrationTests {
 
     @Autowired
     private EntityManager entityManager;
-
-    static boolean isLocalPostgresAvailable() {
-        try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress("localhost", 5433), 500);
-            return true;
-        } catch (IOException ex) {
-            return false;
-        }
-    }
 
     @Test
     @Transactional

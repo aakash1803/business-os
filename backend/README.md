@@ -47,7 +47,7 @@ Other Cognito/CORS variables have local defaults in `application-local.yml` and 
 
 ## 3. Run Tests
 
-Run the test suite independently from the `backend/` directory (uses the `test` profile with offline OAuth2 stubs):
+Run the test suite independently from the `backend/` directory (OAuth2 is stubbed offline). Docker must be running: integration tests start their own temporary PostgreSQL container and never touch the development database.
 
 ```bash
 mvn test

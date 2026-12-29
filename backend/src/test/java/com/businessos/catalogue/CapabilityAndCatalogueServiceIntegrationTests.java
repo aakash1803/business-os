@@ -24,16 +24,12 @@ import com.businessos.user.AppUser;
 import com.businessos.user.AppUserRepository;
 import com.businessos.user.AppUserStatus;
 import jakarta.persistence.EntityManager;
-import java.io.IOException;
 import java.math.BigDecimal;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
@@ -50,7 +46,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @SpringBootTest
 @ActiveProfiles("integration")
-@EnabledIf("isLocalPostgresAvailable")
 class CapabilityAndCatalogueServiceIntegrationTests {
 
     @Autowired
@@ -79,15 +74,6 @@ class CapabilityAndCatalogueServiceIntegrationTests {
 
     @Autowired
     private EntityManager entityManager;
-
-    static boolean isLocalPostgresAvailable() {
-        try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress("localhost", 5433), 500);
-            return true;
-        } catch (IOException ex) {
-            return false;
-        }
-    }
 
     @Test
     @Transactional

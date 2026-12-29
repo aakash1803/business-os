@@ -1,9 +1,9 @@
 spring:
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5433/business_os}
-    username: ${SPRING_DATASOURCE_USERNAME:business_os}
-    password: ${SPRING_DATASOURCE_PASSWORD:business_os}
-    driver-class-name: org.postgresql.Driver
+    # A throwaway PostgreSQL container, created for the test run and removed afterwards (needs
+    # Docker). Deliberately not overridable from the environment: tests delete data.
+    url: jdbc:tc:postgresql:16-alpine:///business_os_test
+    driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
   jpa:
     open-in-view: false
     hibernate:

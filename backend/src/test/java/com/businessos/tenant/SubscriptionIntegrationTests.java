@@ -8,12 +8,8 @@ import com.businessos.common.ConflictException;
 import com.businessos.user.AppUser;
 import com.businessos.user.AppUserRepository;
 import com.businessos.user.AppUserStatus;
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
@@ -23,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 /** Runs with the subscription rule on. Every test rolls back, so no data is left or removed. */
 @SpringBootTest(properties = "app.billing.required=true")
 @ActiveProfiles("integration")
-@EnabledIf("isLocalPostgresAvailable")
 @Transactional
 class SubscriptionIntegrationTests {
 
@@ -32,15 +27,6 @@ class SubscriptionIntegrationTests {
     @Autowired private TenantMembershipRepository tenantMembershipRepository;
     @Autowired private TenantService tenantService;
     @Autowired private SubscriptionService subscriptionService;
-
-    static boolean isLocalPostgresAvailable() {
-        try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress("localhost", 5433), 500);
-            return true;
-        } catch (IOException ex) {
-            return false;
-        }
-    }
 
     @Test
     void referralCodePaysForExactlyOneBusinessAndWorksOncePerPerson() {

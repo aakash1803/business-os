@@ -17,15 +17,11 @@ import com.businessos.user.AppUserStatus;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -47,7 +43,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("integration")
-@EnabledIf("isPostgresReachable")
 class TenantTeamApiIntegrationTests {
 
     @Autowired
@@ -76,15 +71,6 @@ class TenantTeamApiIntegrationTests {
 
     @Autowired
     private EntityManager entityManager;
-
-    static boolean isPostgresReachable() {
-        try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress("localhost", 5433), 500);
-            return true;
-        } catch (IOException ex) {
-            return false;
-        }
-    }
 
     @Test
     void fullInvitationInspectionAcceptanceRevocationAndRolePermissionsEndToEnd() throws Exception {

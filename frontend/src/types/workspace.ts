@@ -15,11 +15,29 @@ export interface WorkspaceListResponse {
   workspaces: WorkspaceSummary[];
   hasUnusedSubscription?: boolean;
   inactiveTenantIds?: string[];
+  pendingOnboardingTenantIds?: string[];
 }
 
 export interface CreateWorkspaceRequest {
   name: string;
-  businessType: BusinessType;
+  ownerName: string;
+  mobileNumber: string;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  gstNumber?: string;
+  panNumber?: string;
+  aadhaarNumber?: string;
+}
+
+export interface CompleteOnboardingRequest {
+  firstName: string;
+  lastName: string;
+  address: string;
+  city: string;
+  state: string;
+  phone: string;
 }
 
 export interface TenantProfile {

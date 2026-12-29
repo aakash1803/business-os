@@ -562,9 +562,9 @@ describe('M10 Phase 5: Business Capabilities and Catalogue', () => {
     );
   });
 
-  it('renders Capabilities page with OWNER/ADMIN controls vs MANAGER/STAFF read-only restrictions', () => {
+  it('renders Capabilities page with OWNER controls, and nothing for other roles', () => {
     assert.equal(canManageCapabilities('OWNER'), true);
-    assert.equal(canManageCapabilities('ADMIN'), true);
+    assert.equal(canManageCapabilities('ADMIN'), false);
     assert.equal(canManageCapabilities('MANAGER'), false);
     assert.equal(canManageCapabilities('STAFF'), false);
 
@@ -583,8 +583,8 @@ describe('M10 Phase 5: Business Capabilities and Catalogue', () => {
     assert.match(ownerDisabledHtml, new RegExp(`/workspaces/${TENANT_A}/capabilities`));
     assert.doesNotMatch(ownerDisabledHtml, new RegExp(`href="/workspaces/${TENANT_A}/catalogue"`));
 
-    // ADMIN with enabled capability sees Disable button + Open Catalogue + nav link
-    const adminEnabledClient = seedWorkspaceClient('ADMIN', CAPABILITIES_ENABLED);
+    // OWNER with enabled capability sees Disable button + Open Catalogue + nav link
+    const adminEnabledClient = seedWorkspaceClient('OWNER', CAPABILITIES_ENABLED);
     const adminEnabledHtml = renderWithLayout(
       adminEnabledClient,
       `/workspaces/${TENANT_A}/capabilities`,
@@ -594,12 +594,12 @@ describe('M10 Phase 5: Business Capabilities and Catalogue', () => {
     assert.match(adminEnabledHtml, /Open Catalogue/);
     assert.match(adminEnabledHtml, new RegExp(`href="/workspaces/${TENANT_A}/catalogue"`));
 
-    // MANAGER and STAFF see read-only notice and NO toggle button
-    for (const role of ['MANAGER', 'STAFF'] as const) {
-      const readOnlyClient = seedWorkspaceClient(role, CAPABILITIES_ENABLED);
-      const html = renderWithLayout(readOnlyClient, `/workspaces/${TENANT_A}/capabilities`);
-      assert.match(html, /Read-only view/);
-      assert.doesNotMatch(html, /Enable capability|Disable capability/);
+    // Everyone else gets neither the page nor the link
+    for (const role of ['ADMIN', 'MANAGER', 'STAFF'] as const) {
+      const client = seedWorkspaceClient(role, CAPABILITIES_ENABLED);
+      const html = renderWithLayout(client, `/workspaces/${TENANT_A}/capabilities`);
+      assert.doesNotMatch(html, /Business Capabilities|Enable capability|Disable capability/);
+      assert.doesNotMatch(html, new RegExp(`/workspaces/${TENANT_A}/(capabilities|settings)`));
     }
   });
 

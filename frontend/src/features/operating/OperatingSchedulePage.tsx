@@ -1,11 +1,9 @@
-import { Lock } from 'lucide-react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import { ScheduleExceptionsSection } from '@/features/operating/ScheduleExceptionsSection';
 import { WeeklyScheduleSection } from '@/features/operating/WeeklyScheduleSection';
 import {
-  canManageTenantSettings,
   formatBusinessType,
   formatTenantRole,
 } from '@/features/workspaces/workspace-state';
@@ -20,7 +18,9 @@ export function OperatingSchedulePage() {
       errorTitle="Unable to load operating schedule"
     >
       {(context, { userSub, refreshUser }) => {
-        const canEdit = canManageTenantSettings(context.role);
+        if (context.role !== 'OWNER') {
+          return <Navigate to={`/workspaces/${context.tenantId}`} replace />;
+        }
 
         return (
           <div className="space-y-6">
@@ -40,27 +40,17 @@ export function OperatingSchedulePage() {
               </div>
             </div>
 
-            {!canEdit ? (
-              <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                <span>
-                  Read-only access: only workspace owners and admins can edit weekly operating
-                  hours or schedule exceptions.
-                </span>
-              </div>
-            ) : null}
-
             <WeeklyScheduleSection
               tenantId={context.tenantId}
               userSub={userSub}
-              canEdit={canEdit}
+              canEdit
               refreshUser={refreshUser}
             />
 
             <ScheduleExceptionsSection
               tenantId={context.tenantId}
               userSub={userSub}
-              canEdit={canEdit}
+              canEdit
               refreshUser={refreshUser}
             />
           </div>

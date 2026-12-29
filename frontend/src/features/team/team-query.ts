@@ -108,9 +108,8 @@ export function invalidateAfterInvitationAcceptance(
   userSub: string | undefined,
   tenantId: string,
 ): void {
-  void queryClient.invalidateQueries({
-    queryKey: workspacesQueryOptions(userSub).queryKey,
-  });
+  // Removed, not just marked stale: the old list does not know that onboarding is now pending.
+  queryClient.removeQueries({ queryKey: workspacesQueryOptions(userSub).queryKey });
   void queryClient.invalidateQueries({
     queryKey: tenantContextQueryOptions(userSub, tenantId).queryKey,
   });

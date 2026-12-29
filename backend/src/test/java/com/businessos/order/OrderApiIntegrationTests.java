@@ -148,7 +148,7 @@ class OrderApiIntegrationTests {
 
             // Enable ORDERS only (CATALOGUE still disabled) -> read works (empty), create blocked (409)
             mockMvc.perform(put("/api/tenants/{tenantId}/capabilities/ORDERS", tenantAId)
-                            .with(authentication(localAuth(admin)))
+                            .with(authentication(localAuth(owner)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"enabled\":true}"))

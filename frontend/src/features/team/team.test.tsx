@@ -359,6 +359,32 @@ describe('team management UI, invitation links & token preservation', () => {
     ]);
   });
 
+  it('shows onboarding details, or that onboarding is not completed, when the server sends them', () => {
+    const client = createSettledClient();
+    seedTeamWorkspace(client, 'OWNER', {
+      members: [
+        {
+          ...SAMPLE_MEMBERS[0],
+          details: {
+            firstName: 'Ravi',
+            lastName: 'Shah',
+            address: '1 MG Road',
+            city: 'Surat',
+            state: 'Gujarat',
+            phone: '9876543210',
+          },
+        },
+        { ...SAMPLE_MEMBERS[1], onboardingPending: true },
+      ],
+      invitations: [],
+    });
+
+    const html = renderTeamRoute(client);
+    assert.match(html, /9876543210/);
+    assert.match(html, /1 MG Road, Surat, Gujarat/);
+    assert.match(html, /Onboarding not completed/);
+  });
+
   it('disables invitations query for MANAGER and STAFF and scopes team caches by tenant and user', () => {
     const staffInvOptions = tenantInvitationsQueryOptions(AUTH_USER.sub, TENANT_A, {}, false);
     assert.equal(staffInvOptions.enabled, false);
@@ -408,10 +434,8 @@ describe('team management UI, invitation links & token preservation', () => {
     );
 
     invalidateAfterInvitationAcceptance(client, AUTH_USER.sub, TENANT_A);
-    assert.equal(
-      client.getQueryState(workspacesQueryOptions(AUTH_USER.sub).queryKey)?.isInvalidated,
-      true,
-    );
+    // The stale business list is dropped, so it cannot skip the new employee past onboarding.
+    assert.equal(client.getQueryData(workspacesQueryOptions(AUTH_USER.sub).queryKey), undefined);
     assert.equal(
       client.getQueryState(tenantContextQueryOptions(AUTH_USER.sub, TENANT_A).queryKey)
         ?.isInvalidated,

@@ -26,6 +26,7 @@ class SubscriptionIntegrationTests {
     @Autowired private TenantRepository tenantRepository;
     @Autowired private TenantMembershipRepository tenantMembershipRepository;
     @Autowired private TenantService tenantService;
+    @Autowired private TenantProfileRepository tenantProfileRepository;
     @Autowired private SubscriptionService subscriptionService;
 
     @Test
@@ -89,6 +90,21 @@ class SubscriptionIntegrationTests {
 
         assertThat(own.role()).isEqualTo(TenantRole.OWNER);
         assertThat(tenantService.listWorkspaces(staff.getId()).workspaces()).hasSize(2);
+    }
+
+    @Test
+    void ownerDetailsAreSavedAndOnlyTheLastFourAadhaarDigitsAreKept() {
+        UUID userId = saveUser().getId();
+        subscriptionService.activate(userId, "DEVTRIQ18", null);
+
+        UUID tenantId = tenantService.createTenant(userId, new CreateTenantRequest(
+                "Detailed", null, "Asha", "9876543210", "1 MG Road", "Surat", "Gujarat",
+                "395003", " 24abcde1234f1z5 ", "", "123412341234")).tenantId();
+
+        TenantProfile profile = tenantProfileRepository.findByTenantId(tenantId).orElseThrow();
+        assertThat(profile.getGstNumber()).isEqualTo("24ABCDE1234F1Z5");
+        assertThat(profile.getPanNumber()).isNull();
+        assertThat(profile.getAadhaarLast4()).isEqualTo("1234");
     }
 
     private AppUser saveUser() {

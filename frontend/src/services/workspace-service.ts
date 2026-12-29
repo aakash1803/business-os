@@ -1,5 +1,6 @@
 import { apiFetch } from '@/services/api-client';
 import type {
+  CompleteOnboardingRequest,
   CreateWorkspaceRequest,
   TenantConfiguration,
   TenantContext,
@@ -24,10 +25,28 @@ export function activateSubscription(request: {
   });
 }
 
+export function completeEmployeeOnboarding(
+  tenantId: string,
+  details: CompleteOnboardingRequest,
+): Promise<void> {
+  return apiFetch<void>(`/api/tenants/${encodeURIComponent(tenantId)}/onboarding`, {
+    method: 'POST',
+    body: JSON.stringify(details),
+  });
+}
+
 export function createWorkspace(input: CreateWorkspaceRequest): Promise<WorkspaceSummary> {
   const payload: CreateWorkspaceRequest = {
+    ownerName: input.ownerName,
+    mobileNumber: input.mobileNumber,
+    address: input.address,
+    city: input.city,
+    state: input.state,
+    pincode: input.pincode,
+    gstNumber: input.gstNumber,
+    panNumber: input.panNumber,
+    aadhaarNumber: input.aadhaarNumber,
     name: input.name,
-    businessType: input.businessType,
   };
 
   return apiFetch<WorkspaceSummary>('/api/tenants', {

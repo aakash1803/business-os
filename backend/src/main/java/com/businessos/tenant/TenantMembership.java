@@ -62,6 +62,27 @@ public class TenantMembership extends BaseEntity {
     @Column(name = "status", nullable = false, length = 32)
     private TenantMembershipStatus status;
 
+    @Column(name = "onboarding_pending", nullable = false)
+    private boolean onboardingPending;
+
+    @Column(name = "first_name", length = 100)
+    private String firstName;
+
+    @Column(name = "last_name", length = 100)
+    private String lastName;
+
+    @Column(name = "address", length = 255)
+    private String address;
+
+    @Column(name = "city", length = 100)
+    private String city;
+
+    @Column(name = "state", length = 100)
+    private String state;
+
+    @Column(name = "phone", length = 10)
+    private String phone;
+
     protected TenantMembership() {}
 
     public TenantMembership(
@@ -107,5 +128,49 @@ public class TenantMembership extends BaseEntity {
 
     public void setStatus(TenantMembershipStatus status) {
         this.status = status;
+    }
+
+    /** An employee who has not yet given their details cannot use the business. */
+    public boolean isOnboardingPending() {
+        return onboardingPending && role != TenantRole.OWNER;
+    }
+
+    /** Asks for details on joining, unless this person already gave them to this business. */
+    void requireOnboarding() {
+        onboardingPending = firstName == null;
+    }
+
+    void completeOnboarding(CompleteOnboardingRequest details) {
+        firstName = details.firstName().trim();
+        lastName = details.lastName().trim();
+        address = details.address().trim();
+        city = details.city().trim();
+        state = details.state().trim();
+        phone = details.phone().trim();
+        onboardingPending = false;
+    }
+
+    public String getFirstName() {
+        return firstName;
+    }
+
+    public String getLastName() {
+        return lastName;
+    }
+
+    public String getAddress() {
+        return address;
+    }
+
+    public String getCity() {
+        return city;
+    }
+
+    public String getState() {
+        return state;
+    }
+
+    public String getPhone() {
+        return phone;
     }
 }

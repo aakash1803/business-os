@@ -102,7 +102,7 @@ class CapabilityAndCatalogueServiceUnitTests {
         doThrow(new AccessDeniedException("Insufficient tenant role permissions"))
                 .when(tenantService)
                 .requireActiveMembershipWithRoles(
-                        userId, tenantId, EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN));
+                        userId, tenantId, EnumSet.of(TenantRole.OWNER));
         assertThatThrownBy(() -> capabilityService.setCapabilityEnabled(
                 userId, tenantId, BusinessCapability.CATALOGUE, true))
                 .isInstanceOf(AccessDeniedException.class);

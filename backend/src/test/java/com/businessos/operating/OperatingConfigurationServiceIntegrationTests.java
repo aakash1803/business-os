@@ -225,11 +225,11 @@ class OperatingConfigurationServiceIntegrationTests {
         tenantMembershipRepository.saveAndFlush(new TenantMembership(
                 tenantEntityA, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
 
-        // OWNER and ADMIN can modify
+        // Only the OWNER can read or write
         operatingConfigurationService.replaceWeeklySchedule(
-                admin.getId(), tenantA, simpleWorkingWeek(LocalTime.of(9, 0), LocalTime.of(18, 0)));
+                owner.getId(), tenantA, simpleWorkingWeek(LocalTime.of(9, 0), LocalTime.of(18, 0)));
         var exceptionA = operatingConfigurationService.createException(
-                admin.getId(),
+                owner.getId(),
                 tenantA,
                 new ExceptionInput(
                         LocalDate.of(2026, 12, 25),
@@ -237,16 +237,16 @@ class OperatingConfigurationServiceIntegrationTests {
                         "Holiday",
                         List.of()));
 
-        // MANAGER and STAFF can read, but get AccessDeniedException on writes
-        for (AppUser readOnlyUser : List.of(manager, staff)) {
-            assertThat(operatingConfigurationService.getWeeklySchedule(readOnlyUser.getId(), tenantA).days())
-                    .hasSize(7);
-            assertThat(operatingConfigurationService.listExceptions(
+        for (AppUser readOnlyUser : List.of(admin, manager, staff)) {
+            assertThatThrownBy(() -> operatingConfigurationService.getWeeklySchedule(
+                    readOnlyUser.getId(), tenantA))
+                    .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> operatingConfigurationService.listExceptions(
                     readOnlyUser.getId(), tenantA, null, null))
-                    .hasSize(1);
-            assertThat(operatingConfigurationService.resolveEffectiveSchedule(
-                    readOnlyUser.getId(), tenantA, LocalDate.of(2026, 12, 25)).source())
-                    .isEqualTo(EffectiveResolutionSource.EXCEPTION_CLOSED);
+                    .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> operatingConfigurationService.resolveEffectiveSchedule(
+                    readOnlyUser.getId(), tenantA, LocalDate.of(2026, 12, 25)))
+                    .isInstanceOf(AccessDeniedException.class);
 
             assertThatThrownBy(() -> operatingConfigurationService.replaceWeeklySchedule(
                     readOnlyUser.getId(),

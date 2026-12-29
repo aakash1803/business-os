@@ -15,7 +15,19 @@ public record TenantMemberResponse(
         TenantRole role,
         TenantMembershipStatus status,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        // Both are null unless the owner is asking.
+        Boolean onboardingPending,
+        Details details) {
+
+    /** What an employee entered during onboarding. */
+    public record Details(
+            String firstName,
+            String lastName,
+            String address,
+            String city,
+            String state,
+            String phone) {}
 
     public static TenantMemberResponse from(TenantTeamService.TenantMemberResult result) {
         return new TenantMemberResponse(
@@ -27,6 +39,8 @@ public record TenantMemberResponse(
                 result.role(),
                 result.status(),
                 result.createdAt(),
-                result.updatedAt());
+                result.updatedAt(),
+                result.onboardingPending(),
+                result.details());
     }
 }

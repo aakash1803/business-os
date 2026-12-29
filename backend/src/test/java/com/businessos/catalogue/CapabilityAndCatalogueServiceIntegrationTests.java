@@ -113,7 +113,7 @@ class CapabilityAndCatalogueServiceIntegrationTests {
                 .isInstanceOf(AccessDeniedException.class);
 
         assertThat(capabilityService.setCapabilityEnabled(
-                admin.getId(), tenantA, BusinessCapability.CATALOGUE, true).enabled())
+                owner.getId(), tenantA, BusinessCapability.CATALOGUE, true).enabled())
                 .isTrue();
         capabilityService.setCapabilityEnabled(
                 outsider.getId(), tenantB, BusinessCapability.CATALOGUE, true);

@@ -3,7 +3,6 @@ import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import { getErrorMessage, getErrorStatus } from '@/lib/errors';
 import type { AuthUser } from '@/types/auth';
 import type {
-  BusinessType,
   CreateWorkspaceRequest,
   WorkspaceListResponse,
   WorkspaceSummary,
@@ -11,69 +10,108 @@ import type {
 
 export const MAX_BUSINESS_NAME_LENGTH = 255;
 
-export interface BusinessTypeOption {
-  value: BusinessType;
+export interface OnboardingField {
+  key: keyof CreateWorkspaceRequest;
   label: string;
-  description: string;
+  maxLength: number;
+  optional?: boolean;
+  wide?: boolean;
+  autoComplete?: string;
+  inputMode?: 'numeric' | 'tel';
+  /** Checked after trimming and normalizing. */
+  pattern?: RegExp;
+  patternMessage?: string;
 }
 
-export const BUSINESS_TYPE_OPTIONS: readonly BusinessTypeOption[] = [
+export const ONBOARDING_FIELDS: readonly OnboardingField[] = [
+  { key: 'name', label: 'Business name', maxLength: MAX_BUSINESS_NAME_LENGTH, autoComplete: 'organization' },
+  { key: 'ownerName', label: 'Owner name', maxLength: 255, autoComplete: 'name' },
   {
-    value: 'SALON',
-    label: 'Salon',
-    description: 'Appointments, stylists, and client visits',
+    key: 'mobileNumber',
+    label: 'Mobile number',
+    maxLength: 10,
+    autoComplete: 'tel-national',
+    inputMode: 'tel',
+    pattern: /^[6-9][0-9]{9}$/,
+    patternMessage: 'Enter a 10-digit mobile number.',
+  },
+  { key: 'address', label: 'Business address', maxLength: 255, wide: true, autoComplete: 'street-address' },
+  { key: 'city', label: 'City', maxLength: 100, autoComplete: 'address-level2' },
+  { key: 'state', label: 'State', maxLength: 100, autoComplete: 'address-level1' },
+  {
+    key: 'pincode',
+    label: 'Pincode',
+    maxLength: 6,
+    autoComplete: 'postal-code',
+    inputMode: 'numeric',
+    pattern: /^[1-9][0-9]{5}$/,
+    patternMessage: 'Enter a 6-digit pincode.',
   },
   {
-    value: 'TIFFIN',
-    label: 'Tiffin',
-    description: 'Meal subscriptions, menus, and daily deliveries',
+    key: 'gstNumber',
+    label: 'GST number',
+    maxLength: 15,
+    optional: true,
+    pattern: /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]{3}$/,
+    patternMessage: 'Enter a valid 15-character GST number.',
   },
   {
-    value: 'OTHER',
-    label: 'Other',
-    description: 'General service or local business operations',
+    key: 'panNumber',
+    label: 'PAN card number',
+    maxLength: 10,
+    optional: true,
+    pattern: /^[A-Z]{5}[0-9]{4}[A-Z]$/,
+    patternMessage: 'Enter a valid PAN, like ABCDE1234F.',
+  },
+  {
+    key: 'aadhaarNumber',
+    label: 'Aadhaar card number',
+    maxLength: 14,
+    optional: true,
+    inputMode: 'numeric',
+    pattern: /^[0-9]{12}$/,
+    patternMessage: 'Enter a 12-digit Aadhaar number.',
   },
 ];
 
-const VALID_BUSINESS_TYPES = new Set<string>(['SALON', 'TIFFIN', 'OTHER']);
-
-export interface OnboardingFieldErrors {
-  name?: string;
-  businessType?: string;
-}
+export type OnboardingValues = Partial<Record<keyof CreateWorkspaceRequest, string>>;
+export type OnboardingFieldErrors = OnboardingValues;
 
 export type OnboardingValidationResult =
   | { valid: true; payload: CreateWorkspaceRequest }
   | { valid: false; errors: OnboardingFieldErrors };
 
-export function validateOnboardingForm(input: {
-  name: string;
-  businessType: string;
-}): OnboardingValidationResult {
+function normalize(key: keyof CreateWorkspaceRequest, raw: string): string {
+  const value = raw.trim();
+  if (key === 'gstNumber' || key === 'panNumber') {
+    return value.toUpperCase();
+  }
+  // Aadhaar is usually written in groups of four.
+  return key === 'aadhaarNumber' ? value.replace(/\s+/g, '') : value;
+}
+
+export function validateOnboardingForm(input: OnboardingValues): OnboardingValidationResult {
   const errors: OnboardingFieldErrors = {};
-  const trimmedName = input.name.trim();
+  const payload: OnboardingValues = {};
 
-  if (trimmedName.length === 0) {
-    errors.name = 'Business name is required.';
-  } else if (trimmedName.length > MAX_BUSINESS_NAME_LENGTH) {
-    errors.name = `Business name must not exceed ${MAX_BUSINESS_NAME_LENGTH} characters.`;
+  for (const field of ONBOARDING_FIELDS) {
+    const value = normalize(field.key, input[field.key] ?? '');
+    if (value === '') {
+      if (!field.optional) {
+        errors[field.key] = `${field.label} is required.`;
+      }
+    } else if (field.pattern && !field.pattern.test(value)) {
+      errors[field.key] = field.patternMessage;
+    } else if (value.length > field.maxLength) {
+      errors[field.key] = `${field.label} must not exceed ${field.maxLength} characters.`;
+    } else {
+      payload[field.key] = value;
+    }
   }
 
-  if (!VALID_BUSINESS_TYPES.has(input.businessType)) {
-    errors.businessType = 'Please select a business type.';
-  }
-
-  if (errors.name !== undefined || errors.businessType !== undefined) {
-    return { valid: false, errors };
-  }
-
-  return {
-    valid: true,
-    payload: {
-      name: trimmedName,
-      businessType: input.businessType as BusinessType,
-    },
-  };
+  return Object.keys(errors).length > 0
+    ? { valid: false, errors }
+    : { valid: true, payload: payload as CreateWorkspaceRequest };
 }
 
 export function formatCreateBusinessError(error: unknown): string {

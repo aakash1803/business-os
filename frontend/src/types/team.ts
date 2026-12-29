@@ -18,6 +18,16 @@ export interface TenantMember {
   status: TenantMembershipStatus;
   createdAt: string;
   updatedAt: string;
+  // Sent to the owner only.
+  onboardingPending?: boolean | null;
+  details?: {
+    firstName: string;
+    lastName: string;
+    address: string;
+    city: string;
+    state: string;
+    phone: string;
+  } | null;
 }
 
 export interface TenantInvitation {

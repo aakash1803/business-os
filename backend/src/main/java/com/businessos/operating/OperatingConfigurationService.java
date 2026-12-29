@@ -37,8 +37,8 @@ public class OperatingConfigurationService {
     private static final int MAX_SHIFT_LABEL_LENGTH = 64;
     private static final int MAX_EXCEPTION_REASON_LENGTH = 255;
 
-    private static final Set<TenantRole> WRITE_ROLES =
-            EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN);
+    private static final Set<TenantRole> OWNER_ONLY =
+            EnumSet.of(TenantRole.OWNER);
 
     private final TenantService tenantService;
     private final TenantRepository tenantRepository;
@@ -67,7 +67,7 @@ public class OperatingConfigurationService {
 
     @Transactional(readOnly = true)
     public WeeklyScheduleResult getWeeklySchedule(UUID userId, UUID tenantId) {
-        tenantService.requireActiveMembership(userId, tenantId);
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
         String timezone = resolveTenantTimezone(tenantId);
 
         List<OperatingDaySchedule> schedules = dayScheduleRepository.findAllByTenantId(tenantId);
@@ -109,7 +109,7 @@ public class OperatingConfigurationService {
     @Transactional
     public WeeklyScheduleResult replaceWeeklySchedule(
             UUID userId, UUID tenantId, List<DayScheduleInput> daysInput) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, WRITE_ROLES);
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
         Map<DayOfWeek, ValidatedDaySchedule> validatedDays = validateWeeklyDays(daysInput);
 
         // Lock parent tenant row to serialize full-week delete + insert replacement across threads.
@@ -169,7 +169,7 @@ public class OperatingConfigurationService {
     @Transactional(readOnly = true)
     public List<ExceptionResult> listExceptions(
             UUID userId, UUID tenantId, LocalDate fromDate, LocalDate toDate) {
-        tenantService.requireActiveMembership(userId, tenantId);
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
         if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
             throw new BadRequestException("From date must not be after to date");
         }
@@ -214,7 +214,7 @@ public class OperatingConfigurationService {
 
     @Transactional(readOnly = true)
     public ExceptionResult getException(UUID userId, UUID tenantId, UUID exceptionId) {
-        tenantService.requireActiveMembership(userId, tenantId);
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
         OperatingScheduleException exception = requireExceptionInTenant(tenantId, exceptionId);
         List<ShiftResult> shifts = exceptionShiftRepository
                 .findAllByTenantIdAndExceptionIdOrderByShiftIndexAsc(tenantId, exceptionId)
@@ -226,7 +226,7 @@ public class OperatingConfigurationService {
 
     @Transactional
     public ExceptionResult createException(UUID userId, UUID tenantId, ExceptionInput input) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, WRITE_ROLES);
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
         ValidatedException validated = validateExceptionInput(input);
 
         if (exceptionRepository
@@ -256,7 +256,7 @@ public class OperatingConfigurationService {
     @Transactional
     public ExceptionResult updateException(
             UUID userId, UUID tenantId, UUID exceptionId, ExceptionInput input) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, WRITE_ROLES);
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
         ValidatedException validated = validateExceptionInput(input);
 
         OperatingScheduleException exception = requireExceptionInTenant(tenantId, exceptionId);
@@ -288,7 +288,7 @@ public class OperatingConfigurationService {
 
     @Transactional
     public void deleteException(UUID userId, UUID tenantId, UUID exceptionId) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, WRITE_ROLES);
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
         OperatingScheduleException exception = requireExceptionInTenant(tenantId, exceptionId);
 
         exceptionShiftRepository.deleteAllByTenantIdAndExceptionId(tenantId, exceptionId);
@@ -302,7 +302,7 @@ public class OperatingConfigurationService {
         if (date == null) {
             throw new BadRequestException("Date is required");
         }
-        tenantService.requireActiveMembership(userId, tenantId);
+        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
         String timezone = resolveTenantTimezone(tenantId);
         DayOfWeek dayOfWeek = date.getDayOfWeek();
 

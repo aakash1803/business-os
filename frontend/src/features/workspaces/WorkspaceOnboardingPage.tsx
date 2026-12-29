@@ -8,11 +8,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useAuth } from '@/features/auth/useAuth';
 import {
   applyCreatedWorkspaceAndNavigate,
-  BUSINESS_TYPE_OPTIONS,
   handleCreateWorkspaceError,
-  MAX_BUSINESS_NAME_LENGTH,
+  ONBOARDING_FIELDS,
   validateOnboardingForm,
   type OnboardingFieldErrors,
+  type OnboardingValues,
 } from '@/features/workspaces/onboarding';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import { retryWorkspaceQuery } from '@/features/workspaces/workspace-state';
@@ -29,8 +29,7 @@ export function WorkspaceOnboardingPage() {
   const navigate = useNavigate();
   const workspacesQuery = useQuery(workspacesQueryOptions(user?.sub));
 
-  const [name, setName] = useState('');
-  const [businessType, setBusinessType] = useState('');
+  const [values, setValues] = useState<OnboardingValues>(() => ({ ownerName: user?.name ?? '' }));
   const [fieldErrors, setFieldErrors] = useState<OnboardingFieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const isSubmittingRef = useRef(false);
@@ -77,7 +76,7 @@ export function WorkspaceOnboardingPage() {
       return;
     }
 
-    const validation = validateOnboardingForm({ name, businessType });
+    const validation = validateOnboardingForm(values);
     if (!validation.valid) {
       setFieldErrors(validation.errors);
       setSubmitError(null);
@@ -92,7 +91,7 @@ export function WorkspaceOnboardingPage() {
 
   return (
     <div className="flex min-h-[55vh] items-center justify-center">
-      <Card className="w-full max-w-lg">
+      <Card className="w-full max-w-2xl">
         <CardHeader className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -124,93 +123,48 @@ export function WorkspaceOnboardingPage() {
               </div>
             )}
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="business-name" className="text-sm font-medium leading-none">
-                  Business name
-                </label>
-                <span className="text-xs text-muted-foreground">
-                  {name.trim().length}/{MAX_BUSINESS_NAME_LENGTH}
-                </span>
-              </div>
-              <input
-                id="business-name"
-                name="name"
-                type="text"
-                autoComplete="organization"
-                placeholder="e.g., Glow Studio or Daily Dabba"
-                value={name}
-                disabled={isSubmitting}
-                aria-invalid={fieldErrors.name !== undefined}
-                aria-describedby={fieldErrors.name !== undefined ? 'business-name-error' : undefined}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  if (fieldErrors.name !== undefined) {
-                    setFieldErrors((prev) => ({ ...prev, name: undefined }));
-                  }
-                }}
-                className={cn(
-                  'flex h-10 w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
-                  fieldErrors.name !== undefined ? 'border-destructive' : 'border-input',
-                )}
-              />
-              {fieldErrors.name !== undefined && (
-                <p id="business-name-error" className="text-xs text-destructive">
-                  {fieldErrors.name}
-                </p>
-              )}
-            </div>
-
-            <fieldset className="space-y-2" disabled={isSubmitting}>
-              <legend className="text-sm font-medium leading-none">Business type</legend>
-              <div
-                role="radiogroup"
-                aria-invalid={fieldErrors.businessType !== undefined}
-                aria-describedby={
-                  fieldErrors.businessType !== undefined ? 'business-type-error' : undefined
-                }
-                className="grid grid-cols-1 gap-2.5 sm:grid-cols-3"
-              >
-                {BUSINESS_TYPE_OPTIONS.map((option) => {
-                  const selected = businessType === option.value;
-                  return (
-                    <label
-                      key={option.value}
-                      className={cn(
-                        'flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-left transition-colors',
-                        selected
-                          ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                          : 'border-input hover:bg-accent/50',
-                        isSubmitting && 'cursor-not-allowed opacity-50',
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {ONBOARDING_FIELDS.map((field) => {
+                const id = `business-${field.key}`;
+                const error = fieldErrors[field.key];
+                return (
+                  <div key={field.key} className={cn('space-y-1.5', field.wide && 'sm:col-span-2')}>
+                    <label htmlFor={id} className="text-sm font-medium leading-none">
+                      {field.label}
+                      {field.optional && (
+                        <span className="font-normal text-muted-foreground"> (optional)</span>
                       )}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-medium">{option.label}</span>
-                        <input
-                          type="radio"
-                          name="businessType"
-                          value={option.value}
-                          checked={selected}
-                          onChange={(event) => {
-                            setBusinessType(event.target.value);
-                            if (fieldErrors.businessType !== undefined) {
-                              setFieldErrors((prev) => ({ ...prev, businessType: undefined }));
-                            }
-                          }}
-                          className="h-4 w-4 accent-primary"
-                        />
-                      </div>
-                      <span className="text-xs text-muted-foreground">{option.description}</span>
                     </label>
-                  );
-                })}
-              </div>
-              {fieldErrors.businessType !== undefined && (
-                <p id="business-type-error" className="text-xs text-destructive">
-                  {fieldErrors.businessType}
-                </p>
-              )}
-            </fieldset>
+                    <input
+                      id={id}
+                      name={field.key}
+                      type="text"
+                      inputMode={field.inputMode}
+                      autoComplete={field.autoComplete ?? 'off'}
+                      maxLength={field.maxLength}
+                      value={values[field.key] ?? ''}
+                      disabled={isSubmitting}
+                      aria-required={!field.optional}
+                      aria-invalid={error !== undefined}
+                      aria-describedby={error !== undefined ? `${id}-error` : undefined}
+                      onChange={(event) => {
+                        setValues((prev) => ({ ...prev, [field.key]: event.target.value }));
+                        setFieldErrors((prev) => ({ ...prev, [field.key]: undefined }));
+                      }}
+                      className={cn(
+                        'flex h-10 w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+                        error !== undefined ? 'border-destructive' : 'border-input',
+                      )}
+                    />
+                    {error !== undefined && (
+                      <p id={`${id}-error`} className="text-xs text-destructive">
+                        {error}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
 
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
               {hasExistingWorkspaces ? (

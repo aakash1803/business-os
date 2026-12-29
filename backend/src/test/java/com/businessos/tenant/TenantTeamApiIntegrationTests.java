@@ -422,6 +422,40 @@ class TenantTeamApiIntegrationTests {
                             .with(csrf()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.workspace.role").value("STAFF"));
+
+            // Nothing in the business opens until the employee has given their details
+            mockMvc.perform(get("/api/workspaces").with(authentication(localAuth(invitee, true))))
+                    .andExpect(jsonPath("$.pendingOnboardingTenantIds[0]").value(tenantId.toString()));
+            mockMvc.perform(get("/api/tenants/{id}/context", tenantId)
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/api/tenants/{id}/onboarding", tenantId)
+                            .with(authentication(localAuth(invitee, true)))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"firstName\":\"Ravi\"}"))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(post("/api/tenants/{id}/onboarding", tenantId)
+                            .with(authentication(localAuth(invitee, true)))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"firstName\":\"Ravi\",\"lastName\":\"Shah\",\"address\":\"1 MG Road\","
+                                    + "\"city\":\"Surat\",\"state\":\"Gujarat\",\"phone\":\"9876543210\"}"))
+                    .andExpect(status().isNoContent());
+            mockMvc.perform(get("/api/tenants/{id}/context", tenantId)
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(status().isOk());
+
+            // Only the owner sees what the employee entered
+            mockMvc.perform(get("/api/tenants/{id}/members", tenantId)
+                            .with(authentication(localAuth(owner, true))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.role == 'STAFF')].details.phone").value("9876543210"));
+            mockMvc.perform(get("/api/tenants/{id}/members", tenantId)
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].details").doesNotExist())
+                    .andExpect(jsonPath("$[1].details").doesNotExist());
             mockMvc.perform(get("/api/invitations/pending")
                             .with(authentication(localAuth(invitee, true))))
                     .andExpect(jsonPath("$", hasSize(0)));

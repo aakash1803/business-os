@@ -89,30 +89,38 @@ export function AppLayout() {
                 },
               ]
             : []),
-          {
-            label: 'Operating Schedule',
-            to: `/workspaces/${activeWorkspace.tenantId}/operating-schedule`,
-            icon: Clock,
-            end: true,
-          },
+          ...(activeWorkspace.role === 'OWNER'
+            ? [
+              {
+                label: 'Operating Schedule',
+                to: `/workspaces/${activeWorkspace.tenantId}/operating-schedule`,
+                icon: Clock,
+                end: true,
+              },
+              ]
+            : []),
           {
             label: 'Team',
             to: `/workspaces/${activeWorkspace.tenantId}/team`,
             icon: UserCheck,
             end: true,
           },
-          {
-            label: 'Capabilities',
-            to: `/workspaces/${activeWorkspace.tenantId}/capabilities`,
-            icon: SlidersHorizontal,
-            end: true,
-          },
-          {
-            label: 'Business Settings',
-            to: `/workspaces/${activeWorkspace.tenantId}/settings`,
-            icon: Settings,
-            end: true,
-          },
+          ...(activeWorkspace.role === 'OWNER'
+            ? [
+              {
+                label: 'Capabilities',
+                to: `/workspaces/${activeWorkspace.tenantId}/capabilities`,
+                icon: SlidersHorizontal,
+                end: true,
+              },
+              {
+                label: 'Business Settings',
+                to: `/workspaces/${activeWorkspace.tenantId}/settings`,
+                icon: Settings,
+                end: true,
+              },
+              ]
+            : []),
           ...(showWorkspacesNav ? [workspacesNavItem] : []),
         ]
       : [workspacesNavItem];

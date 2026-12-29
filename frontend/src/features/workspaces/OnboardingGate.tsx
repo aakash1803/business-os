@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useAuth } from '@/features/auth/useAuth';
 import { clearPendingInvitationToken } from '@/features/team/invitation-token';
 import { AccessPage, RenewalNeededScreen } from '@/features/workspaces/AccessScreens';
-import { applyCreatedWorkspaceAndNavigate } from '@/features/workspaces/onboarding';
+import { EmployeeOnboardingScreen } from '@/features/workspaces/EmployeeOnboardingScreen';
 import {
   pendingInvitationsQueryOptions,
   workspacesQueryOptions,
@@ -45,9 +45,11 @@ export function OnboardingGate() {
 
   const joinMutation = useMutation({
     mutationFn: acceptPendingInvitation,
-    onSuccess: ({ workspace }) => {
+    onSuccess: async ({ workspace }) => {
       clearPendingInvitationToken();
-      applyCreatedWorkspaceAndNavigate(queryClient, user?.sub, workspace, navigate);
+      // Wait for the server's view, so the app never shows before the onboarding form.
+      await queryClient.refetchQueries({ queryKey: workspacesQueryOptions(user?.sub).queryKey });
+      navigate(`/workspaces/${workspace.tenantId}`, { replace: true });
     },
     // The invitation may have been revoked or have expired since it was listed.
     onError: () => void invitationsQuery.refetch(),
@@ -79,20 +81,35 @@ export function OnboardingGate() {
 
   const invitation = hasNoWorkspace ? invitationsQuery.data?.[0] : undefined;
   if (!invitation) {
-    const { workspaces, hasUnusedSubscription, inactiveTenantIds = [] } = workspacesQuery.data;
+    const {
+      workspaces,
+      hasUnusedSubscription,
+      inactiveTenantIds = [],
+      pendingOnboardingTenantIds = [],
+    } = workspacesQuery.data;
     const needsToBuy = hasUnusedSubscription === false;
     const isCreating = pathname === '/onboarding';
 
-    const inactive = workspaces.filter((item) => inactiveTenantIds.includes(item.tenantId));
-    const everyInactive = workspaces.length > 0 && inactive.length === workspaces.length;
+    // A business is closed while it has no subscription or the employee has not onboarded.
+    const closed = workspaces.filter(
+      (item) =>
+        inactiveTenantIds.includes(item.tenantId) ||
+        pendingOnboardingTenantIds.includes(item.tenantId),
+    );
+    const everyClosed = workspaces.length > 0 && closed.length === workspaces.length;
     const blocked =
-      inactive.find((item) => item.tenantId === routeTenantId) ??
-      (everyInactive && !isCreating
-        ? (inactive.find((item) => item.role === 'OWNER') ?? inactive[0])
+      closed.find((item) => item.tenantId === routeTenantId) ??
+      (everyClosed && !isCreating
+        ? (closed.find((item) => item.role === 'OWNER') ?? closed[0])
         : undefined);
 
     if (blocked) {
       const others = workspaces.filter((item) => item.tenantId !== blocked.tenantId);
+      if (!inactiveTenantIds.includes(blocked.tenantId)) {
+        return (
+          <EmployeeOnboardingScreen key={blocked.tenantId} business={blocked} others={others} />
+        );
+      }
       return blocked.role === 'OWNER' ? (
         <AccessPage key={blocked.tenantId} business={blocked} others={others} />
       ) : (

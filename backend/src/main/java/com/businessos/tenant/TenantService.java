@@ -1,5 +1,6 @@
 package com.businessos.tenant;
 
+import com.businessos.common.ConflictException;
 import com.businessos.common.ResourceNotFoundException;
 import com.businessos.user.AppUser;
 import com.businessos.user.AppUserRepository;
@@ -30,8 +31,8 @@ public class TenantService {
     /** Neutral timezone default initialized for new tenants regardless of region. */
     public static final String DEFAULT_TIMEZONE = "UTC";
 
-    private static final Set<TenantRole> TENANT_SETTINGS_WRITE_ROLES =
-            EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN);
+    private static final Set<TenantRole> TENANT_SETTINGS_ROLES =
+            EnumSet.of(TenantRole.OWNER);
 
     private final TenantRepository tenantRepository;
     private final TenantMembershipRepository tenantMembershipRepository;
@@ -60,18 +61,22 @@ public class TenantService {
 
     @Transactional(readOnly = true)
     public WorkspaceListResponse listWorkspaces(UUID userId) {
-        List<WorkspaceDto> workspaces = tenantMembershipRepository
+        List<TenantMembership> memberships = tenantMembershipRepository
                 .findAllByUserIdAndStatusAndTenantStatus(
                         userId,
                         TenantMembershipStatus.ACTIVE,
-                        TenantStatus.ACTIVE)
-                .stream()
+                        TenantStatus.ACTIVE);
+        List<WorkspaceDto> workspaces = memberships.stream()
                 .map(membership -> toWorkspaceDto(membership.getTenant(), membership))
                 .toList();
         return new WorkspaceListResponse(
                 workspaces,
                 !subscriptionRequired || subscriptionRepository.existsByUserIdAndTenantIdIsNull(userId),
-                inactiveTenantIds(workspaces));
+                inactiveTenantIds(workspaces),
+                memberships.stream()
+                        .filter(TenantMembership::isOnboardingPending)
+                        .map(TenantMembership::getTenantId)
+                        .toList());
     }
 
     @Transactional
@@ -100,6 +105,10 @@ public class TenantService {
                 TenantMembershipStatus.ACTIVE);
         TenantMembership savedMembership = tenantMembershipRepository.save(membership);
 
+        if (request.ownerName() != null) {
+            tenantProfileRepository.save(ownerProfile(savedTenant.getId(), request));
+        }
+
         TenantConfiguration defaultConfiguration = new TenantConfiguration(
                 savedTenant.getId(),
                 DEFAULT_PREFERRED_LANGUAGE,
@@ -117,7 +126,7 @@ public class TenantService {
 
     @Transactional(readOnly = true)
     public TenantProfileDto getTenantProfile(UUID userId, UUID tenantId) {
-        requireActiveTenantAndMembership(userId, tenantId);
+        requireActiveTenantMembershipWithRoles(userId, tenantId, TENANT_SETTINGS_ROLES);
         return tenantProfileRepository.findByTenantId(tenantId)
                 .map(TenantService::toTenantProfileDto)
                 .orElseGet(() -> emptyTenantProfileDto(tenantId));
@@ -128,7 +137,7 @@ public class TenantService {
             UUID userId,
             UUID tenantId,
             UpdateTenantProfileRequest request) {
-        requireActiveTenantMembershipWithRoles(userId, tenantId, TENANT_SETTINGS_WRITE_ROLES);
+        requireActiveTenantMembershipWithRoles(userId, tenantId, TENANT_SETTINGS_ROLES);
 
         TenantProfile profile = tenantProfileRepository.findByTenantId(tenantId)
                 .orElseGet(() -> new TenantProfile(tenantId));
@@ -149,7 +158,7 @@ public class TenantService {
 
     @Transactional(readOnly = true)
     public TenantConfigurationDto getTenantConfiguration(UUID userId, UUID tenantId) {
-        requireActiveTenantAndMembership(userId, tenantId);
+        requireActiveTenantMembershipWithRoles(userId, tenantId, TENANT_SETTINGS_ROLES);
         return tenantConfigurationRepository.findByTenantId(tenantId)
                 .map(TenantService::toTenantConfigurationDto)
                 .orElseGet(() -> new TenantConfigurationDto(
@@ -163,7 +172,7 @@ public class TenantService {
             UUID userId,
             UUID tenantId,
             UpdateTenantConfigurationRequest request) {
-        requireActiveTenantMembershipWithRoles(userId, tenantId, TENANT_SETTINGS_WRITE_ROLES);
+        requireActiveTenantMembershipWithRoles(userId, tenantId, TENANT_SETTINGS_ROLES);
 
         String preferredLanguage = request.preferredLanguage().trim();
         String timezone = request.timezone().trim();
@@ -175,6 +184,16 @@ public class TenantService {
 
         TenantConfiguration saved = tenantConfigurationRepository.save(configuration);
         return toTenantConfigurationDto(saved);
+    }
+
+    /** The one business action open to a member whose onboarding is still pending. */
+    @Transactional
+    public void completeOnboarding(UUID userId, UUID tenantId, CompleteOnboardingRequest request) {
+        TenantMembership membership = requireMembership(userId, tenantId).membership();
+        if (!membership.isOnboardingPending()) {
+            throw new ConflictException("Onboarding is already complete");
+        }
+        membership.completeOnboarding(request);
     }
 
     public TenantRole requireActiveMembership(UUID userId, UUID tenantId) {
@@ -211,6 +230,14 @@ public class TenantService {
     }
 
     private TenantAccess requireActiveTenantAndMembership(UUID userId, UUID tenantId) {
+        TenantAccess access = requireMembership(userId, tenantId);
+        if (access.membership().isOnboardingPending()) {
+            throw new AccessDeniedException("Complete your onboarding to use this business");
+        }
+        return access;
+    }
+
+    private TenantAccess requireMembership(UUID userId, UUID tenantId) {
         requireActiveUser(userId);
 
         Tenant tenant = tenantRepository.findById(tenantId)
@@ -250,6 +277,22 @@ public class TenantService {
                 tenant.getName(),
                 tenant.getBusinessType(),
                 membership.getRole());
+    }
+
+    private static TenantProfile ownerProfile(UUID tenantId, CreateTenantRequest request) {
+        TenantProfile profile = new TenantProfile(tenantId);
+        profile.setOwnerName(request.ownerName());
+        profile.setPhone(request.mobileNumber());
+        profile.setAddressLine1(request.address());
+        profile.setCity(request.city());
+        profile.setState(request.state());
+        profile.setPostalCode(request.pincode());
+        profile.setCountryCode("IN");
+        profile.setGstNumber(request.gstNumber());
+        profile.setPanNumber(request.panNumber());
+        String aadhaar = request.aadhaarNumber();
+        profile.setAadhaarLast4(aadhaar == null ? null : aadhaar.substring(aadhaar.length() - 4));
+        return profile;
     }
 
     private static TenantProfileDto toTenantProfileDto(TenantProfile profile) {

@@ -8,4 +8,5 @@ import java.util.UUID;
  */
 public record WorkspaceListResponse(List<WorkspaceDto> workspaces,
         boolean hasUnusedSubscription,
-        List<UUID> inactiveTenantIds) {}
+        List<UUID> inactiveTenantIds,
+        List<UUID> pendingOnboardingTenantIds) {}

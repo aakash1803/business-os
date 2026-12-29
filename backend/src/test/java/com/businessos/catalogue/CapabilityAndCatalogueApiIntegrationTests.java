@@ -141,9 +141,9 @@ class CapabilityAndCatalogueApiIntegrationTests {
                             .content("{\"name\":\"Blocked\"}"))
                     .andExpect(status().isConflict());
 
-            // ADMIN enables CATALOGUE for Tenant A; outsider enables for Tenant B
+            // OWNER enables CATALOGUE for Tenant A; outsider enables for Tenant B
             mockMvc.perform(put("/api/tenants/{tenantId}/capabilities/CATALOGUE", tenantAId)
-                            .with(authentication(localAuth(admin)))
+                            .with(authentication(localAuth(owner)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"enabled\":true}"))

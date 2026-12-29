@@ -47,7 +47,7 @@ export interface CatalogueItemFormValues {
 }
 
 export function canManageCapabilities(role: TenantRole): boolean {
-  return role === 'OWNER' || role === 'ADMIN';
+  return role === 'OWNER';
 }
 
 export function canManageCatalogue(role: TenantRole): boolean {

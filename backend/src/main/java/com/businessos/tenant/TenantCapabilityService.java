@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TenantCapabilityService {
 
     private static final Set<TenantRole> MANAGE_ROLES =
-            EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN);
+            EnumSet.of(TenantRole.OWNER);
 
     private final TenantService tenantService;
     private final TenantRepository tenantRepository;

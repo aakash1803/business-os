@@ -8,7 +8,7 @@ import {
   RefreshCw,
   SlidersHorizontal,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -42,14 +42,18 @@ export function CapabilitiesPage() {
       loadingMessage="Loading business capabilities..."
       errorTitle="Unable to load business capabilities"
     >
-      {(tenantContext, { userSub, refreshUser }) => (
-        <CapabilitiesView
-          key={tenantContext.tenantId}
-          tenantContext={tenantContext}
-          userSub={userSub}
-          refreshUser={refreshUser}
-        />
-      )}
+      {(tenantContext, { userSub, refreshUser }) =>
+        canManageCapabilities(tenantContext.role) ? (
+          <CapabilitiesView
+            key={tenantContext.tenantId}
+            tenantContext={tenantContext}
+            userSub={userSub}
+            refreshUser={refreshUser}
+          />
+        ) : (
+          <Navigate to={`/workspaces/${tenantContext.tenantId}`} replace />
+        )
+      }
     </TenantWorkspaceBoundary>
   );
 }

@@ -172,14 +172,13 @@ class OperatingScheduleApiIntegrationTests {
         TestSetup setup = null;
         try {
             setup = createTestSetup("exc");
-            Authentication adminAuth = localUserAuth(setup.adminId());
-            Authentication staffAuth = localUserAuth(setup.staffId());
+            Authentication ownerAuth = localUserAuth(setup.ownerId());
 
             // Create CLOSED exception -> 201
             MvcResult closedRes = mockMvc.perform(post(
                             "/api/tenants/{tenantId}/operating-schedule/exceptions",
                             setup.tenantA())
-                            .with(authentication(adminAuth))
+                            .with(authentication(ownerAuth))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
@@ -200,7 +199,7 @@ class OperatingScheduleApiIntegrationTests {
             MvcResult modifiedRes = mockMvc.perform(post(
                             "/api/tenants/{tenantId}/operating-schedule/exceptions",
                             setup.tenantA())
-                            .with(authentication(adminAuth))
+                            .with(authentication(ownerAuth))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
@@ -222,7 +221,7 @@ class OperatingScheduleApiIntegrationTests {
             mockMvc.perform(post(
                             "/api/tenants/{tenantId}/operating-schedule/exceptions",
                             setup.tenantA())
-                            .with(authentication(adminAuth))
+                            .with(authentication(ownerAuth))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
@@ -237,7 +236,7 @@ class OperatingScheduleApiIntegrationTests {
             mockMvc.perform(post(
                             "/api/tenants/{tenantId}/operating-schedule/exceptions",
                             setup.tenantA())
-                            .with(authentication(adminAuth))
+                            .with(authentication(ownerAuth))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
@@ -253,7 +252,7 @@ class OperatingScheduleApiIntegrationTests {
             mockMvc.perform(get(
                             "/api/tenants/{tenantId}/operating-schedule/exceptions",
                             setup.tenantA())
-                            .with(authentication(staffAuth))
+                            .with(authentication(ownerAuth))
                             .param("fromDate", "2026-12-24")
                             .param("toDate", "2026-12-26"))
                     .andExpect(status().isOk())
@@ -264,7 +263,7 @@ class OperatingScheduleApiIntegrationTests {
             mockMvc.perform(get(
                             "/api/tenants/{tenantId}/operating-schedule/exceptions",
                             setup.tenantA())
-                            .with(authentication(staffAuth))
+                            .with(authentication(ownerAuth))
                             .param("fromDate", "2026-12-31")
                             .param("toDate", "2026-12-01"))
                     .andExpect(status().isBadRequest());
@@ -274,7 +273,7 @@ class OperatingScheduleApiIntegrationTests {
                             "/api/tenants/{tenantId}/operating-schedule/exceptions/{exceptionId}",
                             setup.tenantA(),
                             modifiedId)
-                            .with(authentication(staffAuth)))
+                            .with(authentication(ownerAuth)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.reason").value("New Year Eve"));
 
@@ -283,7 +282,7 @@ class OperatingScheduleApiIntegrationTests {
                             "/api/tenants/{tenantId}/operating-schedule/exceptions/{exceptionId}",
                             setup.tenantA(),
                             modifiedId)
-                            .with(authentication(adminAuth))
+                            .with(authentication(ownerAuth))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
@@ -306,7 +305,7 @@ class OperatingScheduleApiIntegrationTests {
                             "/api/tenants/{tenantId}/operating-schedule/exceptions/{exceptionId}",
                             setup.tenantA(),
                             closedId)
-                            .with(authentication(adminAuth))
+                            .with(authentication(ownerAuth))
                             .with(csrf()))
                     .andExpect(status().isNoContent());
 
@@ -314,7 +313,7 @@ class OperatingScheduleApiIntegrationTests {
                             "/api/tenants/{tenantId}/operating-schedule/exceptions/{exceptionId}",
                             setup.tenantA(),
                             closedId)
-                            .with(authentication(staffAuth)))
+                            .with(authentication(ownerAuth)))
                     .andExpect(status().isNotFound());
         } finally {
             cleanupTestSetup(setup);
@@ -327,11 +326,10 @@ class OperatingScheduleApiIntegrationTests {
         try {
             setup = createTestSetup("eff");
             Authentication ownerAuth = localUserAuth(setup.ownerId());
-            Authentication staffAuth = localUserAuth(setup.staffId());
 
             // Unconfigured -> UNCONFIGURED (2026-11-30 is Monday)
             mockMvc.perform(get("/api/tenants/{tenantId}/operating-schedule/effective", setup.tenantA())
-                            .with(authentication(staffAuth))
+                            .with(authentication(ownerAuth))
                             .param("date", "2026-11-30"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.open").value(false))
@@ -369,7 +367,7 @@ class OperatingScheduleApiIntegrationTests {
 
             // Regular working Monday -> WEEKLY_SCHEDULE
             mockMvc.perform(get("/api/tenants/{tenantId}/operating-schedule/effective", setup.tenantA())
-                            .with(authentication(staffAuth))
+                            .with(authentication(ownerAuth))
                             .param("date", "2026-11-30"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.open").value(true))
@@ -378,7 +376,7 @@ class OperatingScheduleApiIntegrationTests {
 
             // Regular holiday Sunday -> WEEKLY_HOLIDAY
             mockMvc.perform(get("/api/tenants/{tenantId}/operating-schedule/effective", setup.tenantA())
-                            .with(authentication(staffAuth))
+                            .with(authentication(ownerAuth))
                             .param("date", "2026-12-06"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.open").value(false))
@@ -386,7 +384,7 @@ class OperatingScheduleApiIntegrationTests {
 
             // Exception CLOSED -> EXCEPTION_CLOSED
             mockMvc.perform(get("/api/tenants/{tenantId}/operating-schedule/effective", setup.tenantA())
-                            .with(authentication(staffAuth))
+                            .with(authentication(ownerAuth))
                             .param("date", "2026-12-07"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.open").value(false))
@@ -395,7 +393,7 @@ class OperatingScheduleApiIntegrationTests {
 
             // Exception MODIFIED_HOURS -> EXCEPTION_MODIFIED
             mockMvc.perform(get("/api/tenants/{tenantId}/operating-schedule/effective", setup.tenantA())
-                            .with(authentication(staffAuth))
+                            .with(authentication(ownerAuth))
                             .param("date", "2026-12-13"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.open").value(true))
@@ -404,10 +402,10 @@ class OperatingScheduleApiIntegrationTests {
 
             // Missing or malformed date -> 400
             mockMvc.perform(get("/api/tenants/{tenantId}/operating-schedule/effective", setup.tenantA())
-                            .with(authentication(staffAuth)))
+                            .with(authentication(ownerAuth)))
                     .andExpect(status().isBadRequest());
             mockMvc.perform(get("/api/tenants/{tenantId}/operating-schedule/effective", setup.tenantA())
-                            .with(authentication(staffAuth))
+                            .with(authentication(ownerAuth))
                             .param("date", "invalid"))
                     .andExpect(status().isBadRequest());
         } finally {
@@ -420,6 +418,7 @@ class OperatingScheduleApiIntegrationTests {
         TestSetup setup = null;
         try {
             setup = createTestSetup("auth");
+            Authentication ownerAuth = localUserAuth(setup.ownerId());
             Authentication adminAuth = localUserAuth(setup.adminId());
             Authentication managerAuth = localUserAuth(setup.managerId());
             Authentication staffAuth = localUserAuth(setup.staffId());
@@ -428,7 +427,7 @@ class OperatingScheduleApiIntegrationTests {
             MvcResult exceptionRes = mockMvc.perform(post(
                             "/api/tenants/{tenantId}/operating-schedule/exceptions",
                             setup.tenantA())
-                            .with(authentication(adminAuth))
+                            .with(authentication(ownerAuth))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"exceptionDate\":\"2026-12-25\",\"exceptionType\":\"CLOSED\"}"))
@@ -442,17 +441,17 @@ class OperatingScheduleApiIntegrationTests {
 
             // Missing CSRF -> 403
             mockMvc.perform(post("/api/tenants/{tenantId}/operating-schedule/exceptions", setup.tenantA())
-                            .with(authentication(adminAuth))
+                            .with(authentication(ownerAuth))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"exceptionDate\":\"2026-12-26\",\"exceptionType\":\"CLOSED\"}"))
                     .andExpect(status().isForbidden());
 
-            // MANAGER and STAFF can read, but get 403 for all writes
+            // Only the OWNER can read or write
             String weekBody = objectMapper.writeValueAsString(buildSampleWeekRequest());
-            for (Authentication readOnlyAuth : List.of(managerAuth, staffAuth)) {
+            for (Authentication readOnlyAuth : List.of(adminAuth, managerAuth, staffAuth)) {
                 mockMvc.perform(get("/api/tenants/{tenantId}/operating-schedule", setup.tenantA())
                                 .with(authentication(readOnlyAuth)))
-                        .andExpect(status().isOk());
+                        .andExpect(status().isForbidden());
 
                 mockMvc.perform(put("/api/tenants/{tenantId}/operating-schedule", setup.tenantA())
                                 .with(authentication(readOnlyAuth))

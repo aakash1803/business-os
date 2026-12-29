@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Lock } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, Navigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -95,7 +94,9 @@ export function BusinessSettingsPage() {
   }
 
   const tenantContext = contextQuery.data;
-  const canEdit = canManageTenantSettings(tenantContext.role);
+  if (!canManageTenantSettings(tenantContext.role)) {
+    return <Navigate to={`/workspaces/${tenantContext.tenantId}`} replace />;
+  }
 
   return (
     <div className="space-y-6">
@@ -111,23 +112,10 @@ export function BusinessSettingsPage() {
         </p>
       </section>
 
-      {!canEdit && (
-        <div
-          role="note"
-          className="flex items-start gap-2.5 rounded-lg border bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
-        >
-          <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            Read-only access: your role ({formatTenantRole(tenantContext.role)}) allows viewing
-            business settings, while only Owners and Admins can make changes.
-          </span>
-        </div>
-      )}
-
       <BusinessProfileSection
         tenantId={tenantContext.tenantId}
         userSub={user?.sub}
-        canEdit={canEdit}
+        canEdit
         profileQuery={profileQuery}
         refreshUser={refreshUser}
       />
@@ -135,7 +123,7 @@ export function BusinessSettingsPage() {
       <BusinessPreferencesSection
         tenantId={tenantContext.tenantId}
         userSub={user?.sub}
-        canEdit={canEdit}
+        canEdit
         configurationQuery={configurationQuery}
         refreshUser={refreshUser}
       />

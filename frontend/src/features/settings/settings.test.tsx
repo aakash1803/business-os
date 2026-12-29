@@ -162,8 +162,8 @@ function renderSettingsWithLayout(
 }
 
 describe('M6 Business Settings route, navigation, loading, and permissions', () => {
-  it('renders Business Settings navigation link for all active tenant roles while preserving workspace nav', () => {
-    const roles: TenantRole[] = ['OWNER', 'ADMIN', 'MANAGER', 'STAFF'];
+  it('renders Business Settings navigation link for the owner while preserving workspace nav', () => {
+    const roles: TenantRole[] = ['OWNER'];
 
     for (const role of roles) {
       const client = createSettledClient();
@@ -260,49 +260,31 @@ describe('M6 Business Settings route, navigation, loading, and permissions', () 
     assert.match(partialErrorHtml, /Save preferences/);
   });
 
-  it('uses authoritative tenantContext role for editability (OWNER/ADMIN editable, MANAGER/STAFF read-only)', () => {
-    // Workspace list stale as STAFF, but authoritative tenantContext says ADMIN -> editable
-    const adminClient = createSettledClient();
-    seedSettingsQueries(adminClient, {
+  it('uses authoritative tenantContext role: only the OWNER sees the settings', () => {
+    // Workspace list stale as STAFF, but authoritative tenantContext says OWNER -> editable
+    const ownerClient = createSettledClient();
+    seedSettingsQueries(ownerClient, {
       workspaces: [makeContext('STAFF')],
-      context: makeContext('ADMIN'),
+      context: makeContext('OWNER'),
       profile: SAMPLE_PROFILE,
       configuration: SAMPLE_CONFIG,
     });
-    const adminHtml = renderSettingsWithLayout(adminClient);
-    assert.match(adminHtml, /Save profile/);
-    assert.match(adminHtml, /Save preferences/);
-    assert.doesNotMatch(adminHtml, /Read-only access/);
-    assert.doesNotMatch(adminHtml, /<input[^>]*name="email"[^>]*readonly/);
+    const ownerHtml = renderSettingsWithLayout(ownerClient);
+    assert.match(ownerHtml, /Save profile/);
+    assert.match(ownerHtml, /Save preferences/);
+    assert.doesNotMatch(ownerHtml, /<input[^>]*name="email"[^>]*readonly/);
 
-    // Workspace list stale as OWNER, but authoritative tenantContext says MANAGER -> read-only without Save buttons
-    const managerClient = createSettledClient();
-    seedSettingsQueries(managerClient, {
-      workspaces: [makeContext('OWNER')],
-      context: makeContext('MANAGER'),
-      profile: SAMPLE_PROFILE,
-      configuration: SAMPLE_CONFIG,
-    });
-    const managerHtml = renderSettingsWithLayout(managerClient);
-    assert.match(managerHtml, /Read-only access/);
-    assert.match(managerHtml, /<textarea[^>]*name="description"[^>]*readonly/);
-    assert.match(managerHtml, /<input[^>]*name="email"[^>]*readonly/);
-    assert.match(managerHtml, /<input[^>]*name="preferredLanguage"[^>]*readonly/);
-    assert.doesNotMatch(managerHtml, /Save profile/);
-    assert.doesNotMatch(managerHtml, /Save preferences/);
-
-    // STAFF -> read-only without Save buttons
-    const staffClient = createSettledClient();
-    seedSettingsQueries(staffClient, {
-      workspaces: [makeContext('STAFF')],
-      context: makeContext('STAFF'),
-      profile: SAMPLE_PROFILE,
-      configuration: SAMPLE_CONFIG,
-    });
-    const staffHtml = renderSettingsWithLayout(staffClient);
-    assert.match(staffHtml, /Read-only access/);
-    assert.doesNotMatch(staffHtml, /Save profile/);
-    assert.doesNotMatch(staffHtml, /Save preferences/);
+    for (const role of ['ADMIN', 'MANAGER', 'STAFF'] as const) {
+      const client = createSettledClient();
+      seedSettingsQueries(client, {
+        workspaces: [makeContext('OWNER')],
+        context: makeContext(role),
+        profile: SAMPLE_PROFILE,
+        configuration: SAMPLE_CONFIG,
+      });
+      const html = renderSettingsWithLayout(client);
+      assert.doesNotMatch(html, /Business Profile|Save profile|Save preferences/);
+    }
   });
 
   it('hydrates all 10 profile fields and both preference fields cleanly from GET data', () => {

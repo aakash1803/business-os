@@ -261,6 +261,24 @@ export function TeamMembersSection({
                         ? ` · Updated ${formatDateTimeDisplay(member.updatedAt)}`
                         : ''}
                     </p>
+                    {member.details ? (
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 pt-1.5 text-xs">
+                        <dt className="text-muted-foreground">Name</dt>
+                        <dd className="text-slate-700">
+                          {member.details.firstName} {member.details.lastName}
+                        </dd>
+                        <dt className="text-muted-foreground">Phone</dt>
+                        <dd className="text-slate-700">{member.details.phone}</dd>
+                        <dt className="text-muted-foreground">Address</dt>
+                        <dd className="text-slate-700">
+                          {member.details.address}, {member.details.city}, {member.details.state}
+                        </dd>
+                      </dl>
+                    ) : member.onboardingPending ? (
+                      <p className="text-xs font-medium text-amber-700">
+                        Onboarding not completed
+                      </p>
+                    ) : null}
                   </div>
 
                   {actorCanManage ? (

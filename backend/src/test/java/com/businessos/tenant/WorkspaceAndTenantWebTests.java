@@ -68,7 +68,7 @@ class WorkspaceAndTenantWebTests {
         mockMvc.perform(post("/api/tenants")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"My Salon\",\"businessType\":\"SALON\"}"))
+                        .content("{\"name\":\"My Salon\",\"businessType\":\"SALON\",\"ownerName\":\"Asha\",\"mobileNumber\":\"9876543210\",\"address\":\"1 MG Road\",\"city\":\"Surat\",\"state\":\"Gujarat\",\"pincode\":\"395003\"}"))
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/tenants/{tenantId}/context", tenantId))
@@ -90,7 +90,7 @@ class WorkspaceAndTenantWebTests {
         UUID userId = UUID.randomUUID();
         UUID tenantId = UUID.randomUUID();
         when(tenantService.listWorkspaces(userId)).thenReturn(new WorkspaceListResponse(List.of(
-                new WorkspaceDto(tenantId, "My Salon", BusinessType.SALON, TenantRole.OWNER)), false, List.of()));
+                new WorkspaceDto(tenantId, "My Salon", BusinessType.SALON, TenantRole.OWNER)), false, List.of(), List.of()));
 
         mockMvc.perform(get("/api/workspaces").with(authentication(localUserAuth(userId))))
                 .andExpect(status().isOk())
@@ -110,7 +110,7 @@ class WorkspaceAndTenantWebTests {
         mockMvc.perform(post("/api/tenants")
                         .with(authentication(localUserAuth(userId)))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"My Salon\",\"businessType\":\"SALON\"}"))
+                        .content("{\"name\":\"My Salon\",\"businessType\":\"SALON\",\"ownerName\":\"Asha\",\"mobileNumber\":\"9876543210\",\"address\":\"1 MG Road\",\"city\":\"Surat\",\"state\":\"Gujarat\",\"pincode\":\"395003\"}"))
                 .andExpect(status().isForbidden());
 
         // Blank name -> 400
@@ -118,7 +118,7 @@ class WorkspaceAndTenantWebTests {
                         .with(authentication(localUserAuth(userId)))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"   \",\"businessType\":\"SALON\"}"))
+                        .content("{\"name\":\"   \",\"businessType\":\"SALON\",\"ownerName\":\"Asha\",\"mobileNumber\":\"9876543210\",\"address\":\"1 MG Road\",\"city\":\"Surat\",\"state\":\"Gujarat\",\"pincode\":\"395003\"}"))
                 .andExpect(status().isBadRequest());
 
         // Oversized name (> 255) -> 400
@@ -127,7 +127,7 @@ class WorkspaceAndTenantWebTests {
                         .with(authentication(localUserAuth(userId)))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + longName + "\",\"businessType\":\"SALON\"}"))
+                        .content("{\"name\":\"" + longName + "\",\"businessType\":\"SALON\",\"ownerName\":\"Asha\",\"mobileNumber\":\"9876543210\",\"address\":\"1 MG Road\",\"city\":\"Surat\",\"state\":\"Gujarat\",\"pincode\":\"395003\"}"))
                 .andExpect(status().isBadRequest());
 
         // Invalid businessType enum -> 400
@@ -135,10 +135,10 @@ class WorkspaceAndTenantWebTests {
                         .with(authentication(localUserAuth(userId)))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"My Salon\",\"businessType\":\"INVALID_TYPE\"}"))
+                        .content("{\"name\":\"My Salon\",\"businessType\":\"INVALID_TYPE\",\"ownerName\":\"Asha\",\"mobileNumber\":\"9876543210\",\"address\":\"1 MG Road\",\"city\":\"Surat\",\"state\":\"Gujarat\",\"pincode\":\"395003\"}"))
                 .andExpect(status().isBadRequest());
 
-        // Missing businessType -> 400
+        // Missing owner details -> 400
         mockMvc.perform(post("/api/tenants")
                         .with(authentication(localUserAuth(userId)))
                         .with(csrf())
@@ -167,6 +167,7 @@ class WorkspaceAndTenantWebTests {
                                 {
                                   "name": "My Salon",
                                   "businessType": "SALON",
+                                  "ownerName":"Asha","mobileNumber":"9876543210","address":"1 MG Road","city":"Surat","state":"Gujarat","pincode":"395003",
                                   "role": "ADMIN",
                                   "userId": "%s",
                                   "status": "SUSPENDED"
@@ -180,7 +181,8 @@ class WorkspaceAndTenantWebTests {
 
         verify(tenantService).createTenant(
                 userId,
-                new CreateTenantRequest("My Salon", BusinessType.SALON));
+                new CreateTenantRequest("My Salon", BusinessType.SALON, "Asha", "9876543210",
+                        "1 MG Road", "Surat", "Gujarat", "395003", null, null, null));
     }
 
     @Test

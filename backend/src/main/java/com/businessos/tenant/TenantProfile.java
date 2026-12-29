@@ -60,6 +60,18 @@ public class TenantProfile extends TenantBaseEntity {
     @Column(name = "country_code", length = 2)
     private String countryCode;
 
+    @Column(name = "owner_name", length = 255)
+    private String ownerName;
+
+    @Column(name = "gst_number", length = 15)
+    private String gstNumber;
+
+    @Column(name = "pan_number", length = 10)
+    private String panNumber;
+
+    @Column(name = "aadhaar_last4", length = 4)
+    private String aadhaarLast4;
+
     protected TenantProfile() {}
 
     public TenantProfile(UUID tenantId) {
@@ -148,5 +160,37 @@ public class TenantProfile extends TenantBaseEntity {
 
     public void setCountryCode(String countryCode) {
         this.countryCode = countryCode;
+    }
+
+    public String getOwnerName() {
+        return ownerName;
+    }
+
+    public void setOwnerName(String ownerName) {
+        this.ownerName = ownerName;
+    }
+
+    public String getGstNumber() {
+        return gstNumber;
+    }
+
+    public void setGstNumber(String gstNumber) {
+        this.gstNumber = gstNumber;
+    }
+
+    public String getPanNumber() {
+        return panNumber;
+    }
+
+    public void setPanNumber(String panNumber) {
+        this.panNumber = panNumber;
+    }
+
+    public String getAadhaarLast4() {
+        return aadhaarLast4;
+    }
+
+    public void setAadhaarLast4(String aadhaarLast4) {
+        this.aadhaarLast4 = aadhaarLast4;
     }
 }

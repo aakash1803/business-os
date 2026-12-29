@@ -431,10 +431,10 @@ describe('workspace UI states', () => {
 
     assert.match(emptyHtml, /Create your first business/);
     assert.match(emptyHtml, /Business name/);
-    assert.match(emptyHtml, /Business type/);
-    assert.match(emptyHtml, /value="SALON"/);
-    assert.match(emptyHtml, /value="TIFFIN"/);
-    assert.match(emptyHtml, /value="OTHER"/);
+    for (const label of ['Owner name', 'Mobile number', 'Business address', 'City', 'State', 'Pincode', 'GST number', 'PAN card number', 'Aadhaar card number']) {
+      assert.match(emptyHtml, new RegExp(label));
+    }
+    assert.doesNotMatch(emptyHtml, /Business type|Tiffin/);
     assert.match(emptyHtml, /Create business/);
     assert.doesNotMatch(emptyHtml, /Back to workspaces/);
 
@@ -574,35 +574,39 @@ describe('workspace UI states', () => {
 });
 
 describe('business onboarding flow', () => {
-  it('validates required business name, max 255 length, and business type selection', () => {
-    assert.deepEqual(validateOnboardingForm({ name: '   ', businessType: '' }), {
-      valid: false,
-      errors: {
-        name: 'Business name is required.',
-        businessType: 'Please select a business type.',
-      },
-    });
+  it('requires the owner details and checks their formats', () => {
+    const empty = validateOnboardingForm({});
+    assert.ok(!empty.valid);
+    assert.deepEqual(Object.keys(empty.errors), [
+      'name',
+      'ownerName',
+      'mobileNumber',
+      'address',
+      'city',
+      'state',
+      'pincode',
+    ]);
 
-    assert.deepEqual(
-      validateOnboardingForm({
-        name: 'a'.repeat(MAX_BUSINESS_NAME_LENGTH + 1),
-        businessType: 'SALON',
-      }),
-      {
-        valid: false,
-        errors: {
-          name: `Business name must not exceed ${MAX_BUSINESS_NAME_LENGTH} characters.`,
-        },
-      },
-    );
-
-    assert.deepEqual(validateOnboardingForm({ name: '  Glow Studio  ', businessType: 'SALON' }), {
+    const filled = {
+      name: '  Glow Studio  ',
+      ownerName: 'Asha',
+      mobileNumber: '9876543210',
+      address: '1 MG Road',
+      city: 'Surat',
+      state: 'Gujarat',
+      pincode: '395003',
+    };
+    assert.deepEqual(validateOnboardingForm(filled), {
       valid: true,
-      payload: {
-        name: 'Glow Studio',
-        businessType: 'SALON',
-      },
+      payload: { ...filled, name: 'Glow Studio' },
     });
+
+    const bad = validateOnboardingForm({ ...filled, pincode: '12', panNumber: 'nope' });
+    assert.ok(!bad.valid);
+    assert.deepEqual(Object.keys(bad.errors), ['pincode', 'panNumber']);
+
+    const long = validateOnboardingForm({ ...filled, name: 'a'.repeat(MAX_BUSINESS_NAME_LENGTH + 1) });
+    assert.ok(!long.valid);
   });
 
   it('sends POST /api/tenants with CSRF header, credentials, and exact payload only', async () => {
@@ -632,7 +636,12 @@ describe('business onboarding flow', () => {
     try {
       const response = await createWorkspace({
         name: 'Spice Kitchen',
-        businessType: 'TIFFIN',
+        ownerName: 'Asha',
+        mobileNumber: '9876543210',
+        address: '1 MG Road',
+        city: 'Surat',
+        state: 'Gujarat',
+        pincode: '395003',
         ...({
           tenantId: 'ignored-client-id',
           userId: 'ignored-user-id',
@@ -650,7 +659,12 @@ describe('business onboarding flow', () => {
       assert.equal(headers.get('X-XSRF-TOKEN'), 'csrf-secret-value');
       assert.deepEqual(JSON.parse(String(capturedInit?.body)), {
         name: 'Spice Kitchen',
-        businessType: 'TIFFIN',
+        ownerName: 'Asha',
+        mobileNumber: '9876543210',
+        address: '1 MG Road',
+        city: 'Surat',
+        state: 'Gujarat',
+        pincode: '395003',
       });
       assert.deepEqual(response, createdWorkspace);
     } finally {
@@ -695,7 +709,7 @@ describe('business onboarding flow', () => {
         headers: { 'Content-Type': 'application/json' },
       })) as typeof fetch;
 
-    const result = await mutationObserver.mutate({ name: 'Urban Salon', businessType: 'SALON' });
+    const result = await mutationObserver.mutate({ name: 'Urban Salon', ownerName: 'Asha', mobileNumber: '9876543210', address: '1 MG Road', city: 'Surat', state: 'Gujarat', pincode: '395003' });
 
     assert.deepEqual(result, createdWorkspace);
     assert.equal(invalidateCount, 1);
@@ -738,7 +752,7 @@ describe('business onboarding flow', () => {
         return;
       }
       submittingFlag = true;
-      void observer.mutate({ name: 'First Studio', businessType: 'OTHER' });
+      void observer.mutate({ name: 'First Studio', ownerName: 'Asha', mobileNumber: '9876543210', address: '1 MG Road', city: 'Surat', state: 'Gujarat', pincode: '395003' });
     }
 
     triggerSubmit();
@@ -818,7 +832,7 @@ describe('business onboarding flow', () => {
 describe('tenant settings API foundation', () => {
   it('checks canManageTenantSettings permissions for all four tenant roles', () => {
     assert.equal(canManageTenantSettings('OWNER'), true);
-    assert.equal(canManageTenantSettings('ADMIN'), true);
+    assert.equal(canManageTenantSettings('ADMIN'), false);
     assert.equal(canManageTenantSettings('MANAGER'), false);
     assert.equal(canManageTenantSettings('STAFF'), false);
   });
@@ -1113,6 +1127,20 @@ describe('subscription gate', () => {
     assert.match(blocked('OWNER'), /Referral code/);
     assert.match(blocked('STAFF'), /Ask your owner to renew/);
     assert.doesNotMatch(blocked('STAFF'), /Referral code|app content/);
+  });
+
+  it('keeps a new employee on the onboarding form until it is done', () => {
+    const html = renderGate(
+      {
+        workspaces: [{ ...WORKSPACE_ONE, role: 'STAFF' }],
+        pendingOnboardingTenantIds: [WORKSPACE_ONE.tenantId],
+      },
+      `/workspaces/${WORKSPACE_ONE.tenantId}/customers`,
+    );
+    for (const label of ['Name', 'Surname', 'Address', 'City', 'State', 'Phone number']) {
+      assert.match(html, new RegExp(`>${label}</label>`));
+    }
+    assert.doesNotMatch(html, /app content/);
   });
 
   it('leaves active businesses open when another one is not active', () => {

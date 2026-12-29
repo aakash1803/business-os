@@ -305,6 +305,8 @@ public class TenantTeamService {
                     tenant, user, invitedRole, TenantMembershipStatus.ACTIVE);
         }
 
+        membership.requireOnboarding();
+
         TenantMembership savedMembership;
         try {
             savedMembership = tenantMembershipRepository.saveAndFlush(membership);
@@ -361,11 +363,13 @@ public class TenantTeamService {
     @Transactional(readOnly = true)
     public List<TenantMemberResult> listMembers(
             UUID actorUserId, UUID tenantId, TenantMembershipStatus statusFilter) {
-        tenantService.requireActiveMembership(actorUserId, tenantId);
+        // Personal details are for the owner only; everyone else gets names and roles.
+        boolean forOwner =
+                tenantService.requireActiveMembership(actorUserId, tenantId) == TenantRole.OWNER;
         return tenantMembershipRepository
                 .findAllWithUserByTenantIdAndOptionalStatus(tenantId, statusFilter)
                 .stream()
-                .map(TenantTeamService::toMemberResult)
+                .map(membership -> toMemberResult(membership, forOwner))
                 .toList();
     }
 
@@ -404,7 +408,7 @@ public class TenantTeamService {
 
         target.setRole(newRole);
         TenantMembership saved = tenantMembershipRepository.saveAndFlush(target);
-        return toMemberResult(saved);
+        return toMemberResult(saved, false);
     }
 
     @Transactional
@@ -442,7 +446,7 @@ public class TenantTeamService {
 
         target.setStatus(newStatus);
         TenantMembership saved = tenantMembershipRepository.saveAndFlush(target);
-        return toMemberResult(saved);
+        return toMemberResult(saved, false);
     }
 
     private void ensureNotLastActiveOwner(UUID tenantId, String message) {
@@ -543,7 +547,8 @@ public class TenantTeamService {
                 invitation.getUpdatedAt());
     }
 
-    private static TenantMemberResult toMemberResult(TenantMembership membership) {
+    private static TenantMemberResult toMemberResult(
+            TenantMembership membership, boolean withDetails) {
         AppUser user = membership.getUser();
         return new TenantMemberResult(
                 membership.getId(),
@@ -554,7 +559,17 @@ public class TenantTeamService {
                 membership.getRole(),
                 membership.getStatus(),
                 membership.getCreatedAt(),
-                membership.getUpdatedAt());
+                membership.getUpdatedAt(),
+                withDetails ? membership.isOnboardingPending() : null,
+                withDetails && membership.getFirstName() != null
+                        ? new TenantMemberResponse.Details(
+                                membership.getFirstName(),
+                                membership.getLastName(),
+                                membership.getAddress(),
+                                membership.getCity(),
+                                membership.getState(),
+                                membership.getPhone())
+                        : null);
     }
 
     public record InvitationCreatedResult(
@@ -608,5 +623,7 @@ public class TenantTeamService {
             TenantRole role,
             TenantMembershipStatus status,
             Instant createdAt,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            Boolean onboardingPending,
+            TenantMemberResponse.Details details) {}
 }

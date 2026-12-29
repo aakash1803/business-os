@@ -138,6 +138,7 @@ class WorkspaceAndTenantIntegrationTests {
                                 {
                                   "name": "  My Salon  ",
                                   "businessType": "SALON",
+                                  "ownerName":"Asha","mobileNumber":"9876543210","address":"1 MG Road","city":"Surat","state":"Gujarat","pincode":"395003",
                                   "role": "ADMIN",
                                   "userId": "%s",
                                   "status": "SUSPENDED"
@@ -288,7 +289,7 @@ class WorkspaceAndTenantIntegrationTests {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Blocked Salon","businessType":"SALON"}
+                                {"name":"Blocked Salon","businessType":"SALON","ownerName":"Asha","mobileNumber":"9876543210","address":"1 MG Road","city":"Surat","state":"Gujarat","pincode":"395003"}
                                 """))
                 .andExpect(status().isUnauthorized());
         assertThat(createSession.isInvalid()).isTrue();
@@ -315,7 +316,7 @@ class WorkspaceAndTenantIntegrationTests {
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"Global Salon","businessType":"SALON"}
+                                {"name":"Global Salon","businessType":"SALON","ownerName":"Asha","mobileNumber":"9876543210","address":"1 MG Road","city":"Surat","state":"Gujarat","pincode":"395003"}
                                 """))
                 .andExpect(status().isCreated())
                 .andReturn()
@@ -330,7 +331,9 @@ class WorkspaceAndTenantIntegrationTests {
         assertThat(config.getTimezone()).isEqualTo("UTC");
         assertThat(config.getCreatedBy()).isEqualTo(owner.getId());
         assertThat(config.getUpdatedBy()).isEqualTo(owner.getId());
-        assertThat(tenantProfileRepository.findByTenantId(tenantId)).isEmpty();
+        assertThat(tenantProfileRepository.findByTenantId(tenantId)).get()
+                .extracting(TenantProfile::getOwnerName, TenantProfile::getPhone)
+                .containsExactly("Asha", "9876543210");
 
         // Configuration persistence failure must roll back Tenant and TenantMembership
         doThrow(new DataIntegrityViolationException("Simulated configuration failure"))
@@ -513,7 +516,7 @@ class WorkspaceAndTenantIntegrationTests {
     }
 
     @Test
-    void roleBasedWriteAuthorizationAllowsOwnerAndAdminAndRejectsManagerAndStaff() throws Exception {
+    void businessSettingsAreOpenToTheOwnerOnly() throws Exception {
         AppUser owner = saveUser("sub-rbac-owner-" + UUID.randomUUID(), "rbac-owner@businessos.io", "Owner");
         AppUser admin = saveUser("sub-rbac-admin-" + UUID.randomUUID(), "rbac-admin@businessos.io", "Admin");
         AppUser manager = saveUser("sub-rbac-mgr-" + UUID.randomUUID(), "rbac-mgr@businessos.io", "Manager");
@@ -529,8 +532,8 @@ class WorkspaceAndTenantIntegrationTests {
                 new TenantMembership(tenant, manager, TenantRole.MANAGER, TenantMembershipStatus.ACTIVE),
                 new TenantMembership(tenant, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE)));
 
-        // All four active roles can GET profile and configuration (200 OK)
-        for (AppUser member : List.of(owner, admin, manager, staff)) {
+        // Only the OWNER can GET profile and configuration
+        for (AppUser member : List.of(owner)) {
             mockMvc.perform(get("/api/tenants/{tenantId}/profile", tenantId)
                             .with(authentication(localUserAuth(member))))
                     .andExpect(status().isOk())
@@ -559,27 +562,17 @@ class WorkspaceAndTenantIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.timezone").value("America/New_York"));
 
-        // ADMIN can PUT profile and configuration (200 OK)
-        mockMvc.perform(put("/api/tenants/{tenantId}/profile", tenantId)
-                        .with(authentication(localUserAuth(admin)))
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"description\":\"Updated by ADMIN\",\"countryCode\":\"CA\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.description").value("Updated by ADMIN"))
-                .andExpect(jsonPath("$.countryCode").value("CA"));
+        for (AppUser other : List.of(admin, manager, staff)) {
+            mockMvc.perform(get("/api/tenants/{tenantId}/profile", tenantId)
+                            .with(authentication(localUserAuth(other))))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/tenants/{tenantId}/configuration", tenantId)
+                            .with(authentication(localUserAuth(other))))
+                    .andExpect(status().isForbidden());
+        }
 
-        mockMvc.perform(put("/api/tenants/{tenantId}/configuration", tenantId)
-                        .with(authentication(localUserAuth(admin)))
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"preferredLanguage\":\"fr-CA\",\"timezone\":\"America/Toronto\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.preferredLanguage").value("fr-CA"))
-                .andExpect(jsonPath("$.timezone").value("America/Toronto"));
-
-        // MANAGER and STAFF are forbidden from PUT profile and configuration via HTTP (403 Forbidden)
-        for (AppUser readOnlyMember : List.of(manager, staff)) {
+        // Everyone else is forbidden from PUT profile and configuration via HTTP (403 Forbidden)
+        for (AppUser readOnlyMember : List.of(admin, manager, staff)) {
             mockMvc.perform(put("/api/tenants/{tenantId}/profile", tenantId)
                             .with(authentication(localUserAuth(readOnlyMember)))
                             .with(csrf())
@@ -595,13 +588,13 @@ class WorkspaceAndTenantIntegrationTests {
                     .andExpect(status().isForbidden());
         }
 
-        // Direct TenantService calls also enforce OWNER/ADMIN for writes
+        // Direct TenantService calls also enforce OWNER for writes
         UpdateTenantProfileRequest directProfileUpdate = new UpdateTenantProfileRequest(
                 "Direct bypass attempt", null, null, null, null, null, null, null, null, null);
         UpdateTenantConfigurationRequest directConfigUpdate =
                 new UpdateTenantConfigurationRequest("de", "Europe/Berlin");
 
-        for (AppUser readOnlyMember : List.of(manager, staff)) {
+        for (AppUser readOnlyMember : List.of(admin, manager, staff)) {
             assertThatThrownBy(() ->
                             tenantService.updateTenantProfile(readOnlyMember.getId(), tenantId, directProfileUpdate))
                     .isInstanceOf(AccessDeniedException.class);
@@ -615,11 +608,11 @@ class WorkspaceAndTenantIntegrationTests {
         assertThat(tenantProfileRepository.findByTenantId(tenantId))
                 .get()
                 .extracting(TenantProfile::getDescription)
-                .isEqualTo("Updated by ADMIN");
+                .isEqualTo("Updated by OWNER");
         assertThat(tenantConfigurationRepository.findByTenantId(tenantId))
                 .get()
                 .extracting(TenantConfiguration::getTimezone)
-                .isEqualTo("America/Toronto");
+                .isEqualTo("America/New_York");
     }
 
     private OidcUser loadViaCognitoOidcService(AppUser user) {

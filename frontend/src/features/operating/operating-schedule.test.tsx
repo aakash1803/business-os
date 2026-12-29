@@ -296,8 +296,8 @@ function renderOperatingRoute(client: QueryClient, initialEntry = `/workspaces/$
 }
 
 describe('operating configuration UI & validation', () => {
-  it('renders Operating Schedule sidebar link and full editable schedule for OWNER and ADMIN', () => {
-    for (const role of ['OWNER', 'ADMIN'] as const) {
+  it('renders Operating Schedule sidebar link and full editable schedule for OWNER', () => {
+    for (const role of ['OWNER'] as const) {
       const client = createSettledClient();
       seedOperatingWorkspace(client, role, {
         weeklySchedule: SAMPLE_WEEKLY_SCHEDULE,
@@ -328,8 +328,8 @@ describe('operating configuration UI & validation', () => {
     }
   });
 
-  it('renders read-only schedule and hides mutation controls for MANAGER and STAFF', () => {
-    for (const role of ['MANAGER', 'STAFF'] as const) {
+  it('hides the menu item and the schedule from everyone but the OWNER', () => {
+    for (const role of ['ADMIN', 'MANAGER', 'STAFF'] as const) {
       const client = createSettledClient();
       seedOperatingWorkspace(client, role, {
         weeklySchedule: SAMPLE_WEEKLY_SCHEDULE,
@@ -337,16 +337,7 @@ describe('operating configuration UI & validation', () => {
       });
 
       const html = renderOperatingRoute(client);
-      assert.match(html, /Read-only access: only workspace owners and admins/);
-      assert.match(html, /Morning Shift: 09:00 – 13:00/);
-      assert.match(html, /Afternoon Shift: 13:00 – 18:00/);
-      assert.match(html, /2026-12-25/);
-      assert.match(html, /Christmas Day/);
-      assert.doesNotMatch(html, /Save weekly schedule/);
-      assert.doesNotMatch(html, /Add shift/);
-      assert.doesNotMatch(html, /Add exception/);
-      assert.doesNotMatch(html, />Edit</);
-      assert.doesNotMatch(html, />Delete</);
+      assert.doesNotMatch(html, /operating-schedule|Operating Schedule|Morning Shift|Christmas Day/);
     }
   });
 

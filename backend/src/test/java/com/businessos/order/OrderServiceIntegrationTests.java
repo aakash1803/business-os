@@ -119,7 +119,7 @@ class OrderServiceIntegrationTests {
         addMember(tenantA, manager, TenantRole.MANAGER);
         addMember(tenantA, staff, TenantRole.STAFF);
 
-        // ORDERS defaults disabled; only OWNER/ADMIN can enable
+        // ORDERS defaults disabled; only OWNER can enable
         assertThatThrownBy(() -> capabilityService.setCapabilityEnabled(
                 manager.getId(), tenantA, BusinessCapability.ORDERS, true))
                 .isInstanceOf(AccessDeniedException.class);
@@ -128,7 +128,7 @@ class OrderServiceIntegrationTests {
                 .isInstanceOf(AccessDeniedException.class);
 
         capabilityService.setCapabilityEnabled(
-                admin.getId(), tenantA, BusinessCapability.ORDERS, true);
+                owner.getId(), tenantA, BusinessCapability.ORDERS, true);
 
         // ORDERS enabled but CATALOGUE still disabled -> create blocked (409)
         Customer activeCustomerA = customerService.createCustomer(

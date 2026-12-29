@@ -69,6 +69,9 @@ class CustomerWebTests {
     private CustomerService customerService;
 
     @MockitoBean
+    private CustomerAuthorNames customerAuthorNames;
+
+    @MockitoBean
     private CustomerAddressService customerAddressService;
 
     @MockitoBean
@@ -90,7 +93,7 @@ class CustomerWebTests {
         mockMvc.perform(post("/api/tenants/{tenantId}/customers", tenantId)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"customerType\":\"PERSON\",\"displayName\":\"Alice\"}"))
+                        .content("{\"customerType\":\"PERSON\",\"phone\":\"9876543210\",\"displayName\":\"Alice\"}"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/tenants/{tenantId}/customers/{customerId}/addresses", tenantId, customerId))
                 .andExpect(status().isUnauthorized());
@@ -117,12 +120,12 @@ class CustomerWebTests {
         mockMvc.perform(post("/api/tenants/{tenantId}/customers", tenantId)
                         .with(authentication(auth))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"customerType\":\"PERSON\",\"displayName\":\"Alice\"}"))
+                        .content("{\"customerType\":\"PERSON\",\"phone\":\"9876543210\",\"displayName\":\"Alice\"}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(put("/api/tenants/{tenantId}/customers/{customerId}", tenantId, customerId)
                         .with(authentication(auth))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"customerType\":\"PERSON\",\"displayName\":\"Alice\"}"))
+                        .content("{\"customerType\":\"PERSON\",\"phone\":\"9876543210\",\"displayName\":\"Alice\"}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(patch("/api/tenants/{tenantId}/customers/{customerId}/status", tenantId, customerId)
                         .with(authentication(auth))
@@ -170,7 +173,7 @@ class CustomerWebTests {
                         .with(authentication(auth))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"customerType\":\"PERSON\",\"displayName\":\"   \"}"))
+                        .content("{\"customerType\":\"PERSON\",\"displayName\":\"Alice\",\"phone\":\"   \"}"))
                 .andExpect(status().isBadRequest());
 
         // Invalid email -> 400
@@ -178,7 +181,7 @@ class CustomerWebTests {
                         .with(authentication(auth))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"customerType\":\"PERSON\",\"displayName\":\"Alice\",\"email\":\"bad\"}"))
+                        .content("{\"customerType\":\"PERSON\",\"phone\":\"9876543210\",\"displayName\":\"Alice\",\"email\":\"bad\"}"))
                 .andExpect(status().isBadRequest());
 
         // Invalid status enum -> 400

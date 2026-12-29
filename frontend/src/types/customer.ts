@@ -16,6 +16,7 @@ export interface Customer {
   status: CustomerStatus;
   createdAt: string;
   createdBy: string;
+  addedBy?: string | null;
   updatedAt: string;
   updatedBy: string;
 }

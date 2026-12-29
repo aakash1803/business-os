@@ -409,6 +409,7 @@ function CustomersWorkspaceView({
                       <th className="px-4 py-3 font-medium">Type</th>
                       <th className="px-4 py-3 font-medium">Email</th>
                       <th className="px-4 py-3 font-medium">Phone</th>
+                      <th className="px-4 py-3 font-medium">Added by</th>
                       <th className="px-4 py-3 font-medium">Status</th>
                       <th className="px-4 py-3 text-right font-medium">Actions</th>
                     </tr>
@@ -432,6 +433,9 @@ function CustomersWorkspaceView({
                         </td>
                         <td className="px-4 py-3 text-muted-foreground">
                           {customer.phone ?? '—'}
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground">
+                          {customer.addedBy ?? '—'}
                         </td>
                         <td className="px-4 py-3">
                           <Badge

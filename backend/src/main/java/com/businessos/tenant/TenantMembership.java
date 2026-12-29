@@ -150,6 +150,14 @@ public class TenantMembership extends BaseEntity {
         onboardingPending = false;
     }
 
+    /** The name to show for this member: onboarding details first, then their account. */
+    public String getDisplayName() {
+        if (firstName != null) {
+            return firstName + " " + lastName;
+        }
+        return user.getName() != null ? user.getName() : user.getEmail();
+    }
+
     public String getFirstName() {
         return firstName;
     }

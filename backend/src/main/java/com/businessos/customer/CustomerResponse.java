@@ -1,6 +1,7 @@
 package com.businessos.customer;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -18,10 +19,12 @@ public record CustomerResponse(
         CustomerStatus status,
         Instant createdAt,
         UUID createdBy,
+        // Name of the person who added the customer.
+        String addedBy,
         Instant updatedAt,
         UUID updatedBy) {
 
-    public static CustomerResponse from(Customer customer) {
+    public static CustomerResponse from(Customer customer, Map<UUID, String> names) {
         return new CustomerResponse(
                 customer.getId(),
                 customer.getTenantId(),
@@ -34,6 +37,7 @@ public record CustomerResponse(
                 customer.getStatus(),
                 customer.getCreatedAt(),
                 customer.getCreatedBy(),
+                names.get(customer.getCreatedBy()),
                 customer.getUpdatedAt(),
                 customer.getUpdatedBy());
     }

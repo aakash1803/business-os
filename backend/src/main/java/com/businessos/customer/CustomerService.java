@@ -14,6 +14,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -48,7 +50,6 @@ public class CustomerService {
             UUID userId,
             UUID tenantId,
             @NotNull(message = "Customer type is required") CustomerType customerType,
-            @NotBlank(message = "Display name is required")
             @Size(max = 255, message = "Display name must not exceed 255 characters")
             String displayName,
             String firstName,
@@ -61,7 +62,7 @@ public class CustomerService {
         Customer customer = new Customer(
                 tenantId,
                 customerType,
-                CustomerValidation.requireNonBlank(displayName, "Display name", 255),
+                displayNameFor(displayName, firstName, lastName, phone),
                 CustomerStatus.ACTIVE);
         applyOptionalFields(customer, firstName, lastName, email, phone);
         return customerRepository.save(customer);
@@ -73,7 +74,6 @@ public class CustomerService {
             UUID tenantId,
             UUID customerId,
             @NotNull(message = "Customer type is required") CustomerType customerType,
-            @NotBlank(message = "Display name is required")
             @Size(max = 255, message = "Display name must not exceed 255 characters")
             String displayName,
             String firstName,
@@ -85,8 +85,7 @@ public class CustomerService {
 
         Customer customer = requireCustomerInTenant(tenantId, customerId);
         customer.setCustomerType(customerType);
-        customer.setDisplayName(
-                CustomerValidation.requireNonBlank(displayName, "Display name", 255));
+        customer.setDisplayName(displayNameFor(displayName, firstName, lastName, phone));
         applyOptionalFields(customer, firstName, lastName, email, phone);
         return customerRepository.save(customer);
     }
@@ -137,6 +136,21 @@ public class CustomerService {
     Customer requireCustomerInTenantForUpdate(UUID tenantId, UUID customerId) {
         return customerRepository.findByIdAndTenantIdForUpdate(customerId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found"));
+    }
+
+    /** Only the phone number has to be entered, so it names a customer who has nothing else. */
+    private static String displayNameFor(
+            String displayName, String firstName, String lastName, String phone) {
+        String fullName = Stream.of(firstName, lastName)
+                .filter(part -> part != null && !part.isBlank())
+                .map(String::trim)
+                .collect(Collectors.joining(" "));
+        for (String candidate : new String[] {displayName, fullName, phone}) {
+            if (candidate != null && !candidate.isBlank()) {
+                return CustomerValidation.requireNonBlank(candidate, "Display name", 255);
+            }
+        }
+        return CustomerValidation.requireNonBlank(displayName, "Display name", 255);
     }
 
     private static void applyOptionalFields(

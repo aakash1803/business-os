@@ -613,7 +613,9 @@ describe('M7 Phase 6 Generic Customer Management Frontend', () => {
     });
     assert.equal(invalidCustomer.valid, false);
     if (!invalidCustomer.valid) {
-      assert.ok(invalidCustomer.errors.displayName);
+      // Only the phone number is required.
+      assert.equal(invalidCustomer.errors.displayName, undefined);
+      assert.ok(invalidCustomer.errors.phone);
       assert.ok(invalidCustomer.errors.email);
     }
 
@@ -623,7 +625,7 @@ describe('M7 Phase 6 Generic Customer Management Frontend', () => {
       firstName: 'Ignored',
       lastName: 'Ignored',
       email: 'ops@acme.io',
-      phone: '',
+      phone: '9876543210',
     });
     assert.equal(validOrg.valid, true);
     if (validOrg.valid) {

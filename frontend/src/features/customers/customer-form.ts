@@ -91,7 +91,8 @@ export function toCustomerFormValues(customer?: Customer): CustomerFormValues {
   }
   return {
     customerType: customer.customerType,
-    displayName: customer.displayName,
+    // A name that is only the phone number was filled in automatically, so leave it blank.
+    displayName: customer.displayName === customer.phone ? '' : customer.displayName,
     firstName: customer.firstName ?? '',
     lastName: customer.lastName ?? '',
     email: customer.email ?? '',
@@ -107,9 +108,7 @@ export function validateCustomerForm(
   const errors: CustomerFormErrors = {};
   const displayName = values.displayName.trim();
 
-  if (displayName.length === 0) {
-    errors.displayName = 'Display name is required.';
-  } else if (displayName.length > CUSTOMER_FIELD_LIMITS.displayName) {
+  if (displayName.length > CUSTOMER_FIELD_LIMITS.displayName) {
     errors.displayName = `Display name must not exceed ${CUSTOMER_FIELD_LIMITS.displayName} characters.`;
   }
 
@@ -133,7 +132,9 @@ export function validateCustomerForm(
   }
 
   const phone = normalizeOptional(values.phone);
-  if (phone !== null && phone.length > CUSTOMER_FIELD_LIMITS.phone) {
+  if (phone === null) {
+    errors.phone = 'Phone number is required.';
+  } else if (phone.length > CUSTOMER_FIELD_LIMITS.phone) {
     errors.phone = `Phone must not exceed ${CUSTOMER_FIELD_LIMITS.phone} characters.`;
   }
 

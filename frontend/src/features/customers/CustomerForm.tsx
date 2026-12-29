@@ -77,6 +77,30 @@ export function CustomerForm({
       )}
 
       <div className="space-y-2">
+        <label htmlFor="customer-phone" className="text-sm font-medium leading-none">
+          Phone number <span className="text-destructive">*</span>
+        </label>
+        <input
+          id="customer-phone"
+          name="phone"
+          type="tel"
+          required
+          value={values.phone}
+          disabled={isSubmitting}
+          aria-invalid={errors.phone !== undefined}
+          placeholder="+91 98765 43210"
+          onChange={(event) => updateField('phone', event.target.value)}
+          className={cn(
+            'flex h-9 w-full rounded-md border bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+            errors.phone !== undefined ? 'border-destructive' : 'border-input',
+          )}
+        />
+        {errors.phone !== undefined && (
+          <p className="text-xs text-destructive">{errors.phone}</p>
+        )}
+      </div>
+
+      <div className="space-y-2">
         <span className="text-sm font-medium leading-none">Customer Type</span>
         <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Customer Type">
           <button
@@ -116,7 +140,7 @@ export function CustomerForm({
 
       <div className="space-y-2">
         <label htmlFor="customer-displayName" className="text-sm font-medium leading-none">
-          Display Name <span className="text-destructive">*</span>
+          Display Name
         </label>
         <input
           id="customer-displayName"
@@ -189,7 +213,7 @@ export function CustomerForm({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="space-y-4">
         <div className="space-y-2">
           <label htmlFor="customer-email" className="text-sm font-medium leading-none">
             Email
@@ -213,29 +237,6 @@ export function CustomerForm({
             <p id="customer-email-error" className="text-xs text-destructive">
               {errors.email}
             </p>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <label htmlFor="customer-phone" className="text-sm font-medium leading-none">
-            Phone
-          </label>
-          <input
-            id="customer-phone"
-            name="phone"
-            type="tel"
-            value={values.phone}
-            disabled={isSubmitting}
-            aria-invalid={errors.phone !== undefined}
-            placeholder="+91 98765 43210"
-            onChange={(event) => updateField('phone', event.target.value)}
-            className={cn(
-              'flex h-9 w-full rounded-md border bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
-              errors.phone !== undefined ? 'border-destructive' : 'border-input',
-            )}
-          />
-          {errors.phone !== undefined && (
-            <p className="text-xs text-destructive">{errors.phone}</p>
           )}
         </div>
       </div>

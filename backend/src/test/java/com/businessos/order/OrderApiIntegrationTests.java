@@ -496,6 +496,7 @@ class OrderApiIntegrationTests {
                         .content("""
                                 {
                                   "customerType": "%s",
+                                  "phone": "9876543210",
                                   "displayName": "%s"
                                 }
                                 """.formatted(customerType, displayName)))

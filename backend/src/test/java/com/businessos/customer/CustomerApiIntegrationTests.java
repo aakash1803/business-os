@@ -108,6 +108,22 @@ class CustomerApiIntegrationTests {
                     .andReturn();
             UUID customerId = extractId(createResult);
 
+            // The phone number is the one required field, and names the customer if nothing else does
+            mockMvc.perform(post("/api/tenants/{tenantId}/customers", setup.tenantA())
+                            .with(authentication(staffAuth))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"customerType\":\"PERSON\",\"phone\":\"9876500000\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.displayName").value("9876500000"))
+                    .andExpect(jsonPath("$.addedBy").isNotEmpty());
+            mockMvc.perform(post("/api/tenants/{tenantId}/customers", setup.tenantA())
+                            .with(authentication(staffAuth))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"customerType\":\"PERSON\",\"displayName\":\"No Phone\"}"))
+                    .andExpect(status().isBadRequest());
+
             // Invalid payload -> 400
             mockMvc.perform(post("/api/tenants/{tenantId}/customers", setup.tenantA())
                             .with(authentication(staffAuth))
@@ -675,7 +691,8 @@ class CustomerApiIntegrationTests {
             String phone)
             throws Exception {
         String payload = objectMapper.writeValueAsString(new CreateCustomerRequest(
-                CustomerType.valueOf(customerType), displayName, null, null, email, phone));
+                CustomerType.valueOf(customerType), displayName, null, null, email,
+                phone != null ? phone : "+910000000000"));
         MvcResult result = mockMvc.perform(post("/api/tenants/{tenantId}/customers", tenantId)
                         .with(authentication(auth))
                         .with(csrf())

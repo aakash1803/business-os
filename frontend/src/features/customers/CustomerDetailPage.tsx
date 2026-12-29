@@ -223,7 +223,8 @@ function CustomerDetailView({
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">
-            Created {formatAuditTimestamp(customer.createdAt)} · Updated{' '}
+            {customer.addedBy ? `Added by ${customer.addedBy} · ` : ''}Created{' '}
+            {formatAuditTimestamp(customer.createdAt)} · Updated{' '}
             {formatAuditTimestamp(customer.updatedAt)}
           </p>
         </div>

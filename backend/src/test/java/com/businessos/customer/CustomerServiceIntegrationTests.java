@@ -22,7 +22,6 @@ import com.businessos.user.AppUser;
 import com.businessos.user.AppUserRepository;
 import com.businessos.user.AppUserStatus;
 import jakarta.persistence.EntityManager;
-import jakarta.validation.ConstraintViolationException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -154,10 +153,10 @@ class CustomerServiceIntegrationTests {
         Customer reactivated = customerService.reactivateCustomer(owner.getId(), tenantId, org.getId());
         assertThat(reactivated.getStatus()).isEqualTo(CustomerStatus.ACTIVE);
 
-        // Validation rejects invalid email and blank display name
+        // Validation rejects invalid email and a customer with nothing to call them by
         assertThatThrownBy(() -> customerService.createCustomer(
                 owner.getId(), tenantId, CustomerType.PERSON, "   ", null, null, null, null))
-                .isInstanceOf(ConstraintViolationException.class);
+                .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> customerService.createCustomer(
                 owner.getId(), tenantId, CustomerType.PERSON, "Valid Name", null, null, "bad-email", null))
                 .isInstanceOf(BadRequestException.class);

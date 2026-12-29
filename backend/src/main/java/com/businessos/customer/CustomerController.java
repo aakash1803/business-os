@@ -5,6 +5,7 @@ import com.businessos.common.BadRequestException;
 import com.businessos.common.PageResponse;
 import jakarta.validation.Valid;
 import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -45,9 +46,11 @@ public class CustomerController {
             "updatedAt");
 
     private final CustomerService customerService;
+    private final CustomerAuthorNames authorNames;
 
-    public CustomerController(CustomerService customerService) {
+    public CustomerController(CustomerService customerService, CustomerAuthorNames authorNames) {
         this.customerService = customerService;
+        this.authorNames = authorNames;
     }
 
     @GetMapping
@@ -64,7 +67,8 @@ public class CustomerController {
         Pageable pageable = buildPageable(page, size, sort);
         Page<Customer> customers = customerService.listCustomers(
                 userId, tenantId, customerType, status, search, pageable);
-        return ResponseEntity.ok(PageResponse.from(customers, CustomerResponse::from));
+        Map<UUID, String> names = authorNames.of(tenantId);
+        return ResponseEntity.ok(PageResponse.from(customers, customer -> CustomerResponse.from(customer, names)));
     }
 
     @PostMapping
@@ -82,7 +86,7 @@ public class CustomerController {
                 request.lastName(),
                 request.email(),
                 request.phone());
-        return ResponseEntity.status(HttpStatus.CREATED).body(CustomerResponse.from(created));
+        return ResponseEntity.status(HttpStatus.CREATED).body(CustomerResponse.from(created, authorNames.of(tenantId)));
     }
 
     @GetMapping("/{customerId}")
@@ -92,7 +96,7 @@ public class CustomerController {
             @PathVariable UUID customerId) {
         UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
         Customer customer = customerService.getCustomer(userId, tenantId, customerId);
-        return ResponseEntity.ok(CustomerResponse.from(customer));
+        return ResponseEntity.ok(CustomerResponse.from(customer, authorNames.of(tenantId)));
     }
 
     @PutMapping("/{customerId}")
@@ -112,7 +116,7 @@ public class CustomerController {
                 request.lastName(),
                 request.email(),
                 request.phone());
-        return ResponseEntity.ok(CustomerResponse.from(updated));
+        return ResponseEntity.ok(CustomerResponse.from(updated, authorNames.of(tenantId)));
     }
 
     @PatchMapping("/{customerId}/status")
@@ -126,7 +130,7 @@ public class CustomerController {
             case ACTIVE -> customerService.reactivateCustomer(userId, tenantId, customerId);
             case INACTIVE -> customerService.deactivateCustomer(userId, tenantId, customerId);
         };
-        return ResponseEntity.ok(CustomerResponse.from(updated));
+        return ResponseEntity.ok(CustomerResponse.from(updated, authorNames.of(tenantId)));
     }
 
     private static Pageable buildPageable(int page, int size, Sort sort) {

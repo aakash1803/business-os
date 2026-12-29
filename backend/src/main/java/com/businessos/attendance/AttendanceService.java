@@ -145,12 +145,9 @@ public class AttendanceService {
                         || (member.getStatus() == TenantMembershipStatus.ACTIVE
                                 && !LocalDate.ofInstant(member.getCreatedAt(), zone).isAfter(date)))
                 .map(member -> {
-                    String name = member.getFirstName() != null
-                            ? member.getFirstName() + " " + member.getLastName()
-                            : member.getUser().getName();
                     return new DailyAttendanceResponse.Entry(
                             member.getId(),
-                            name != null ? name : member.getUser().getEmail(),
+                            member.getDisplayName(),
                             member.getUser().getEmail(),
                             sessions.getOrDefault(member.getId(), List.of()));
                 })

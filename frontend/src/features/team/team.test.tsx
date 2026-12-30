@@ -397,8 +397,10 @@ describe('team management UI, invitation links & token preservation', () => {
         firstName: 'Ravi',
         lastName: 'Shah',
         address: '1 MG Road',
+        block: 'A',
         city: 'Surat',
         state: 'Gujarat',
+        pincode: '395003',
         phone: '9876543210',
       },
     };

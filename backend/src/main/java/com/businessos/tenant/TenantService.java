@@ -1,6 +1,5 @@
 package com.businessos.tenant;
 
-import com.businessos.common.ConflictException;
 import com.businessos.common.ResourceNotFoundException;
 import com.businessos.user.AppUser;
 import com.businessos.user.AppUserRepository;
@@ -159,7 +158,7 @@ public class TenantService {
                 business != null ? business.getAddressLine1() : membership.getAddress(),
                 business != null ? business.getCity() : membership.getCity(),
                 business != null ? business.getState() : membership.getState(),
-                business != null ? business.getPostalCode() : null,
+                business != null ? business.getPostalCode() : membership.getPincode(),
                 membership.getCreatedAt());
     }
 
@@ -225,14 +224,9 @@ public class TenantService {
         return toTenantConfigurationDto(saved);
     }
 
-    /** The one business action open to a member whose onboarding is still pending. */
-    @Transactional
-    public void completeOnboarding(UUID userId, UUID tenantId, CompleteOnboardingRequest request) {
-        TenantMembership membership = requireMembership(userId, tenantId).membership();
-        if (!membership.isOnboardingPending()) {
-            throw new ConflictException("Onboarding is already complete");
-        }
-        membership.saveDetails(request);
+    /** For the onboarding steps, the only things open to a member still joining. */
+    TenantMembership membershipIncludingPending(UUID userId, UUID tenantId) {
+        return requireMembership(userId, tenantId).membership();
     }
 
     public TenantRole requireActiveMembership(UUID userId, UUID tenantId) {

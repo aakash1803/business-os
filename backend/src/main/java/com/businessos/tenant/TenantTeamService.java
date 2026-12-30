@@ -411,8 +411,8 @@ public class TenantTeamService {
         if (member.getRole() == TenantRole.OWNER) {
             throw new BadRequestException("Owners do not have employee details");
         }
-        // Saving for them would skip the onboarding they still have to do.
-        if (member.isOnboardingPending()) {
+        // Entering them for someone would skip the onboarding they still have to do.
+        if (member.getFirstName() == null) {
             throw new ConflictException("This employee has not completed onboarding yet");
         }
         member.saveDetails(details);
@@ -443,6 +443,9 @@ public class TenantTeamService {
         }
 
         target.setRole(newRole);
+        if (newRole == TenantRole.STAFF) {
+            target.requireOnboarding();
+        }
         TenantMembership saved = tenantMembershipRepository.saveAndFlush(target);
         return toMemberResult(saved, false, false);
     }
@@ -610,8 +613,10 @@ public class TenantTeamService {
                                 membership.getFirstName(),
                                 membership.getLastName(),
                                 membership.getAddress(),
+                                membership.getBlock(),
                                 membership.getCity(),
                                 membership.getState(),
+                                membership.getPincode(),
                                 membership.getPhone())
                         : null,
                 RoleRef.of(membership.getRoles()));

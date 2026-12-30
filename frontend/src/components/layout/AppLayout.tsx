@@ -18,6 +18,7 @@ import {
   Package,
   PhoneCall,
   Settings,
+  FileSignature,
   ShieldCheck,
   SlidersHorizontal,
   UserCheck,
@@ -186,6 +187,12 @@ export function AppLayout() {
                 label: 'Roles',
                 to: `/workspaces/${activeWorkspace.tenantId}/roles`,
                 icon: ShieldCheck,
+                end: true,
+              },
+              {
+                label: 'NDA',
+                to: `/workspaces/${activeWorkspace.tenantId}/nda`,
+                icon: FileSignature,
                 end: true,
               },
               ...(featureFlags.capabilities

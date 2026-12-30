@@ -38,16 +38,6 @@ public class TenantController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    @PostMapping("/{tenantId}/onboarding")
-    public ResponseEntity<Void> completeOnboarding(
-            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
-            @PathVariable UUID tenantId,
-            @Valid @RequestBody CompleteOnboardingRequest request) {
-        UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
-        tenantService.completeOnboarding(userId, tenantId, request);
-        return ResponseEntity.noContent().build();
-    }
-
     @GetMapping("/{tenantId}/context")
     public ResponseEntity<WorkspaceDto> getTenantContext(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,

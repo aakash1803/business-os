@@ -76,3 +76,8 @@ java -jar target/business-os-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active
 - `GET /api/auth/csrf` — Materializes the `XSRF-TOKEN` cookie for SPA requests
 - `GET /api/auth/me` — Returns current authenticated user claims (`401` if unauthenticated)
 - `POST /api/auth/logout` — Requires CSRF token; invalidates session, clears `JSESSIONID`, and returns Cognito `logoutUrl`
+
+## Uploaded documents
+
+Aadhaar copies and NDAs are kept in a private S3 bucket. Set `FILE_BUCKET`, `AWS_REGION` and AWS
+credentials. The `local` profile instead writes them to `~/.business-os/files`.

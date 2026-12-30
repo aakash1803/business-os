@@ -23,6 +23,10 @@ server:
         secure: ${SESSION_COOKIE_SECURE:false}
 
 app:
+  files:
+    storage: ${FILE_STORAGE:local}
+    # Outside the repository, so that no uploaded document is ever committed.
+    local-dir: ${FILE_LOCAL_DIR:${user.home}/.business-os/files}
   auth:
     frontend-origin: ${FRONTEND_ORIGIN:http://localhost:9121}
     frontend-url: ${FRONTEND_URL:http://localhost:9121/}

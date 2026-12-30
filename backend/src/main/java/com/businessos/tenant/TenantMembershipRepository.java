@@ -1,5 +1,6 @@
 package com.businessos.tenant;
 
+import org.springframework.data.jpa.repository.Modifying;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
@@ -85,4 +86,8 @@ public interface TenantMembershipRepository extends JpaRepository<TenantMembersh
             @Param("userId") UUID userId,
             @Param("membershipStatus") TenantMembershipStatus membershipStatus,
             @Param("tenantStatus") TenantStatus tenantStatus);
+
+    @Modifying
+    @Query("UPDATE TenantMembership m SET m.onboardingPending = true WHERE m.tenantId = :tenantId")
+    void requireOnboardingOfAll(@Param("tenantId") UUID tenantId);
 }

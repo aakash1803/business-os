@@ -7,9 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import { teamKeys, teamMemberQueryOptions } from '@/features/team/team-query';
+import { formatDateTimeDisplay } from '@/features/team/team-form';
 import { EmployeeDetailsFields } from '@/features/workspaces/EmployeeDetailsFields';
+import { memberDocumentsQueryOptions } from '@/features/workspaces/onboarding-query';
 import { formatTenantRole } from '@/features/workspaces/workspace-state';
 import { getErrorMessage } from '@/lib/errors';
+import { aadhaarFileUrl } from '@/services/onboarding-service';
 import { updateTeamMemberDetails } from '@/services/team-service';
 import type { TenantMember } from '@/types/team';
 
@@ -79,7 +82,7 @@ function MemberView({
             <CardDescription>{member.email}</CardDescription>
           </CardHeader>
           <CardContent>
-            {member.details && !member.onboardingPending ? (
+            {member.details ? (
               <DetailsForm
                 tenantId={tenantId}
                 membershipId={membershipId}
@@ -95,7 +98,72 @@ function MemberView({
           </CardContent>
         </Card>
       )}
+      {member && (
+        <DocumentsCard tenantId={tenantId} membershipId={membershipId} userSub={userSub} />
+      )}
     </div>
+  );
+}
+
+function DocumentsCard({
+  tenantId,
+  membershipId,
+  userSub,
+}: {
+  tenantId: string;
+  membershipId: string;
+  userSub: string | undefined;
+}) {
+  const query = useQuery(memberDocumentsQueryOptions(userSub, tenantId, membershipId));
+  const documents = query.data;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">Documents</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {query.isError ? (
+          <p role="alert" className="text-destructive">
+            {getErrorMessage(query.error, 'Unable to load the documents.')}
+          </p>
+        ) : !documents ? (
+          <p role="status" className="text-muted-foreground">
+            Loading...
+          </p>
+        ) : (
+          <>
+            <p>
+              Aadhaar:{' '}
+              {documents.aadhaar ? (
+                <a
+                  href={aadhaarFileUrl(tenantId, membershipId)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-primary underline underline-offset-4"
+                >
+                  View {documents.aadhaar.fileName}
+                </a>
+              ) : (
+                <span className="text-muted-foreground">Not uploaded yet</span>
+              )}
+            </p>
+            {documents.signatures.length === 0 ? (
+              <p className="text-muted-foreground">No NDA signed yet.</p>
+            ) : (
+              <ul className="space-y-1">
+                {documents.signatures.map((signature) => (
+                  <li key={signature.version}>
+                    NDA version {signature.version}, signed by {signature.typedName} on{' '}
+                    {formatDateTimeDisplay(signature.signedAt)} from {signature.ipAddress}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -111,7 +179,7 @@ function DetailsForm({
   initial: NonNullable<TenantMember['details']>;
 }) {
   const queryClient = useQueryClient();
-  const [values, setValues] = useState(initial);
+  const [values, setValues] = useState(() => ({ ...initial, block: initial.block ?? '', pincode: initial.pincode ?? '' }));
 
   const save = useMutation({
     mutationFn: () => updateTeamMemberDetails(tenantId, membershipId, values),

@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -428,7 +429,17 @@ class TenantTeamApiIntegrationTests {
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"firstName\":\"Ravi\",\"lastName\":\"Shah\",\"address\":\"1 MG Road\","
-                                    + "\"city\":\"Surat\",\"state\":\"Gujarat\",\"phone\":\"9876543210\"}"))
+                                    + "\"block\":\"A\",\"city\":\"Surat\",\"state\":\"Gujarat\",\"pincode\":\"395003\",\"phone\":\"9876543210\"}"))
+                    .andExpect(status().isNoContent());
+            // Details alone do not open the business: the Aadhaar copy is needed too
+            mockMvc.perform(get("/api/tenants/{id}/context", tenantId)
+                            .with(authentication(localAuth(invitee, true))))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(multipart("/api/tenants/{id}/onboarding/aadhaar", tenantId)
+                            .file(new org.springframework.mock.web.MockMultipartFile(
+                                    "file", "masked.pdf", "application/pdf", "%PDF-1.4".getBytes()))
+                            .with(authentication(localAuth(invitee, true)))
+                            .with(csrf()))
                     .andExpect(status().isNoContent());
             mockMvc.perform(get("/api/tenants/{id}/context", tenantId)
                             .with(authentication(localAuth(invitee, true))))
@@ -445,7 +456,7 @@ class TenantTeamApiIntegrationTests {
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"firstName\":\"X\",\"lastName\":\"Y\",\"address\":\"Z\","
-                                    + "\"city\":\"Surat\",\"state\":\"Gujarat\",\"phone\":\"9000000000\"}"))
+                                    + "\"block\":\"A\",\"city\":\"Surat\",\"state\":\"Gujarat\",\"pincode\":\"395003\",\"phone\":\"9000000000\"}"))
                     .andExpect(status().isConflict());
 
             // Attendance: the employee can check in and out repeatedly, and the owner sees each session
@@ -511,7 +522,7 @@ class TenantTeamApiIntegrationTests {
                 }
             }
             String changed = "{\"firstName\":\"Ravi\",\"lastName\":\"Shah\",\"address\":\"2 Ring Road\","
-                    + "\"city\":\"Surat\",\"state\":\"Gujarat\",\"phone\":\"9123456780\"}";
+                    + "\"block\":\"A\",\"city\":\"Surat\",\"state\":\"Gujarat\",\"pincode\":\"395003\",\"phone\":\"9123456780\"}";
             mockMvc.perform(get("/api/tenants/{id}/members/{m}", tenantId, staffId)
                             .with(authentication(localAuth(owner, true))))
                     .andExpect(jsonPath("$.details.phone").value("9876543210"));

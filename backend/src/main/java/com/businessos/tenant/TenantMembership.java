@@ -88,6 +88,15 @@ public class TenantMembership extends BaseEntity {
     @Column(name = "phone", length = 10)
     private String phone;
 
+    @Column(name = "block", length = 100)
+    private String block;
+
+    @Column(name = "pincode", length = 6)
+    private String pincode;
+
+    @Column(name = "aadhaar_file_id")
+    private UUID aadhaarFileId;
+
     @ManyToMany
     @JoinTable(
             name = "membership_role",
@@ -161,19 +170,44 @@ public class TenantMembership extends BaseEntity {
         return onboardingPending && role != TenantRole.OWNER;
     }
 
-    /** Asks for details on joining, unless this person already gave them to this business. */
+    /** Asks for whatever this person has not yet given to this business. */
     void requireOnboarding() {
-        onboardingPending = firstName == null;
+        onboardingPending = onboardingPending || !hasDetails() || aadhaarFileId == null;
+    }
+
+    void finishOnboarding() {
+        onboardingPending = false;
+    }
+
+    boolean hasDetails() {
+        return firstName != null && pincode != null;
     }
 
     void saveDetails(CompleteOnboardingRequest details) {
         firstName = details.firstName().trim();
         lastName = details.lastName().trim();
         address = details.address().trim();
+        block = details.block().trim();
         city = details.city().trim();
         state = details.state().trim();
+        pincode = details.pincode().trim();
         phone = details.phone().trim();
-        onboardingPending = false;
+    }
+
+    public UUID getAadhaarFileId() {
+        return aadhaarFileId;
+    }
+
+    void setAadhaarFileId(UUID fileId) {
+        aadhaarFileId = fileId;
+    }
+
+    public String getBlock() {
+        return block;
+    }
+
+    public String getPincode() {
+        return pincode;
     }
 
     /** The name to show for this member: onboarding details first, then their account. */

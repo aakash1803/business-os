@@ -13,8 +13,18 @@ const FIELDS: readonly {
   { key: 'firstName', label: 'Name', maxLength: 100, autoComplete: 'given-name' },
   { key: 'lastName', label: 'Surname', maxLength: 100, autoComplete: 'family-name' },
   { key: 'address', label: 'Address', maxLength: 255, autoComplete: 'street-address', wide: true },
+  { key: 'block', label: 'Block', maxLength: 100, autoComplete: 'address-line2', wide: true },
   { key: 'city', label: 'City', maxLength: 100, autoComplete: 'address-level2' },
   { key: 'state', label: 'State', maxLength: 100, autoComplete: 'address-level1' },
+  {
+    key: 'pincode',
+    label: 'Pincode',
+    maxLength: 6,
+    autoComplete: 'postal-code',
+    wide: true,
+    pattern: '[1-9][0-9]{5}',
+    title: 'Enter a 6-digit pincode',
+  },
   {
     key: 'phone',
     label: 'Phone number',

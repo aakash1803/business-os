@@ -10,6 +10,10 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -34,6 +38,8 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # The visitor's address, not the proxy's, is what gets recorded on a signature.
+  forward-headers-strategy: native
   servlet:
     session:
       cookie:
@@ -42,6 +48,10 @@ server:
         secure: ${SESSION_COOKIE_SECURE:true}
 
 app:
+  files:
+    # s3 or local. S3 also needs AWS_REGION and AWS credentials in the environment.
+    storage: ${FILE_STORAGE:s3}
+    bucket: ${FILE_BUCKET:}
   leads:
     # Off: leads are shared only when the owner presses Generate. On: also at each check-in and at noon.
     auto-distribution: ${LEADS_AUTO_DISTRIBUTION:false}

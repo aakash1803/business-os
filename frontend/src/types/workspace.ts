@@ -44,8 +44,10 @@ export interface CompleteOnboardingRequest {
   firstName: string;
   lastName: string;
   address: string;
+  block: string;
   city: string;
   state: string;
+  pincode: string;
   phone: string;
 }
 
@@ -99,4 +101,17 @@ export interface TenantConfiguration {
 export interface UpdateTenantConfigurationRequest {
   preferredLanguage: string;
   timezone: string;
+}
+
+/** Where one person stands in joining a business. */
+export interface OnboardingStatus {
+  detailsDone: boolean;
+  aadhaarDone: boolean;
+  /** Null while the owner has not uploaded an NDA. */
+  nda: { versionId: string; version: number; fileName: string; signed: boolean } | null;
+}
+
+export interface MemberDocuments {
+  aadhaar: { fileName: string; uploadedAt: string } | null;
+  signatures: Array<{ version: number; typedName: string; signedAt: string; ipAddress: string }>;
 }

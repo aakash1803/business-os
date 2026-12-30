@@ -1,4 +1,6 @@
 import { featureFlags } from '@/lib/features';
+import { onboardingStatusQueryOptions } from '@/features/workspaces/onboarding-query';
+import type { OnboardingStatus } from '@/types/workspace';
 import { OnboardingGate } from '@/features/workspaces/OnboardingGate';
 import { pendingInvitationsQueryOptions } from '@/features/workspaces/workspace-query';
 import assert from 'node:assert/strict';
@@ -1107,8 +1109,18 @@ describe('onboarding gate for invited employees', () => {
 });
 
 describe('subscription gate', () => {
-  function renderGate(response: WorkspaceListResponse, path = '/workspaces'): string {
+  function renderGate(
+    response: WorkspaceListResponse,
+    path = '/workspaces',
+    onboarding?: OnboardingStatus,
+  ): string {
     const client = createQueryClientWithData([]);
+    if (onboarding) {
+      client.setQueryData(
+        onboardingStatusQueryOptions(AUTH_USER.sub, WORKSPACE_ONE.tenantId).queryKey,
+        onboarding,
+      );
+    }
     client.setQueryData(workspacesQueryOptions(AUTH_USER.sub).queryKey, response);
     client.setQueryData(pendingInvitationsQueryOptions(AUTH_USER.sub).queryKey, []);
     return renderToStaticMarkup(
@@ -1151,18 +1163,30 @@ describe('subscription gate', () => {
     assert.doesNotMatch(blocked('STAFF'), /Referral code|app content/);
   });
 
-  it('keeps a new employee on the onboarding form until it is done', () => {
-    const html = renderGate(
-      {
-        workspaces: [{ ...WORKSPACE_ONE, role: 'STAFF' }],
-        pendingOnboardingTenantIds: [WORKSPACE_ONE.tenantId],
-      },
-      `/workspaces/${WORKSPACE_ONE.tenantId}/customers`,
-    );
-    for (const label of ['Name', 'Surname', 'Address', 'City', 'State', 'Phone number']) {
-      assert.match(html, new RegExp(`>${label}</label>`));
+  it('keeps a new employee on the joining steps until they are done', () => {
+    const render = (onboarding: OnboardingStatus) =>
+      renderGate(
+        {
+          workspaces: [{ ...WORKSPACE_ONE, role: 'STAFF' }],
+          pendingOnboardingTenantIds: [WORKSPACE_ONE.tenantId],
+        },
+        `/workspaces/${WORKSPACE_ONE.tenantId}/customers`,
+        onboarding,
+      );
+    const nda = { versionId: 'v1', version: 1, fileName: 'nda.pdf', signed: false };
+
+    const details = render({ detailsDone: false, aadhaarDone: false, nda });
+    for (const label of ['Name', 'Surname', 'Block', 'City', 'State', 'Pincode', 'Phone number']) {
+      assert.match(details, new RegExp(`>${label}</label>`));
     }
-    assert.doesNotMatch(html, /app content/);
+    assert.match(details, /Step 1 of 3/);
+    assert.match(render({ detailsDone: true, aadhaarDone: false, nda: null }), /Step 2 of 2/);
+    const signing = render({ detailsDone: true, aadhaarDone: true, nda });
+    assert.match(signing, /Read the NDA/);
+    assert.match(signing, /api\/tenants\/[^"]+\/nda\/file/);
+    for (const html of [details, signing]) {
+      assert.doesNotMatch(html, /app content/);
+    }
   });
 
   it('leaves active businesses open when another one is not active', () => {

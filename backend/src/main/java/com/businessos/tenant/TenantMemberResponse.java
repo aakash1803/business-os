@@ -27,8 +27,10 @@ public record TenantMemberResponse(
             String firstName,
             String lastName,
             String address,
+            String block,
             String city,
             String state,
+            String pincode,
             String phone) {}
 
     public static TenantMemberResponse from(TenantTeamService.TenantMemberResult result) {

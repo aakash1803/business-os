@@ -1,6 +1,6 @@
 package com.businessos.customer;
 
-import com.businessos.lead.LeadStatus;
+import com.businessos.lead.LeadStatusView;
 import com.businessos.auth.AuthenticatedUserPrincipal;
 import com.businessos.common.BadRequestException;
 import com.businessos.common.PageResponse;
@@ -64,16 +64,16 @@ public class CustomerController {
             @RequestParam(required = false) String search,
             @RequestParam(required = false) CustomerType customerType,
             @RequestParam(required = false) CustomerStatus status,
-            @RequestParam(required = false) LeadStatus leadStatus) {
+            @RequestParam(required = false) UUID leadStatusId) {
         UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
         Pageable pageable = buildPageable(page, size, sort);
-        Page<Customer> customers = leadStatus == null
+        Page<Customer> customers = leadStatusId == null
                 ? customerService.listCustomers(
                         userId, tenantId, customerType, status, search, pageable)
                 : customerService.listCustomersByLeadStatus(
-                        userId, tenantId, customerType, status, search, leadStatus, pageable);
+                        userId, tenantId, customerType, status, search, leadStatusId, pageable);
         Map<UUID, String> names = authorNames.of(tenantId);
-        Map<UUID, LeadStatus> leadStatuses = authorNames.leadStatuses(
+        Map<UUID, LeadStatusView> leadStatuses = authorNames.leadStatuses(
                 tenantId, customers.map(Customer::getId).getContent());
         return ResponseEntity.ok(PageResponse.from(
                 customers, customer -> CustomerResponse.from(customer, names, leadStatuses)));

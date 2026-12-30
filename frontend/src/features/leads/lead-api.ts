@@ -2,15 +2,18 @@ import { queryOptions } from '@tanstack/react-query';
 import { shouldRetryQuery } from '@/lib/errors';
 import { apiFetch } from '@/services/api-client';
 
-export type LeadStatus =
-  | 'NEW'
-  | 'INTERESTED'
-  | 'FOLLOW_UP'
-  | 'READY_FOR_PAYMENT'
-  | 'CONVERTED'
-  | 'NOT_INTERESTED'
-  | 'DO_NOT_CONTACT'
-  | 'INVALID';
+export type StatusCategory = 'OPEN' | 'WON' | 'LOST' | 'INVALID' | 'DO_NOT_CONTACT';
+
+/** One of the business's own lead statuses. */
+export interface LeadStatus {
+  id: string;
+  name: string;
+  category: StatusCategory;
+  /** Set on the statuses the app applies by itself. */
+  builtIn: 'NEW' | 'CONVERTED' | 'DO_NOT_CONTACT' | 'INVALID' | null;
+  takesPayment: boolean;
+  retired: boolean;
+}
 
 export type CallOutcome = 'CONNECTED' | 'NO_ANSWER' | 'BUSY' | 'SWITCHED_OFF' | 'WRONG_NUMBER';
 
@@ -27,7 +30,7 @@ export interface TodayList {
 
 export interface CallRecord {
   outcome: CallOutcome;
-  status: LeadStatus | null;
+  statusId: string | null;
   followUpDate: string | null;
   note: string | null;
 }
@@ -36,17 +39,6 @@ export interface LeadLimits {
   defaultLimit: number;
   employees: { membershipId: string; name: string; limit: number | null }[];
 }
-
-export const LEAD_STATUSES: LeadStatus[] = [
-  'NEW',
-  'INTERESTED',
-  'FOLLOW_UP',
-  'READY_FOR_PAYMENT',
-  'CONVERTED',
-  'NOT_INTERESTED',
-  'DO_NOT_CONTACT',
-  'INVALID',
-];
 
 export interface Lead {
   id: string;
@@ -247,8 +239,8 @@ export function addAdLead(tenantId: string, phone: string): Promise<Lead> {
   });
 }
 
-export function formatLeadStatus(status: LeadStatus | CallOutcome): string {
-  const words = status.toLowerCase().replace('follow_up', 'follow-up').replace(/_/g, ' ');
+export function formatOutcome(outcome: CallOutcome): string {
+  const words = outcome.toLowerCase().replace(/_/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

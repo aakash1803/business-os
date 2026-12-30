@@ -1,6 +1,6 @@
 package com.businessos.customer;
 
-import com.businessos.lead.LeadStatus;
+import com.businessos.lead.LeadStatusView;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -23,7 +23,7 @@ public record CustomerResponse(
         // Name of the person who added the customer.
         String addedBy,
         // Set in the customer list for customers that are leads.
-        LeadStatus leadStatus,
+        LeadStatusView leadStatus,
         Instant updatedAt,
         UUID updatedBy) {
 
@@ -32,7 +32,7 @@ public record CustomerResponse(
     }
 
     public static CustomerResponse from(
-            Customer customer, Map<UUID, String> names, Map<UUID, LeadStatus> leadStatuses) {
+            Customer customer, Map<UUID, String> names, Map<UUID, LeadStatusView> leadStatuses) {
         return new CustomerResponse(
                 customer.getId(),
                 customer.getTenantId(),

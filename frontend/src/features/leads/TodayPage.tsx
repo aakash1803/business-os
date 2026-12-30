@@ -11,7 +11,6 @@ import {
   leadKeys,
   todayQueryOptions,
   type TodayList,
-  formatLeadStatus,
 } from '@/features/leads/lead-api';
 import { ProgressBar } from '@/features/leads/ProgressBar';
 import { StatusBadge } from '@/features/leads/StatusBadge';
@@ -167,7 +166,7 @@ function TodayView({ tenantId, userSub }: { tenantId: string; userSub: string | 
                       <span className="block text-base font-semibold">{lead.phone}</span>
                       <span className="flex flex-wrap gap-2">
                         {/* Left out when the status already says the same. */}
-                        {KIND_LABELS[kind] !== formatLeadStatus(lead.status) && (
+                        {KIND_LABELS[kind] !== lead.status.name && (
                           <Badge variant="secondary">{KIND_LABELS[kind]}</Badge>
                         )}
                         <StatusBadge status={lead.status} />

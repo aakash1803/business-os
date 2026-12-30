@@ -52,7 +52,7 @@ export interface CustomerListParams {
   search?: string;
   customerType?: CustomerType;
   status?: CustomerStatus;
-  leadStatus?: LeadStatus;
+  leadStatusId?: string;
 }
 
 export interface CustomerAddress {

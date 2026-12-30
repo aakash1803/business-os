@@ -46,8 +46,8 @@ export function listCustomers(
   if (params.customerType) {
     query.set('customerType', params.customerType);
   }
-  if (params.leadStatus) {
-    query.set('leadStatus', params.leadStatus);
+  if (params.leadStatusId) {
+    query.set('leadStatusId', params.leadStatusId);
   }
   if (params.status) {
     query.set('status', params.status);

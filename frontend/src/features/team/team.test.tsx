@@ -296,6 +296,17 @@ function renderInvitationAcceptRoute(
   );
 }
 
+function leadStatus(name: string, builtIn: 'NEW' | null) {
+  return {
+    id: name,
+    name,
+    category: 'OPEN' as const,
+    builtIn,
+    takesPayment: false,
+    retired: false,
+  };
+}
+
 describe('team management UI, invitation links & token preservation', () => {
   it('renders Team sidebar link, editable member controls, and invitations section for OWNER', () => {
     const client = createSettledClient();
@@ -506,7 +517,7 @@ describe('team management UI, invitation links & token preservation', () => {
               id: 'lead-1',
               phone: '+919876500001',
               source: 'OWNER_UPLOAD' as const,
-              status: 'NEW' as const,
+              status: leadStatus('New', 'NEW'),
               assignedMembershipId: null,
               assignedTo: null,
               customerId: 'customer-1',
@@ -553,7 +564,7 @@ describe('team management UI, invitation links & token preservation', () => {
       id: 'lead-1',
       phone: '+919876500001',
       source: 'OWNER_UPLOAD' as const,
-      status: 'FOLLOW_UP' as const,
+      status: leadStatus('Follow-up', null),
       assignedMembershipId: 'member-1',
       assignedTo: 'Ravi',
       customerId: 'customer-1',

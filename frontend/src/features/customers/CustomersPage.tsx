@@ -1,8 +1,4 @@
-import {
-  formatLeadStatus,
-  LEAD_STATUSES,
-  type LeadStatus,
-} from '@/features/leads/lead-api';
+import { leadStatusesQueryOptions } from '@/features/leads/lead-status-api';
 import { featureFlags } from '@/lib/features';
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -91,7 +87,12 @@ function CustomersWorkspaceView({
   const [appliedSearch, setAppliedSearch] = useState('');
   const [customerType, setCustomerType] = useState<CustomerType | ''>('');
   const [status, setStatus] = useState<CustomerStatus | ''>('');
-  const [leadStatus, setLeadStatus] = useState<LeadStatus | ''>('');
+  const [leadStatusId, setLeadStatusId] = useState('');
+  const leadStatuses =
+    useQuery({
+      ...leadStatusesQueryOptions(userSub, tenantId),
+      enabled: Boolean(userSub) && featureFlags.leads,
+    }).data ?? [];
   const [showTagsPanel, setShowTagsPanel] = useState(false);
   const [confirmToggleCustomerId, setConfirmToggleCustomerId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -104,7 +105,7 @@ function CustomersWorkspaceView({
       search: appliedSearch,
       customerType: customerType || undefined,
       status: status || undefined,
-      leadStatus: leadStatus || undefined,
+      leadStatusId: leadStatusId || undefined,
     }),
   );
 
@@ -140,13 +141,13 @@ function CustomersWorkspaceView({
     setAppliedSearch('');
     setCustomerType('');
     setStatus('');
-    setLeadStatus('');
+    setLeadStatusId('');
     setSort(DEFAULT_CUSTOMER_SORT);
     setPage(0);
   }
 
   const hasActiveFilters =
-    appliedSearch.length > 0 || customerType !== '' || status !== '' || leadStatus !== '';
+    appliedSearch.length > 0 || customerType !== '' || status !== '' || leadStatusId !== '';
 
   const isLoading =
     customersQuery.isPending || (customersQuery.isError && customersQuery.isFetching);
@@ -312,17 +313,18 @@ function CustomersWorkspaceView({
               <div className="md:col-span-2">
                 <select
                   aria-label="Filter by lead status"
-                  value={leadStatus}
+                  value={leadStatusId}
                   onChange={(event) => {
-                    setLeadStatus(event.target.value as LeadStatus | '');
+                    setLeadStatusId(event.target.value);
                     setPage(0);
                   }}
                   className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 >
                   <option value="">All lead statuses</option>
-                  {LEAD_STATUSES.map((option) => (
-                    <option key={option} value={option}>
-                      {formatLeadStatus(option)}
+                  {leadStatuses.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                      {option.retired && ' (removed)'}
                     </option>
                   ))}
                 </select>

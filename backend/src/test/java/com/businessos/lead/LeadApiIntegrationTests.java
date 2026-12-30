@@ -51,6 +51,7 @@ class LeadApiIntegrationTests {
 
     private static final String LEADS = "/api/tenants/{id}/leads";
 
+    @Autowired private LeadStatusRepository statusRepository;
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private AppUserRepository appUserRepository;
@@ -115,7 +116,7 @@ class LeadApiIntegrationTests {
 
         // Once asked not to be contacted, no further call can be recorded, by anyone.
         String calls = LEADS + "/{l}/calls";
-        String stop = "{\"outcome\":\"CONNECTED\",\"status\":\"DO_NOT_CONTACT\"}";
+        String stop = "{\"outcome\":\"CONNECTED\",\"statusId\":\"" + statusId(tenantId, "DO_NOT_CONTACT") + "\"}";
         send(first, post(calls, tenantId, leadId), stop, 200);
         send(first, post(calls, tenantId, leadId), stop, 409);
         send(owner, post(calls, tenantId, leadId), "{\"outcome\":\"WRONG_NUMBER\"}", 409);
@@ -153,7 +154,7 @@ class LeadApiIntegrationTests {
 
         LocalDate today = LocalDate.parse(listA.get("date").asText());
         LocalDate tomorrow = today.plusDays(1);
-        String followUp = "{\"outcome\":\"CONNECTED\",\"status\":\"FOLLOW_UP\",\"followUpDate\":\""
+        String followUp = "{\"outcome\":\"CONNECTED\",\"statusId\":\"" + statusId(tenantId, "FOLLOW_UP") + "\",\"followUpDate\":\""
                 + tomorrow + "\",\"note\":\"Call after lunch\"}";
         String first = leadId(listA, 0);
         String second = leadId(listA, 1);
@@ -167,7 +168,7 @@ class LeadApiIntegrationTests {
         // Another employee cannot open or change it.
         send(b, get(LEADS + "/{l}", tenantId, first), null, 404);
         send(b, post(LEADS + "/{l}/calls", tenantId, first), followUp, 404);
-        assertThat(send(owner, get("/api/tenants/{id}/customers?leadStatus=INVALID", tenantId), null, 200)
+        assertThat(send(owner, get("/api/tenants/{id}/customers?leadStatusId=" + statusId(tenantId, "INVALID"), tenantId), null, 200)
                 .get("totalElements").asInt()).isEqualTo(1);
 
         String moving = leadId(listB, 0);
@@ -226,6 +227,18 @@ class LeadApiIntegrationTests {
                 "SELECT kind FROM lead_task WHERE tenant_id = ? AND membership_id = ? "
                         + "AND due_date = ? AND state <> 'MOVED'",
                 String.class, tenantId, membershipId, date);
+    }
+
+    /** The ID of a seeded status, found by the name it starts with. */
+    private UUID statusId(UUID tenantId, String key) {
+        String name = key.equals("FOLLOW_UP")
+                ? "Follow-up"
+                : key.charAt(0) + key.substring(1).toLowerCase().replace('_', ' ');
+        return statusRepository.findAllByTenantIdOrderByPosition(tenantId).stream()
+                .filter(status -> status.getName().equals(name))
+                .findFirst()
+                .orElseThrow()
+                .getId();
     }
 
     private UUID addStaff(UUID tenantId, AppUser user) {

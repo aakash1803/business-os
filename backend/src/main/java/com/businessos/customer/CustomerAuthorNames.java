@@ -1,7 +1,7 @@
 package com.businessos.customer;
 
 import com.businessos.lead.LeadRepository;
-import com.businessos.lead.LeadStatus;
+import com.businessos.lead.LeadStatusView;
 import com.businessos.tenant.TenantMembership;
 import com.businessos.tenant.TenantMembershipRepository;
 import com.businessos.tenant.TenantProfile;
@@ -35,11 +35,12 @@ public class CustomerAuthorNames {
 
     /** Lead status by customer ID, for the customers that are leads. */
     @Transactional(readOnly = true)
-    public Map<UUID, LeadStatus> leadStatuses(UUID tenantId, Collection<UUID> customerIds) {
-        Map<UUID, LeadStatus> statuses = new HashMap<>();
+    public Map<UUID, LeadStatusView> leadStatuses(UUID tenantId, Collection<UUID> customerIds) {
+        Map<UUID, LeadStatusView> statuses = new HashMap<>();
         if (!customerIds.isEmpty()) {
             leadRepository.findAllByTenantIdAndCustomerIdIn(tenantId, customerIds)
-                    .forEach(lead -> statuses.put(lead.getCustomerId(), lead.getStatus()));
+                    .forEach(lead -> statuses.put(
+                            lead.getCustomerId(), LeadStatusView.of(lead.getStatus())));
         }
         return statuses;
     }

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-  formatLeadStatus,
+  formatOutcome,
   leadHistoryQueryOptions,
   type LeadHistory,
 } from '@/features/leads/lead-api';
@@ -37,7 +37,7 @@ export function LeadHistoryCard({
       <CardHeader>
         <CardTitle className="text-lg">Lead history</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Status: {formatLeadStatus(lead.status)} · Assigned to: {lead.assignedTo ?? 'no one yet'}
+          Status: {lead.status.name} · Assigned to: {lead.assignedTo ?? 'no one yet'}
         </p>
       </CardHeader>
       <CardContent>
@@ -64,9 +64,9 @@ export function LeadHistoryCard({
 function describe(entry: LeadHistory['history'][number]): string {
   switch (entry.type) {
     case 'CALL': {
-      const parts = [`Call: ${formatLeadStatus(entry.outcome ?? 'CONNECTED')}`];
+      const parts = [`Call: ${formatOutcome(entry.outcome ?? 'CONNECTED')}`];
       if (entry.status) {
-        parts.push(formatLeadStatus(entry.status));
+        parts.push(entry.status.name);
       }
       if (entry.followUpDate) {
         parts.push(`next call ${entry.followUpDate}`);

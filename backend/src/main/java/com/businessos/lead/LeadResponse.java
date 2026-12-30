@@ -8,7 +8,7 @@ public record LeadResponse(
         UUID id,
         String phone,
         LeadSource source,
-        LeadStatus status,
+        LeadStatusView status,
         UUID assignedMembershipId,
         // Null while the lead is in the pool.
         String assignedTo,

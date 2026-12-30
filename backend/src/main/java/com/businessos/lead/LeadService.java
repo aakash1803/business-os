@@ -63,6 +63,7 @@ public class LeadService {
     private final BusinessClock clock;
     private final LeadTaskRepository taskRepository;
     private final LeadDailyLimitRepository limitRepository;
+    private final LeadStatusRepository statusRepository;
 
     public LeadService(
             TenantService tenantService,
@@ -78,7 +79,8 @@ public class LeadService {
             BusinessClock clock,
             LeadTaskRepository taskRepository,
             LeadDailyLimitRepository limitRepository,
-            LeadSettingsRepository settingsRepository) {
+            LeadSettingsRepository settingsRepository,
+            LeadStatusRepository statusRepository) {
         this.tenantService = tenantService;
         this.tenantRepository = tenantRepository;
         this.membershipRepository = membershipRepository;
@@ -93,6 +95,7 @@ public class LeadService {
         this.taskRepository = taskRepository;
         this.limitRepository = limitRepository;
         this.settingsRepository = settingsRepository;
+        this.statusRepository = statusRepository;
     }
 
     @Transactional
@@ -231,7 +234,7 @@ public class LeadService {
                                 users.get(activity.getCreatedBy()),
                                 activity.getCreatedAt(),
                                 activity.getOutcome(),
-                                activity.getStatus(),
+                                LeadStatusView.of(activity.getStatus()),
                                 activity.getFollowUpDate(),
                                 activity.getNote(),
                                 activity.getAmount()))
@@ -255,7 +258,7 @@ public class LeadService {
             UUID userId, UUID tenantId, UUID leadId, RecordCallRequest request) {
         dailyLists.lock(tenantId);
         Lead lead = requireWorkable(userId, tenantId, leadId);
-        if (lead.getStatus() == LeadStatus.DO_NOT_CONTACT) {
+        if (lead.getStatus().getCategory() == StatusCategory.DO_NOT_CONTACT) {
             throw new ConflictException("This number is marked do not contact");
         }
         LocalDate today = clock.today(tenantId);
@@ -267,24 +270,21 @@ public class LeadService {
         boolean reviewBefore = lead.isNeedsReview();
         switch (request.outcome()) {
             case CONNECTED -> {
-                LeadStatus status = request.status();
-                if (status == null || status == LeadStatus.NEW || status == LeadStatus.INVALID) {
-                    throw new BadRequestException("Choose where this lead stands now");
-                }
-                boolean open = DailyListService.OPEN.contains(status);
+                LeadStatus status = chosenStatus(tenantId, request.statusId());
+                boolean open = status.isOpen();
                 if (open && followUp == null) {
                     throw new BadRequestException("Choose a follow-up date");
                 }
                 lead.answered(status, open ? followUp : null);
             }
             case NO_ANSWER, BUSY, SWITCHED_OFF -> {
-                if (!DailyListService.OPEN.contains(lead.getStatus())) {
+                if (!lead.getStatus().isOpen()) {
                     throw new BadRequestException("This lead is closed");
                 }
                 lead.unanswered(
                         followUp != null ? followUp : today.plusDays(1), MAX_UNANSWERED_ATTEMPTS);
             }
-            case WRONG_NUMBER -> lead.markWrongNumber();
+            case WRONG_NUMBER -> lead.markWrongNumber(builtIn(tenantId, BuiltInStatus.INVALID));
         }
         String note = request.note() == null || request.note().isBlank()
                 ? null
@@ -306,7 +306,7 @@ public class LeadService {
         dailyLists.lock(tenantId);
         Lead lead = requireWorkable(userId, tenantId, leadId);
         // Also what stops a second tap from counting the same money twice.
-        if (!DailyListService.OPEN.contains(lead.getStatus())) {
+        if (!lead.getStatus().isOpen()) {
             throw new ConflictException("This lead is closed");
         }
         LocalDate today = clock.today(tenantId);
@@ -314,7 +314,7 @@ public class LeadService {
         LeadActivity activity = LeadActivity.payment(tenantId, leadId, request.amount());
         activity.describe(request.note());
         activityRepository.save(activity);
-        lead.answered(LeadStatus.CONVERTED, null);
+        lead.answered(builtIn(tenantId, BuiltInStatus.CONVERTED), null);
         finishTasks(leadId, today);
         leadRepository.flush();
         return toResponse(lead, memberNames(tenantId));
@@ -353,7 +353,7 @@ public class LeadService {
             activityRepository.save(new LeadActivity(
                     tenantId, lead.getId(), LeadActivityType.ASSIGNED, membershipId));
         }
-        if (DailyListService.OPEN.contains(lead.getStatus())
+        if (lead.getStatus().isOpen()
                 && taskRepository.findAllByLeadIdAndState(lead.getId(), TaskState.PENDING).isEmpty()) {
             taskRepository.save(new LeadTask(
                     tenantId, lead.getId(), membershipId, TaskKind.AD, clock.today(tenantId)));
@@ -492,6 +492,7 @@ public class LeadService {
             PhoneNumbers.normalize(customer.getPhone())
                     .ifPresent(phone -> customers.putIfAbsent(phone, customer.getId()));
         }
+        LeadStatus start = builtIn(tenantId, BuiltInStatus.NEW);
         for (String phone : phones) {
             UUID customerId = customers.get(phone);
             if (customerId == null) {
@@ -501,10 +502,26 @@ public class LeadService {
                 customerId = customerRepository.save(customer).getId();
             }
             Lead lead = leadRepository.save(
-                    new Lead(tenantId, phone, source, customerId));
+                    new Lead(tenantId, phone, source, customerId, start));
             activityRepository.save(
                     new LeadActivity(tenantId, lead.getId(), LeadActivityType.ADDED, null));
         }
+    }
+
+    private LeadStatus builtIn(UUID tenantId, BuiltInStatus which) {
+        return statusRepository.findByTenantIdAndBuiltIn(tenantId, which).orElseThrow();
+    }
+
+    /** New and invalid are set by the app, never chosen after a call. */
+    private LeadStatus chosenStatus(UUID tenantId, UUID statusId) {
+        if (statusId == null) {
+            throw new BadRequestException("Choose where this lead stands now");
+        }
+        return statusRepository.findByIdAndTenantId(statusId, tenantId)
+                .filter(status -> !status.isRetired()
+                        && status.getBuiltIn() != BuiltInStatus.NEW
+                        && status.getCategory() != StatusCategory.INVALID)
+                .orElseThrow(() -> new BadRequestException("Choose where this lead stands now"));
     }
 
     private static boolean canHoldLeads(TenantMembership member) {
@@ -524,7 +541,7 @@ public class LeadService {
                 lead.getId(),
                 lead.getPhone(),
                 lead.getSource(),
-                lead.getStatus(),
+                LeadStatusView.of(lead.getStatus()),
                 lead.getAssignedMembershipId(),
                 names.get(lead.getAssignedMembershipId()),
                 lead.getCustomerId(),

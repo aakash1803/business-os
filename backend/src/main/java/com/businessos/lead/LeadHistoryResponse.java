@@ -14,7 +14,7 @@ public record LeadHistoryResponse(LeadResponse lead, List<Entry> history) {
             String by,
             Instant at,
             CallOutcome outcome,
-            LeadStatus status,
+            LeadStatusView status,
             LocalDate followUpDate,
             String note,
             BigDecimal amount) {}

@@ -51,6 +51,7 @@ class LeadGenerateIntegrationTests {
 
     private static final String LEADS = "/api/tenants/{id}/leads";
 
+    @Autowired private LeadStatusRepository statusRepository;
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private AppUserRepository appUserRepository;
@@ -97,7 +98,7 @@ class LeadGenerateIntegrationTests {
         String first = listA.get("items").get(0).get("lead").get("id").asText();
         String second = listA.get("items").get(1).get("lead").get("id").asText();
         send(a, post(LEADS + "/{l}/calls", tenantId, first),
-                "{\"outcome\":\"CONNECTED\",\"status\":\"CONVERTED\",\"note\":\"Bought\"}", 200);
+                "{\"outcome\":\"CONNECTED\",\"statusId\":\"" + statusId(tenantId, "CONVERTED") + "\",\"note\":\"Bought\"}", 200);
         send(a, post(LEADS + "/{l}/calls", tenantId, second), "{\"outcome\":\"NO_ANSWER\"}", 200);
         send(a, get(LEADS + "/progress", tenantId), null, 403);
         send(owner, get(LEADS + "/progress?date=2999-01-01", tenantId), null, 400);
@@ -125,12 +126,12 @@ class LeadGenerateIntegrationTests {
         // A payment converts the lead, counts once and shows in the owner's revenue only.
         String third = listA.get("items").get(2).get("lead").get("id").asText();
         send(a, post(LEADS + "/{l}/calls", tenantId, third),
-                "{\"outcome\":\"CONNECTED\",\"status\":\"READY_FOR_PAYMENT\",\"followUpDate\":\""
+                "{\"outcome\":\"CONNECTED\",\"statusId\":\"" + statusId(tenantId, "READY_FOR_PAYMENT") + "\",\"followUpDate\":\""
                         + java.time.LocalDate.now().plusDays(3) + "\"}", 200);
         send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":0}", 400);
         send(b, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":10}", 404);
         assertThat(send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":1500.50}", 200)
-                .get("status").asText()).isEqualTo("CONVERTED");
+                .get("status").get("name").asText()).isEqualTo("Converted");
         send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":1500.50}", 409);
         send(a, get(LEADS + "/revenue", tenantId), null, 403);
         JsonNode revenue = send(owner, get(LEADS + "/revenue", tenantId), null, 200);
@@ -145,6 +146,18 @@ class LeadGenerateIntegrationTests {
         assertThat(send(b, get(LEADS + "/history", tenantId), null, 200).get("items")).hasSize(2);
         assertThat(send(a, get(LEADS + "/history?date=2020-01-01", tenantId), null, 200).get("items"))
                 .isEmpty();
+    }
+
+    /** The ID of a seeded status, found by the name it starts with. */
+    private UUID statusId(UUID tenantId, String key) {
+        String name = key.equals("FOLLOW_UP")
+                ? "Follow-up"
+                : key.charAt(0) + key.substring(1).toLowerCase().replace('_', ' ');
+        return statusRepository.findAllByTenantIdOrderByPosition(tenantId).stream()
+                .filter(status -> status.getName().equals(name))
+                .findFirst()
+                .orElseThrow()
+                .getId();
     }
 
     private UUID addStaff(UUID tenantId, AppUser user) {

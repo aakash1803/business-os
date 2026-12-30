@@ -76,7 +76,7 @@ public class LeadProgressService {
                 .collect(Collectors.groupingBy(LeadActivity::getCreatedBy));
         boolean isToday = day.date().equals(day.today());
         Map<UUID, Long> overdue = leadRepository
-                .findOverdue(tenantId, DailyListService.OPEN, day.today())
+                .findOverdue(tenantId, day.today())
                 .stream()
                 .collect(Collectors.groupingBy(Lead::getAssignedMembershipId, Collectors.counting()));
 
@@ -206,7 +206,8 @@ public class LeadProgressService {
                 overdue,
                 (int) Stream.concat(
                                 calls.stream()
-                                        .filter(call -> call.getStatus() == LeadStatus.CONVERTED),
+                                        .filter(call -> call.getStatus() != null
+                                                && call.getStatus().getCategory() == StatusCategory.WON),
                                 payments.stream())
                         .map(LeadActivity::getLeadId)
                         .distinct()

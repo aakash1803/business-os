@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.AccessDeniedException;
@@ -33,6 +34,7 @@ public class TenantService {
     private static final Set<TenantRole> TENANT_SETTINGS_ROLES =
             EnumSet.of(TenantRole.OWNER);
 
+    private final ApplicationEventPublisher events;
     private final TenantRepository tenantRepository;
     private final TenantMembershipRepository tenantMembershipRepository;
     private final TenantProfileRepository tenantProfileRepository;
@@ -50,6 +52,7 @@ public class TenantService {
             AppUserRepository appUserRepository,
             TenantSubscriptionRepository subscriptionRepository,
             StaffRoleRepository roleRepository,
+            ApplicationEventPublisher events,
             @Value("${app.billing.required:true}") boolean subscriptionRequired) {
         this.tenantRepository = tenantRepository;
         this.tenantMembershipRepository = tenantMembershipRepository;
@@ -57,6 +60,7 @@ public class TenantService {
         this.tenantConfigurationRepository = tenantConfigurationRepository;
         this.appUserRepository = appUserRepository;
         this.subscriptionRepository = subscriptionRepository;
+        this.events = events;
         this.roleRepository = roleRepository;
         this.subscriptionRequired = subscriptionRequired;
     }
@@ -116,6 +120,7 @@ public class TenantService {
                 DEFAULT_PREFERRED_LANGUAGE,
                 DEFAULT_TIMEZONE);
         tenantConfigurationRepository.save(defaultConfiguration);
+        events.publishEvent(new TenantCreated(savedTenant.getId()));
 
         return toWorkspaceDto(savedTenant, savedMembership);
     }

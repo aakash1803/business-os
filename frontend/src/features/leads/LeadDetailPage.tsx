@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import { myProfileQueryOptions } from '@/features/profile/profile-query';
 import {
-  formatLeadStatus,
+  formatOutcome,
   leadKeys,
   leadQueryOptions,
   nextPendingLead,
@@ -18,6 +18,7 @@ import {
   type CallOutcome,
   type LeadStatus,
 } from '@/features/leads/lead-api';
+import { leadStatusesQueryOptions } from '@/features/leads/lead-status-api';
 import { LeadHistoryCard } from '@/features/leads/LeadHistoryCard';
 import { ProgressBar } from '@/features/leads/ProgressBar';
 import { StatusBadge } from '@/features/leads/StatusBadge';
@@ -31,14 +32,6 @@ const OUTCOMES: CallOutcome[] = [
   'BUSY',
   'SWITCHED_OFF',
   'WRONG_NUMBER',
-];
-const CONNECTED_STATUSES: LeadStatus[] = [
-  'INTERESTED',
-  'FOLLOW_UP',
-  'READY_FOR_PAYMENT',
-  'CONVERTED',
-  'NOT_INTERESTED',
-  'DO_NOT_CONTACT',
 ];
 const INPUT = 'w-full rounded-md border border-input bg-background px-3 text-sm';
 
@@ -81,7 +74,7 @@ function LeadView({
   // Only the owner or the person it is assigned to may work a lead.
   const me = useQuery({ ...myProfileQueryOptions(userSub, tenantId), enabled: Boolean(userSub) && !isOwner }).data;
   const workable = isOwner || (me != null && lead?.assignedMembershipId === me.membershipId);
-  const doNotContact = lead?.status === 'DO_NOT_CONTACT';
+  const doNotContact = lead?.status.category === 'DO_NOT_CONTACT';
   // Where this lead sits in the day's list. Owners have no list of their own.
   const today = useQuery({
     ...todayQueryOptions(userSub, tenantId),
@@ -199,17 +192,21 @@ function CallForm({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [outcome, setOutcome] = useState<CallOutcome | ''>('');
-  const [status, setStatus] = useState<LeadStatus | ''>('');
+  const [statusId, setStatusId] = useState('');
+  // New and invalid are set by the app, never chosen after a call.
+  const choices = (useQuery(leadStatusesQueryOptions(userSub, tenantId)).data ?? []).filter(
+    (option) => !option.retired && option.builtIn !== 'NEW' && option.category !== 'INVALID',
+  );
+  const status = choices.find((option) => option.id === statusId);
   const [followUpDate, setFollowUpDate] = useState('');
   const [note, setNote] = useState('');
 
   const connected = outcome === 'CONNECTED';
-  const needsDate = connected && (status === 'INTERESTED' || status === 'FOLLOW_UP' || status === 'READY_FOR_PAYMENT');
+  const needsDate = connected && status?.category === 'OPEN';
   const mayRetry = outcome === 'NO_ANSWER' || outcome === 'BUSY' || outcome === 'SWITCHED_OFF';
   const ready = Boolean(outcome) && (!connected || status) && (!needsDate || followUpDate);
   const [amount, setAmount] = useState('');
-  const awaitingPayment =
-    phase === 'READY_FOR_PAYMENT' || (connected && status === 'READY_FOR_PAYMENT');
+  const awaitingPayment = phase.takesPayment || (connected && Boolean(status?.takesPayment));
   // The server has the final say, using the business's own date.
   const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('en-CA');
 
@@ -217,7 +214,7 @@ function CallForm({
     mutationFn: () =>
       recordCall(tenantId, leadId, {
         outcome: outcome as CallOutcome,
-        status: connected ? (status as LeadStatus) : null,
+        statusId: connected ? statusId : null,
         followUpDate: (needsDate || mayRetry) && followUpDate ? followUpDate : null,
         note: note.trim() || null,
       }),
@@ -233,7 +230,7 @@ function CallForm({
   async function afterSave() {
     setAmount('');
     setOutcome('');
-    setStatus('');
+    setStatusId('');
     setFollowUpDate('');
     setNote('');
     await queryClient.invalidateQueries({ queryKey: leadKeys.all(userSub, tenantId) });
@@ -283,7 +280,7 @@ function CallForm({
                   setOutcome(option);
                 }}
               >
-                {formatLeadStatus(option)}
+                {formatOutcome(option)}
               </Button>
             ))}
           </div>
@@ -291,14 +288,14 @@ function CallForm({
             <label className="block space-y-1.5 text-sm font-medium">
               Status
               <select
-                value={status}
-                onChange={(event) => setStatus(event.target.value as LeadStatus)}
+                value={statusId}
+                onChange={(event) => setStatusId(event.target.value)}
                 className={`${INPUT} h-11`}
               >
                 <option value="">Choose...</option>
-                {CONNECTED_STATUSES.map((option) => (
-                  <option key={option} value={option}>
-                    {formatLeadStatus(option)}
+                {choices.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name}
                   </option>
                 ))}
               </select>

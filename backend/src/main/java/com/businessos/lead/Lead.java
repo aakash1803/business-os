@@ -5,6 +5,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
@@ -25,8 +27,8 @@ public class Lead extends BaseEntity {
     @Column(name = "source", nullable = false, updatable = false, length = 32)
     private LeadSource source;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 32)
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "status_id", nullable = false)
     private LeadStatus status;
 
     @Column(name = "assigned_membership_id")
@@ -50,12 +52,12 @@ public class Lead extends BaseEntity {
 
     protected Lead() {}
 
-    Lead(UUID tenantId, String phone, LeadSource source, UUID customerId) {
+    Lead(UUID tenantId, String phone, LeadSource source, UUID customerId, LeadStatus status) {
         this.tenantId = tenantId;
         this.phone = phone;
         this.source = source;
         this.customerId = customerId;
-        this.status = LeadStatus.NEW;
+        this.status = status;
     }
 
     void assignTo(UUID membershipId) {
@@ -83,8 +85,8 @@ public class Lead extends BaseEntity {
         nextFollowUpDate = needsReview ? null : retryOn;
     }
 
-    void markWrongNumber() {
-        status = LeadStatus.INVALID;
+    void markWrongNumber(LeadStatus invalid) {
+        status = invalid;
         nextFollowUpDate = null;
         needsReview = false;
     }

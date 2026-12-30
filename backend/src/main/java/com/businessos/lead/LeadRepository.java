@@ -51,49 +51,45 @@ public interface LeadRepository extends JpaRepository<Lead, UUID> {
     @Query("""
             SELECT l FROM Lead l
             WHERE l.tenantId = :tenantId AND l.assignedMembershipId = :membershipId
-              AND l.needsReview = FALSE AND l.status IN :open
+              AND l.needsReview = FALSE AND l.status.category = com.businessos.lead.StatusCategory.OPEN
             ORDER BY l.nextFollowUpDate, l.createdAt, l.id
             """)
     List<Lead> findOpenAssigned(
             @Param("tenantId") UUID tenantId,
-            @Param("membershipId") UUID membershipId,
-            @Param("open") Collection<LeadStatus> open);
+            @Param("membershipId") UUID membershipId);
 
     /** Assigned open leads whose follow-up date has passed. */
     @Query("""
             SELECT l FROM Lead l
             WHERE l.tenantId = :tenantId AND l.assignedMembershipId IS NOT NULL
-              AND l.needsReview = FALSE AND l.status IN :open
+              AND l.needsReview = FALSE AND l.status.category = com.businessos.lead.StatusCategory.OPEN
               AND l.nextFollowUpDate < :date
             """)
     List<Lead> findOverdue(
             @Param("tenantId") UUID tenantId,
-            @Param("open") Collection<LeadStatus> open,
             @Param("date") LocalDate date);
 
     /** Unassigned leads that may be handed out on {@code date}, oldest first. */
     @Query("""
             SELECT l FROM Lead l
             WHERE l.tenantId = :tenantId AND l.assignedMembershipId IS NULL
-              AND l.needsReview = FALSE AND l.status IN :open
+              AND l.needsReview = FALSE AND l.status.category = com.businessos.lead.StatusCategory.OPEN
               AND (l.nextFollowUpDate IS NULL OR l.nextFollowUpDate <= :date)
             ORDER BY l.createdAt, l.id
             """)
     List<Lead> findPool(
             @Param("tenantId") UUID tenantId,
-            @Param("open") Collection<LeadStatus> open,
             @Param("date") LocalDate date,
             Pageable limit);
 
     @Query("""
             SELECT COUNT(l) FROM Lead l
             WHERE l.tenantId = :tenantId AND l.assignedMembershipId IS NULL
-              AND l.needsReview = FALSE AND l.status IN :open
+              AND l.needsReview = FALSE AND l.status.category = com.businessos.lead.StatusCategory.OPEN
               AND (l.nextFollowUpDate IS NULL OR l.nextFollowUpDate <= :date)
             """)
     long countPool(
             @Param("tenantId") UUID tenantId,
-            @Param("open") Collection<LeadStatus> open,
             @Param("date") LocalDate date);
 
     Optional<Lead> findFirstByTenantIdAndCustomerIdOrderByCreatedAt(UUID tenantId, UUID customerId);

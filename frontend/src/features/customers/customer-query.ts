@@ -41,7 +41,7 @@ export const customerKeys = {
       'list',
       normalizeCustomerListParams(params),
       // Only when filtering, so unfiltered keys stay as they were.
-      ...(params.leadStatus ? [params.leadStatus] : []),
+      ...(params.leadStatusId ? [params.leadStatusId] : []),
     ] as const,
   details: (userSub?: string | null, tenantId?: string | null) =>
     ['customers', userSub ?? null, tenantId ?? null, 'detail'] as const,
@@ -113,7 +113,7 @@ export function customersListQueryOptions(
         search: normalized.search || undefined,
         customerType: normalized.customerType ?? undefined,
         status: normalized.status ?? undefined,
-        leadStatus: params.leadStatus,
+        leadStatusId: params.leadStatusId,
       });
     },
     enabled: Boolean(userSub && tenantId),

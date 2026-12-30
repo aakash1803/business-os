@@ -233,7 +233,7 @@ function LeadsView({
                         </td>
                       )}
                       <td className="whitespace-nowrap py-3 pr-4">
-                        {lead.status === 'DO_NOT_CONTACT' ? (
+                        {lead.status.category === 'DO_NOT_CONTACT' ? (
                           <span className="font-medium">{lead.phone}</span>
                         ) : (
                           <a href={`tel:${lead.phone}`} className="font-medium hover:underline">

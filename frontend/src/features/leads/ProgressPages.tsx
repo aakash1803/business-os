@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatClockTime } from '@/features/attendance/attendance-api';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
-import { formatLeadStatus, type CallOutcome } from '@/features/leads/lead-api';
+import { formatOutcome, type CallOutcome } from '@/features/leads/lead-api';
 import { ProgressBar } from '@/features/leads/ProgressBar';
 import {
   employeeProgressQueryOptions,
@@ -255,7 +255,7 @@ function TeamView({ tenantId, userSub }: { tenantId: string; userSub: string | u
                   <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     {OUTCOMES.map((outcome) => (
                       <span key={outcome}>
-                        {formatLeadStatus(outcome)}: {row.outcomes[outcome] ?? 0}
+                        {formatOutcome(outcome)}: {row.outcomes[outcome] ?? 0}
                       </span>
                     ))}
                   </p>
@@ -393,7 +393,7 @@ function DayList({
                 </div>
                 {item.outcome && item.calledAt && (
                   <p className="text-muted-foreground">
-                    {formatLeadStatus(item.outcome)} at{' '}
+                    {formatOutcome(item.outcome)} at{' '}
                     {formatClockTime(item.calledAt, data.timezone)}
                     {item.note && ` · ${item.note}`}
                   </p>

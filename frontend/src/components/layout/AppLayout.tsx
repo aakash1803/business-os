@@ -21,6 +21,7 @@ import {
   BookOpen,
   FileSignature,
   GraduationCap,
+  Tags,
   ShieldCheck,
   SlidersHorizontal,
   UserCheck,
@@ -115,6 +116,16 @@ export function AppLayout() {
                 label: 'Academy',
                 to: `/workspaces/${activeWorkspace.tenantId}/academy`,
                 icon: BookOpen,
+                end: true,
+              },
+              ]
+            : []),
+          ...(featureFlags.leads && can(activeWorkspace, 'LEADS_MANAGE')
+            ? [
+              {
+                label: 'Lead statuses',
+                to: `/workspaces/${activeWorkspace.tenantId}/lead-statuses`,
+                icon: Tags,
                 end: true,
               },
               ]

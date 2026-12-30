@@ -19,7 +19,6 @@ import java.time.LocalTime;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -42,12 +41,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Profile("!test")
 public class DailyListService {
 
-    static final Set<LeadStatus> OPEN =
-            EnumSet.of(
-            LeadStatus.NEW,
-            LeadStatus.INTERESTED,
-            LeadStatus.FOLLOW_UP,
-            LeadStatus.READY_FOR_PAYMENT);
     static final LocalTime NOON_CUT_OFF = LocalTime.NOON;
 
     /** Feature flag for sharing leads without the owner asking. */
@@ -114,10 +107,10 @@ public class DailyListService {
                         || (limits(tenantId).apply(member.getId()) > 0
                                 && !hasList(tenantId, member.getId(), date)))
                 .count();
-        long pool = leadRepository.countPool(tenantId, OPEN, date);
+        long pool = leadRepository.countPool(tenantId, date);
         int share = (int) Math.min(room, (pool + Math.max(waiting, 1) - 1) / Math.max(waiting, 1));
         if (share > 0) {
-            leadRepository.findPool(tenantId, OPEN, date, PageRequest.of(0, share))
+            leadRepository.findPool(tenantId, date, PageRequest.of(0, share))
                     .forEach(lead -> give(tenantId, lead, membershipId, date));
         }
     }
@@ -167,7 +160,7 @@ public class DailyListService {
                         .map(member -> new GenerateResponse.Employee(
                                 member.getDisplayName(), listSize(tenantId, member.getId(), date)))
                         .toList(),
-                leadRepository.countPool(tenantId, OPEN, date));
+                leadRepository.countPool(tenantId, date));
     }
 
     /** Active employees who checked in on the day. */
@@ -197,7 +190,7 @@ public class DailyListService {
     @Transactional
     public void onSuspended(MemberSuspended event) {
         lock(event.tenantId());
-        for (Lead lead : leadRepository.findOpenAssigned(event.tenantId(), event.membershipId(), OPEN)) {
+        for (Lead lead : leadRepository.findOpenAssigned(event.tenantId(), event.membershipId())) {
             taskRepository.findAllByLeadIdAndState(lead.getId(), TaskState.PENDING)
                     .forEach(LeadTask::move);
             lead.assignTo(null);
@@ -212,7 +205,7 @@ public class DailyListService {
         taskRepository.flush();
         LocalDate today = clock.today(tenantId);
         if (membershipId != null
-                && OPEN.contains(lead.getStatus())
+                && lead.getStatus().isOpen()
                 && hasList(tenantId, membershipId, today)) {
             taskRepository.save(
                     new LeadTask(tenantId, lead.getId(), membershipId, TaskKind.NEW, today));
@@ -221,7 +214,7 @@ public class DailyListService {
 
     /** Follow-ups due, unfinished calls, then leads already given to them. Returns the list size. */
     private int addOwnLeads(UUID tenantId, UUID membershipId, LocalDate date, int limit) {
-        List<Lead> assigned = leadRepository.findOpenAssigned(tenantId, membershipId, OPEN);
+        List<Lead> assigned = leadRepository.findOpenAssigned(tenantId, membershipId);
         Map<UUID, LeadTask> unfinished = taskRepository
                 .findAllByTenantIdAndMembershipIdAndState(tenantId, membershipId, TaskState.PENDING)
                 .stream()
@@ -284,7 +277,7 @@ public class DailyListService {
             if (present.contains(absent.getId())) {
                 continue;
             }
-            for (Lead lead : leadRepository.findOpenAssigned(tenantId, absent.getId(), OPEN)) {
+            for (Lead lead : leadRepository.findOpenAssigned(tenantId, absent.getId())) {
                 if (lead.getNextFollowUpDate() == null || lead.getNextFollowUpDate().isAfter(date)) {
                     continue;
                 }
@@ -311,7 +304,7 @@ public class DailyListService {
         present.forEach(id -> load.put(id, listSize(tenantId, id, date)));
         List<UUID> withRoom = new ArrayList<>(present);
         withRoom.removeIf(id -> load.get(id) >= limits.apply(id));
-        for (Lead lead : leadRepository.findPool(tenantId, OPEN, date, PageRequest.of(0, 5000))) {
+        for (Lead lead : leadRepository.findPool(tenantId, date, PageRequest.of(0, 5000))) {
             if (withRoom.isEmpty()) {
                 break;
             }

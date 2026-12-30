@@ -25,6 +25,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.businessos.common.BadRequestException;
 import com.businessos.lead.SaleTerms;
+import com.businessos.lead.ServiceType;
 import com.businessos.tenant.TenantRole;
 import java.math.BigDecimal;
 import java.util.EnumSet;
@@ -106,6 +107,7 @@ public class JobService {
                             job.getId(),
                             job.getTitle(),
                             phones.get(paid.get(job.getPaymentId()).getLeadId()),
+                            job.getLeadId(),
                             done,
                             views,
                             owner ? costs(job, paid.get(job.getPaymentId())) : null);
@@ -165,9 +167,11 @@ public class JobService {
                 .orElseThrow()
                 .state();
         if (state != SalesViews.StepState.WAITING) {
-            throw new ConflictException(state == SalesViews.StepState.LOCKED
-                    ? "Finish the step before this one first"
-                    : "This step is already given out");
+            throw new ConflictException(switch (state) {
+                case LOCKED -> "Finish the step before this one first";
+                case SELLER -> "The seller does this step on the client's page";
+                default -> "This step is already given out";
+            });
         }
         Job job = jobs.findById(step.getJobId()).orElseThrow();
         if (job.getPaymentId() == null) {
@@ -190,7 +194,7 @@ public class JobService {
                 step.getTitle() + " - " + job.getTitle(), details.toString()));
     }
 
-    private static List<SalesViews.Step> views(
+    static List<SalesViews.Step> views(
             List<JobStep> ordered,
             Map<UUID, TaskService.Assigned> assigned,
             Map<UUID, String> names) {
@@ -201,17 +205,23 @@ public class JobService {
                     step.getTaskId() == null ? null : assigned.get(step.getTaskId());
             boolean live = task != null && task.status() != TaskStatus.CANCELLED;
             SalesViews.StepState state;
-            if (step.getCompletedAt() != null || (live && task.status() == TaskStatus.DONE)) {
+            // A campaign is finished when it is recorded as completed, not when a day's task is.
+            boolean campaign = step.getType() == ServiceType.AD_CAMPAIGN;
+            if (step.getCompletedAt() != null
+                    || (!campaign && live && task.status() == TaskStatus.DONE)) {
                 state = SalesViews.StepState.DONE;
             } else if (live) {
                 state = SalesViews.StepState.ASSIGNED;
+            } else if (step.madeBySeller()) {
+                state = SalesViews.StepState.SELLER;
             } else {
                 state = open ? SalesViews.StepState.WAITING : SalesViews.StepState.LOCKED;
             }
             views.add(new SalesViews.Step(
                     step.getId(), step.getTitle(), step.getDetails(), state,
                     live ? names.get(task.membershipId()) : null,
-                    live ? task.date() : null));
+                    live ? task.date() : null,
+                    step.getType()));
             open = open && state == SalesViews.StepState.DONE;
         }
         return views;

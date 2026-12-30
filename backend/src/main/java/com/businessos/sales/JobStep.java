@@ -61,6 +61,12 @@ public class JobStep extends TenantBaseEntity {
         this.beforePayment = sold.beforePayment();
     }
 
+    /** Content is made by whoever sold it; campaigns and other work are handed out. */
+    boolean madeBySeller() {
+        return type == ServiceType.TEXT || type == ServiceType.IMAGE
+                || type == ServiceType.VIDEO || type == ServiceType.WEBSITE;
+    }
+
     void complete(UUID user) {
         completedAt = Instant.now();
         completedBy = user;

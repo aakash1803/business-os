@@ -51,6 +51,7 @@ export interface MyClientWork {
   leadId: string;
   name: string;
   phone: string;
+  paid: boolean;
   done: number;
   total: number;
 }

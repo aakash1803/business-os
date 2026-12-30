@@ -19,7 +19,10 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The samples made for a lead before they pay. Whoever may work the lead may do this. */
+/**
+ * What the seller makes for a lead: samples before payment, the rest of the content after it.
+ * Whoever may work the lead may do this.
+ */
 @Service
 @Profile("!test")
 @Transactional
@@ -87,7 +90,7 @@ public class ClientWorkService {
                                 step.getDetails(),
                                 step.getType(),
                                 step.getPrompt(),
-                                !paid && step.isBeforePayment(),
+                                editable(job, step, all),
                                 step.getCompletedAt(),
                                 step.getCompletedBy() == null
                                         ? null
@@ -195,23 +198,47 @@ public class ClientWorkService {
         step.complete(userId);
     }
 
-    /** Unpaid work on the leads assigned to this person. */
+    /** Work on the leads assigned to this person that still needs them. */
     @Transactional(readOnly = true)
     public List<ClientWorkViews.Mine> mine(UUID userId, UUID tenantId) {
-        Map<UUID, Job> unpaid = jobs.findAllByTenantIdAndPaymentIdIsNull(tenantId).stream()
-                .collect(Collectors.toMap(Job::getLeadId, job -> job));
-        return leadService.assignedTo(userId, tenantId, unpaid.keySet()).stream()
+        Map<UUID, List<JobStep>> byJob = steps.findAllByTenantIdOrderByPosition(tenantId).stream()
+                .collect(Collectors.groupingBy(JobStep::getJobId));
+        // Newest first, so a lead with two jobs shows the newer one.
+        Map<UUID, Job> open = jobs.findAllByTenantIdOrderByCreatedAtDesc(tenantId).stream()
+                .filter(job -> job.getPaymentId() == null
+                        || byJob.getOrDefault(job.getId(), List.of()).stream()
+                                .anyMatch(step -> step.getCompletedAt() == null
+                                        && step.getTaskId() == null
+                                        && step.madeBySeller()))
+                .collect(Collectors.toMap(Job::getLeadId, job -> job, (newer, older) -> newer));
+        return leadService.assignedTo(userId, tenantId, open.keySet()).stream()
                 .map(lead -> {
-                    List<JobStep> all =
-                            steps.findAllByJobIdOrderByPosition(unpaid.get(lead.id()).getId());
-                    int done = (int) all.stream()
+                    Job job = open.get(lead.id());
+                    boolean paid = job.getPaymentId() != null;
+                    List<JobStep> theirs = byJob.getOrDefault(job.getId(), List.of()).stream()
+                            .filter(step -> paid ? step.madeBySeller() : step.isBeforePayment())
+                            .toList();
+                    int done = (int) theirs.stream()
                             .filter(step -> step.getCompletedAt() != null)
                             .count();
                     return new ClientWorkViews.Mine(
-                            lead.id(), lead.name(), lead.phone(), done, all.size());
+                            lead.id(), lead.name(), lead.phone(), paid, done, theirs.size());
                 })
                 .sorted(Comparator.comparing(ClientWorkViews.Mine::name))
                 .toList();
+    }
+
+    private static boolean editable(Job job, JobStep step, List<JobStep> all) {
+        if (job.getPaymentId() == null) {
+            return step.isBeforePayment();
+        }
+        // What the client approved before paying stays as it was, and once a campaign is
+        // under way the content it uses is no longer changed.
+        return step.madeBySeller()
+                && step.getTaskId() == null
+                && !(step.isBeforePayment() && step.getCompletedAt() != null)
+                && all.stream().noneMatch(other -> other.getType() == ServiceType.AD_CAMPAIGN
+                        && other.getTaskId() != null);
     }
 
     private Job current(UUID tenantId, UUID leadId) {
@@ -226,7 +253,7 @@ public class ClientWorkService {
                 .orElseThrow(() -> new ResourceNotFoundException("Step not found"));
         Job job = jobs.findById(step.getJobId()).orElseThrow();
         leadService.requireForWork(userId, tenantId, job.getLeadId());
-        if (job.getPaymentId() != null || !step.isBeforePayment()) {
+        if (!editable(job, step, steps.findAllByJobIdOrderByPosition(job.getId()))) {
             throw new ConflictException("This step can no longer be changed here");
         }
         return step;

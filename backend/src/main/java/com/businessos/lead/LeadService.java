@@ -692,6 +692,12 @@ public class LeadService {
                         payment.getRejectReason()));
     }
 
+    /** Who a lead is, for work already given to someone. The caller has checked access. */
+    @Transactional(readOnly = true)
+    public WorkLead clientOf(UUID tenantId, UUID leadId) {
+        return workLead(leadRepository.findByIdAndTenantId(leadId, tenantId).orElseThrow());
+    }
+
     /** Which of these leads are assigned to this person. */
     @Transactional(readOnly = true)
     public List<WorkLead> assignedTo(UUID userId, UUID tenantId, Collection<UUID> leadIds) {

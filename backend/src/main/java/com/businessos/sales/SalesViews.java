@@ -66,6 +66,8 @@ public final class SalesViews {
     public record Payments(List<Payment> waiting, List<Payment> decided) {}
 
     public enum StepState {
+        /** Content the seller makes on the client's page. */
+        SELLER,
         /** An earlier step is not done. */
         LOCKED,
         /** Ready to give to someone. */
@@ -76,7 +78,7 @@ public final class SalesViews {
 
     /** {@code costs} is null unless the owner is looking. */
     public record Job(
-            UUID id, String title, String phone, boolean done, List<Step> steps, List<Cost> costs) {}
+            UUID id, String title, String phone, UUID leadId, boolean done, List<Step> steps, List<Cost> costs) {}
 
     /** {@code line} is the cost line's position in what was sold. */
     public record Cost(int line, String name, BigDecimal planned, BigDecimal actual) {}
@@ -87,5 +89,6 @@ public final class SalesViews {
             String details,
             StepState state,
             String assignee,
-            LocalDate date) {}
+            LocalDate date,
+            ServiceType type) {}
 }

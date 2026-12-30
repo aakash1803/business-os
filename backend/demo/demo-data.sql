@@ -402,6 +402,21 @@ FROM job_work_item w, sale x, job j, task t, staff s
 WHERE x.i = 3 + w.job_no AND j.payment_id = x.id AND js.job_id = j.id AND js.position = w.step_no - 1
   AND s.n = w.staff_n AND t.membership_id = s.mid AND t.job_work AND t.title = left(js.title || ' - ' || j.title, 100);
 
+-- A campaign that was given out is running; one whose task is done has been completed.
+UPDATE job_step js SET completed_at = now(), completed_by = c.owner
+FROM task t, ctx c
+WHERE t.id = js.task_id AND t.status = 'DONE' AND js.type = 'AD_CAMPAIGN';
+
+INSERT INTO campaign_update (id, tenant_id, step_id, status, spent, results, feedback, created_at, created_by, updated_at, updated_by)
+SELECT gen_random_uuid(), js.tenant_id, js.id,
+       CASE WHEN js.completed_at IS NULL THEN 'RUNNING' ELSE 'COMPLETED' END,
+       CASE WHEN js.completed_at IS NULL THEN 300 ELSE 500 END,
+       '1,200 people reached, 18 enquiries',
+       CASE WHEN js.completed_at IS NULL THEN NULL ELSE 'Client is happy with the response' END,
+       now(), c.owner, now(), c.owner
+FROM job_step js CROSS JOIN ctx c
+WHERE js.tenant_id = c.tenant AND js.task_id IS NOT NULL AND js.type = 'AD_CAMPAIGN';
+
 INSERT INTO task (id, tenant_id, membership_id, kind, title, details, fields, actions, due_date, position, status, job_work, incentive_amount, created_at, created_by, updated_at, updated_by)
 SELECT gen_random_uuid(), c.tenant, s.mid, 'GENERAL', p.title, p.details, '[]', '[]', c.today, taken.n + k,
        CASE WHEN (s.n + k) % 2 = 0 OR (s.n + k) % 5 = 0 THEN 'DONE' ELSE 'PENDING' END,

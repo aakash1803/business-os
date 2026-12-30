@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { myClientWorkQueryOptions } from '@/features/work/work-api';
 
-/** The clients this employee is preparing samples for. */
+/** The clients this employee is still making content for. */
 export function ClientWorkList({
   tenantId,
   userSub,
@@ -29,6 +29,7 @@ export function ClientWorkList({
                 <span className="text-muted-foreground">{client.phone}</span>
               </span>
               <span className="shrink-0 text-muted-foreground">
+                {client.paid && 'Paid · '}
                 {client.done} of {client.total} done
               </span>
             </Link>

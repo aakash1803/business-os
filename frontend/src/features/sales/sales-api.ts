@@ -78,12 +78,14 @@ export interface Job {
   id: string;
   title: string;
   phone: string;
+  leadId: string;
   done: boolean;
   steps: {
     id: string;
     title: string;
     details: string | null;
-    state: 'LOCKED' | 'WAITING' | 'ASSIGNED' | 'DONE';
+    state: 'SELLER' | 'LOCKED' | 'WAITING' | 'ASSIGNED' | 'DONE';
+    type: ServiceType;
     assignee: string | null;
     date: string | null;
   }[];

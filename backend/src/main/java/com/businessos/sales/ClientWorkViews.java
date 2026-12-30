@@ -25,7 +25,7 @@ public final class ClientWorkViews {
             boolean canPay,
             LeadService.PaymentState payment) {}
 
-    /** {@code editable} is true for sample steps of work that is not paid for yet. */
+    /** {@code editable} is true while the seller may still change the step. */
     public record Step(
             UUID id,
             String title,
@@ -48,5 +48,6 @@ public final class ClientWorkViews {
             boolean approved) {}
 
     /** One line of a seller's own list. */
-    public record Mine(UUID leadId, String name, String phone, int done, int total) {}
+    public record Mine(
+            UUID leadId, String name, String phone, boolean paid, int done, int total) {}
 }

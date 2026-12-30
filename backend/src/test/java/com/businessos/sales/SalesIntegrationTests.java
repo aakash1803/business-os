@@ -3,6 +3,7 @@ package com.businessos.sales;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.businessos.common.ResourceNotFoundException;
 import com.businessos.common.BadRequestException;
 import com.businessos.common.ConflictException;
 import com.businessos.lead.LeadService;
@@ -50,13 +51,14 @@ class SalesIntegrationTests {
     @Autowired private com.businessos.dashboard.DashboardService dashboard;
     @Autowired private MoneyService money;
     @Autowired private ClientWorkService clientWork;
+    @Autowired private CampaignService campaigns;
     @Autowired private IncentiveRepository incentives;
     @Autowired private jakarta.persistence.EntityManager entityManager;
 
     @Test
     void aThousandRupeeSaleRunsFromPaymentToDeliveredResult() {
         Business b = business();
-        sales.saveService(b.owner, b.tenant, null, service("Make the advert", ServiceType.IMAGE));
+        sales.saveService(b.owner, b.tenant, null, service("Make the advert", ServiceType.GENERAL));
         sales.saveService(b.owner, b.tenant, null, service("Run the advert", ServiceType.AD_CAMPAIGN));
         List<UUID> services = sales.setup(b.owner, b.tenant).services().stream()
                 .map(SalesViews.Service::id)
@@ -107,6 +109,12 @@ class SalesIntegrationTests {
                     .orElseThrow();
             assertThat(task.details()).contains("Google Ads: ₹300").doesNotContain("Other");
             taskService.setDone(b.employee, b.tenant, task.id(), true);
+            // A campaign stays open until it is recorded as completed.
+            if (step.type() == ServiceType.AD_CAMPAIGN) {
+                campaigns.record(b.employee, b.tenant, step.id(), CampaignStatus.COMPLETED,
+                        null, null, null);
+                entityManager.flush();
+            }
         }
         assertThat(jobs.jobs(b.owner, b.tenant).get(0).done()).isTrue();
 
@@ -239,11 +247,86 @@ class SalesIntegrationTests {
             assertThat(job.steps()).extracting(SalesViews.Step::state).containsExactly(
                     SalesViews.StepState.DONE,
                     SalesViews.StepState.DONE,
-                    SalesViews.StepState.WAITING);
+                    SalesViews.StepState.SELLER);
         });
-        assertThat(clientWork.mine(b.employee, b.tenant)).isEmpty();
+        // The video is still the seller's to make.
+        assertThat(clientWork.mine(b.employee, b.tenant)).singleElement()
+                .satisfies(row -> assertThat(row.paid()).isTrue());
         assertThatThrownBy(() -> clientWork.done(b.employee, b.tenant, picture))
                 .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void theSellersWorkEndsAtTheCampaignWhichSomeoneElseCanRun() {
+        Business b = business();
+        UUID lead = callingLead(b, "9876500014");
+        sales.saveService(b.owner, b.tenant, null, service("Site", ServiceType.WEBSITE));
+        sales.saveService(b.owner, b.tenant, null, service("Ads", ServiceType.AD_CAMPAIGN));
+        var services = sales.setup(b.owner, b.tenant).services();
+        UUID site = services.stream()
+                .filter(each -> each.type() == ServiceType.WEBSITE).findFirst().orElseThrow().id();
+        UUID ads = services.stream()
+                .filter(each -> each.type() == ServiceType.AD_CAMPAIGN).findFirst().orElseThrow()
+                .id();
+        payPage.savePlan(b.owner, b.tenant, null,
+                new PlanRequest("Reach", new BigDecimal("5000"), List.of(), null));
+        UUID plan = sales.setup(b.owner, b.tenant).plans().get(0).id();
+        sales.saveBreakdown(b.owner, b.tenant, plan, List.of(site, ads),
+                List.of(new SaleTerms.CostLine("Ad budget",
+                        SaleTerms.CostKind.AMOUNT, new BigDecimal("1000"),
+                        true, false, true)));
+        leadService.recordPayment(b.employee, b.tenant, lead,
+                new RecordPaymentRequest(null, plan, null, "UPI-9"));
+        sales.confirm(b.owner, b.tenant, sales.payments(b.owner, b.tenant).waiting().get(0).id());
+        entityManager.flush();
+
+        var job = jobs.jobs(b.owner, b.tenant).get(0);
+        UUID siteStep = job.steps().get(0).id();
+        UUID adStep = job.steps().get(1).id();
+        assertThat(job.steps()).extracting(SalesViews.Step::state).containsExactly(
+                SalesViews.StepState.SELLER, SalesViews.StepState.LOCKED);
+        AppUser other = saveUser("colleague");
+        var invitation = teamService.createInvitation(
+                b.owner, b.tenant, other.getEmail(), List.of());
+        UUID colleague = teamService.acceptInvitation(
+                other.getId(), other.getEmail(), true, invitation.rawToken()).membershipId();
+        entityManager.flush();
+        entityManager.createNativeQuery(
+                        "UPDATE tenant_membership SET onboarding_pending = FALSE WHERE id = :id")
+                .setParameter("id", colleague)
+                .executeUpdate();
+        entityManager.clear();
+        assertThatThrownBy(() -> jobs.assign(
+                b.owner, b.tenant, siteStep, colleague, LocalDate.now()))
+                .isInstanceOf(ConflictException.class);
+
+        clientWork.addVersion(b.employee, b.tenant, siteStep, "https://shop.example", null, null);
+        clientWork.done(b.employee, b.tenant, siteStep);
+        entityManager.flush();
+        assertThat(clientWork.mine(b.employee, b.tenant)).isEmpty();
+        jobs.assign(b.owner, b.tenant, adStep, colleague, LocalDate.now().plusDays(1));
+        entityManager.flush();
+
+        assertThatThrownBy(() -> campaigns.view(b.employee, b.tenant, adStep))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThat(campaigns.view(other.getId(), b.tenant, adStep).materials())
+                .singleElement()
+                .satisfies(each -> assertThat(each.content()).isEqualTo("https://shop.example"));
+        campaigns.record(other.getId(), b.tenant, adStep, CampaignStatus.RUNNING,
+                new BigDecimal("400"), "120 views", null);
+        assertThat(campaigns.mine(other.getId(), b.tenant)).singleElement()
+                .satisfies(row -> assertThat(row.budget()).isEqualByComparingTo("1000"));
+        campaigns.record(other.getId(), b.tenant, adStep, CampaignStatus.COMPLETED,
+                new BigDecimal("950"), null, "Client is happy");
+        entityManager.flush();
+
+        assertThat(campaigns.mine(other.getId(), b.tenant)).isEmpty();
+        assertThat(campaigns.all(b.owner, b.tenant)).singleElement()
+                .satisfies(row -> assertThat(row.status()).isEqualTo(CampaignStatus.COMPLETED));
+        var finished = jobs.jobs(b.owner, b.tenant).get(0);
+        assertThat(finished.done()).isTrue();
+        assertThat(finished.costs()).singleElement()
+                .satisfies(cost -> assertThat(cost.actual()).isEqualByComparingTo("950"));
     }
 
     private record Business(

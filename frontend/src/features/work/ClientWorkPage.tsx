@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Copy } from 'lucide-react';
+import { ArrowLeft, Check } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,19 +20,11 @@ import {
   startClientWork,
   workKeys,
   type ClientWork,
-  type Version,
   type WorkStep,
 } from '@/features/work/work-api';
-import {
-  allowFolder,
-  chooseFolder,
-  filePath,
-  foldersSupported,
-  readFile,
-  saveFile,
-  savedFolder,
-  type Folder,
-} from '@/features/work/work-folder';
+import { CopyButton, FolderBar, SavedFile } from '@/features/work/folder';
+import { useFolder } from '@/features/work/use-folder';
+import { filePath, foldersSupported, saveFile, type Folder } from '@/features/work/work-folder';
 import { getErrorMessage } from '@/lib/errors';
 
 const INPUT = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
@@ -55,29 +47,6 @@ export function ClientWorkPage() {
       )}
     </TenantWorkspaceBoundary>
   );
-}
-
-/** The folder on this computer, if one has been chosen and may be used. */
-function useFolder() {
-  const client = useQueryClient();
-  const query = useQuery({
-    queryKey: ['workFolder'],
-    queryFn: savedFolder,
-    gcTime: 0,
-    // A folder handle cannot be compared or copied.
-    structuralSharing: false,
-  });
-  const after = (action: Promise<void>) =>
-    // Closing the picker is not an error worth showing.
-    void action
-      .catch(() => undefined)
-      .then(() => client.invalidateQueries({ queryKey: ['workFolder'] }));
-  return {
-    folder: query.data?.allowed ? query.data.folder : null,
-    blocked: query.data && !query.data.allowed ? query.data.folder : null,
-    choose: () => after(chooseFolder()),
-    allow: (folder: Folder) => after(allowFolder(folder)),
-  };
 }
 
 function WorkView({
@@ -236,7 +205,6 @@ function Started({
 }) {
   const [details, setDetails] = useState(work.businessDetails ?? '');
   const [language, setLanguage] = useState(work.language);
-  const editable = work.steps.some((step) => step.editable);
   const approvedText =
     work.steps
       .filter((step) => step.type === 'TEXT')
@@ -261,7 +229,7 @@ function Started({
               rows={4}
               maxLength={4000}
               value={details}
-              disabled={!editable}
+              disabled={work.paid}
               onChange={(event) => setDetails(event.target.value)}
               onBlur={save}
               className={INPUT}
@@ -272,7 +240,7 @@ function Started({
             <input
               maxLength={40}
               value={language}
-              disabled={!editable}
+              disabled={work.paid}
               onChange={(event) => setLanguage(event.target.value)}
               onBlur={save}
               className={INPUT}
@@ -281,34 +249,7 @@ function Started({
         </CardContent>
       </Card>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border px-4 py-3 text-sm">
-        {!foldersSupported() ? (
-          <span>Saving and previewing files needs Chrome or Edge.</span>
-        ) : files.folder ? (
-          <>
-            <span>
-              Files are kept on this computer in <strong>{files.folder.name}</strong>.
-            </span>
-            <Button type="button" size="sm" variant="outline" onClick={files.choose}>
-              Change folder
-            </Button>
-          </>
-        ) : files.blocked ? (
-          <>
-            <span>The browser needs your permission to open the folder again.</span>
-            <Button type="button" size="sm" onClick={() => files.allow(files.blocked!)}>
-              Allow {files.blocked.name}
-            </Button>
-          </>
-        ) : (
-          <>
-            <span>Choose the folder on this computer where client files are kept.</span>
-            <Button type="button" size="sm" onClick={files.choose}>
-              Choose folder
-            </Button>
-          </>
-        )}
-      </div>
+      <FolderBar files={files} />
 
       <ol className="space-y-4">
         {work.steps.map((step, index) => (
@@ -327,21 +268,6 @@ function Started({
         ))}
       </ol>
     </>
-  );
-}
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Button
-      type="button"
-      size="sm"
-      variant="outline"
-      onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
-    >
-      <Copy className="h-4 w-4" aria-hidden="true" />
-      {copied ? 'Copied' : label}
-    </Button>
   );
 }
 
@@ -396,6 +322,11 @@ function Step({
         {step.instructions && <p className="text-sm text-muted-foreground">{step.instructions}</p>}
       </CardHeader>
       <CardContent className="space-y-3">
+        {!step.editable && (step.type === 'AD_CAMPAIGN' || step.type === 'GENERAL') && (
+          <p className="text-sm text-muted-foreground">
+            {step.completedAt ? 'Finished.' : 'Handed out by the owner after the earlier steps.'}
+          </p>
+        )}
         {prompt && (
           <div className="space-y-1">
             <CopyButton key={prompt} text={prompt} label="Copy prompt" />
@@ -499,61 +430,5 @@ function Step({
         )}
       </CardContent>
     </Card>
-  );
-}
-
-/** Shows the file if it is in the folder on this computer. */
-function SavedFile({
-  type,
-  version,
-  folder,
-}: {
-  type: WorkStep['type'];
-  version: Version;
-  folder: Folder | null;
-}) {
-  const path = version.fileName!;
-  // Undefined while looking, null when it is not there.
-  const [url, setUrl] = useState<string | null>();
-
-  useEffect(() => {
-    if (!folder) {
-      return;
-    }
-    let made: string | null = null;
-    let gone = false;
-    void readFile(folder, path).then((file) => {
-      if (!gone) {
-        made = file && URL.createObjectURL(file);
-        setUrl(made);
-      }
-    });
-    return () => {
-      gone = true;
-      if (made) {
-        URL.revokeObjectURL(made);
-      }
-    };
-  }, [folder, path]);
-
-  return (
-    <div className="space-y-2">
-      <p className="break-all text-xs text-muted-foreground">
-        {path}
-        {version.fileSize != null && ` · ${(version.fileSize / 1024 / 1024).toFixed(1)} MB`}
-      </p>
-      {folder && url === null && <p className="text-xs text-amber-700">Not found on this PC</p>}
-      {folder && url && type === 'IMAGE' && (
-        <img src={url} alt={`Version ${version.number}`} className="max-h-64 rounded-md border" />
-      )}
-      {folder && url && type === 'VIDEO' && (
-        <video src={url} controls className="max-h-64 rounded-md border" />
-      )}
-      {folder && url && type !== 'IMAGE' && type !== 'VIDEO' && (
-        <a href={url} download={path.split('/').pop()} className="text-primary underline">
-          Open the file
-        </a>
-      )}
-    </div>
   );
 }

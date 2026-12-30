@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { shortDay, TABLE } from '@/components/ui/data-table';
 import { SERIES } from '@/features/dashboard/colors';
+import { CampaignTracking } from '@/features/campaigns/CampaignLists';
 import { dashboardQueryOptions } from '@/features/dashboard/dashboard-api';
 import { Kpi, Panel } from '@/features/dashboard/widgets';
 import { ProgressBar } from '@/features/leads/ProgressBar';
@@ -75,6 +76,7 @@ function SalesView({ tenantId, userSub }: { tenantId: string; userSub: string | 
         />
       )}
       <Work tenantId={tenantId} userSub={userSub} busy={change.isPending} run={change.mutate} />
+      <CampaignTracking tenantId={tenantId} userSub={userSub} />
     </div>
   );
 }
@@ -336,6 +338,7 @@ function Work({ tenantId, userSub, busy, run }: PartProps) {
         {open.map((job) => (
           <li key={job.id}>
             <JobCard
+              tenantId={tenantId}
               job={job}
               spend={<Spend tenantId={tenantId} job={job} busy={busy} run={run} />}
             >
@@ -373,6 +376,7 @@ function Work({ tenantId, userSub, busy, run }: PartProps) {
 }
 
 const STATES = {
+  SELLER: ['With seller', 'bg-violet-100 text-violet-800', 'bg-violet-500'],
   LOCKED: ['Later', 'bg-slate-100 text-slate-600', 'bg-slate-300'],
   WAITING: ['To assign', 'bg-amber-100 text-amber-900', 'bg-amber-500'],
   ASSIGNED: ['Assigned', 'bg-sky-100 text-sky-800', 'bg-sky-500'],
@@ -443,10 +447,12 @@ function Spend({
 }
 
 function JobCard({
+  tenantId,
   job,
   spend,
   children,
 }: {
+  tenantId: string;
   spend: React.ReactNode;
   job: Job;
   children: (step: Job['steps'][number]) => React.ReactNode;
@@ -488,6 +494,22 @@ function JobCard({
                     </span>
                   )}
                 </div>
+                {step.type === 'AD_CAMPAIGN' && step.state !== 'LOCKED' && (
+                  <Link
+                    to={`/workspaces/${tenantId}/campaigns/${step.id}`}
+                    className="inline-block text-primary underline-offset-4 hover:underline"
+                  >
+                    Budget, files and progress
+                  </Link>
+                )}
+                {step.state === 'SELLER' && (
+                  <Link
+                    to={`/workspaces/${tenantId}/leads/${job.leadId}/work`}
+                    className="inline-block text-primary underline-offset-4 hover:underline"
+                  >
+                    Open the client&apos;s page
+                  </Link>
+                )}
                 {step.state === 'WAITING' && children(step)}
               </li>
             );

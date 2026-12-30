@@ -4,7 +4,7 @@ Java 21 / Spring Boot 3 modular monolith backend built with Maven, using AWS Cog
 
 ## Prerequisites
 
-- **Java**: JDK 21
+- **Java**: JDK 21. `JAVA_HOME` must point to it, or Maven fails with "release version 21 not supported" (check with `mvn -v`).
 - **Maven**: 3.9+
 - **Docker**: Docker Engine and Docker Compose v2 (for local PostgreSQL)
 
@@ -41,8 +41,8 @@ Other Cognito/CORS variables have local defaults in `application-local.yml` and 
 - `COGNITO_ISSUER_URI`
 - `COGNITO_DOMAIN`
 - `COGNITO_LOGOUT_URI`
-- `FRONTEND_ORIGIN` (CORS origin without trailing slash, e.g. `http://localhost:5173`)
-- `FRONTEND_URL` (post-login redirect URL, e.g. `http://localhost:5173/`)
+- `FRONTEND_ORIGIN` (CORS origin without trailing slash, e.g. `http://localhost:9121`)
+- `FRONTEND_URL` (post-login redirect URL, e.g. `http://localhost:9121/`)
 - `SESSION_COOKIE_SECURE` (`false` in local HTTP, `true` in production HTTPS)
 
 ## 3. Run Tests

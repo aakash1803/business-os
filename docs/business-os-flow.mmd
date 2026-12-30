@@ -1,0 +1,55 @@
+flowchart TD
+  subgraph SETUP["1. Owner setup"]
+    A["Owner signs in"] --> B["Pays or enters referral code"]
+    B --> C["Registers business"]
+    C --> D["Creates roles and permissions, NDA, academy, task types, lead statuses, services and plans"]
+  end
+
+  subgraph JOIN["2. Employee joins"]
+    I["Invite: email and one or more roles"] --> M["Email with invite link"]
+    M --> L["Sign up or log in with the invited email"]
+    L --> O["Details and masked Aadhaar upload"]
+    O --> N["Sign NDA"]
+    N --> T{"Required training done?"}
+    T -- No --> V["Academy: open next item, mark done"]
+    V --> T
+  end
+
+  subgraph WORK["3. Daily work and selling"]
+    P["Owner picks employee and date"] --> Q["Adds tasks, including waiting jobs, and orders them"]
+    Q --> R["Assign"]
+    R --> E["Employee sees today's tasks"]
+    E --> K{"Kind of task"}
+    K -- "Lead calling" --> LL["Lead list: call, status, notes, action, details"]
+    K -- General --> G["Task, action, history"]
+    LL --> SP["Send demo or plan on WhatsApp"]
+    SP --> CP{"Client pays?"}
+    CP -- No --> LOST["Lead lost or follow up"]
+    CP -- Yes --> PR["Seller records payment and plan"]
+    G --> DN["Marked done"]
+  end
+
+  subgraph MONEY["4. Money"]
+    CF{"Owner confirms?"}
+    CF -- No --> X["Rejected, kept in history"]
+    CF -- Yes --> REV["Revenue, GST, costs, profit"]
+    CF -- Yes --> INC["Seller's incentive"]
+    AP{"Owner approves?"}
+    AP -- Yes --> INC
+    INC --> PAY["Owner pays outside the app, marks Paid"]
+  end
+
+  subgraph DELIVER["5. Delivery"]
+    JOB["Job created: New work"] --> AL["Owner assigns the next step"]
+    AL --> MORE{"More steps after this one is done?"}
+    MORE -- Yes --> JOB
+    MORE -- No --> RES["Result delivered"]
+  end
+
+  D --> I
+  T -- Yes --> E
+  D --> P
+  PR --> CF
+  CF -- Yes --> JOB
+  AL --> E
+  DN -- "incentive task with no sale" --> AP

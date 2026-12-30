@@ -25,10 +25,10 @@ docker compose ps
 ```bash
 cd backend
 mvn clean verify
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
-The backend listens on `http://localhost:8080` by default.
+The backend listens on `http://localhost:9122` by default.
 
 ## 3. Build and Run the Frontend
 
@@ -39,4 +39,4 @@ npm run build
 npm run dev
 ```
 
-The frontend dev server listens on `http://localhost:5173` by default.
+The frontend dev server listens on `http://localhost:9121` by default.

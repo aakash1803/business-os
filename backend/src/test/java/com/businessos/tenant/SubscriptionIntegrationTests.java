@@ -9,9 +9,11 @@ import com.businessos.user.AppUser;
 import com.businessos.user.AppUserRepository;
 import com.businessos.user.AppUserStatus;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,20 @@ class SubscriptionIntegrationTests {
     @Autowired private TenantService tenantService;
     @Autowired private TenantProfileRepository tenantProfileRepository;
     @Autowired private SubscriptionService subscriptionService;
+    @Autowired private JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void addCode() {
+        jdbcTemplate.update("INSERT INTO referral_code (code) VALUES ('TESTCODE')");
+    }
+
+    @Test
+    void theSeededCodeNoLongerWorks() {
+        UUID userId = saveUser().getId();
+
+        assertThatThrownBy(() -> subscriptionService.activate(userId, "DEVTRIQ18", null))
+                .isInstanceOf(BadRequestException.class);
+    }
 
     @Test
     void referralCodePaysForExactlyOneBusinessAndWorksOncePerPerson() {
@@ -41,14 +57,14 @@ class SubscriptionIntegrationTests {
         assertThatThrownBy(() -> subscriptionService.activate(userId, null, null))
                 .isInstanceOf(BadRequestException.class);
 
-        subscriptionService.activate(userId, "  devtriq18 ", null);
+        subscriptionService.activate(userId, "  testcode ", null);
         UUID tenantId = tenantService.createTenant(userId, request).tenantId();
 
         assertThat(tenantService.getTenantContext(userId, tenantId).name()).isEqualTo("Paid Salon");
         assertThat(tenantService.listWorkspaces(userId).inactiveTenantIds()).isEmpty();
         assertThatThrownBy(() -> tenantService.createTenant(userId, request))
                 .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> subscriptionService.activate(userId, "DEVTRIQ18", null))
+        assertThatThrownBy(() -> subscriptionService.activate(userId, "TESTCODE", null))
                 .isInstanceOf(ConflictException.class);
     }
 
@@ -67,10 +83,10 @@ class SubscriptionIntegrationTests {
                 .containsExactly(tenant.getId());
         assertThatThrownBy(() -> tenantService.getTenantContext(owner.getId(), tenant.getId()))
                 .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> subscriptionService.activate(staff.getId(), "DEVTRIQ18", tenant.getId()))
+        assertThatThrownBy(() -> subscriptionService.activate(staff.getId(), "TESTCODE", tenant.getId()))
                 .isInstanceOf(AccessDeniedException.class);
 
-        subscriptionService.activate(owner.getId(), "DEVTRIQ18", tenant.getId());
+        subscriptionService.activate(owner.getId(), "TESTCODE", tenant.getId());
 
         assertThat(tenantService.getTenantContext(staff.getId(), tenant.getId()).name())
                 .isEqualTo("Old Salon");
@@ -84,7 +100,7 @@ class SubscriptionIntegrationTests {
         tenantMembershipRepository.save(new TenantMembership(
                 employer, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
 
-        subscriptionService.activate(staff.getId(), "DEVTRIQ18", null);
+        subscriptionService.activate(staff.getId(), "TESTCODE", null);
         WorkspaceDto own = tenantService.createTenant(
                 staff.getId(), new CreateTenantRequest("My Own", BusinessType.OTHER));
 
@@ -95,7 +111,7 @@ class SubscriptionIntegrationTests {
     @Test
     void ownerDetailsAreSavedAndOnlyTheLastFourAadhaarDigitsAreKept() {
         UUID userId = saveUser().getId();
-        subscriptionService.activate(userId, "DEVTRIQ18", null);
+        subscriptionService.activate(userId, "TESTCODE", null);
 
         UUID tenantId = tenantService.createTenant(userId, new CreateTenantRequest(
                 "Detailed", null, "Asha", "9876543210", "1 MG Road", "Surat", "Gujarat",

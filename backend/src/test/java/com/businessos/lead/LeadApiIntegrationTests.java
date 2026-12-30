@@ -112,6 +112,13 @@ class LeadApiIntegrationTests {
                 get(LEADS + "/by-customer/{c}", tenantId, existing.get("id").asText()), null, 200);
         assertThat(history.get("lead").get("assignedTo").asText()).isEqualTo("lead-a");
         assertThat(history.get("history")).hasSize(2);
+
+        // Once asked not to be contacted, no further call can be recorded, by anyone.
+        String calls = LEADS + "/{l}/calls";
+        String stop = "{\"outcome\":\"CONNECTED\",\"status\":\"DO_NOT_CONTACT\"}";
+        send(first, post(calls, tenantId, leadId), stop, 200);
+        send(first, post(calls, tenantId, leadId), stop, 409);
+        send(owner, post(calls, tenantId, leadId), "{\"outcome\":\"WRONG_NUMBER\"}", 409);
     }
 
     @Test

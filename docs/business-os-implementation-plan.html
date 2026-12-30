@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Business OS implementation plan</title>
+<style>
+  :root { --bg:#f7f4ee; --card:#fffdf9; --ink:#23201b; --soft:#6b655b; --line:#e2dbcd; --accent:#b4532a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#171512; --card:#201d19; --ink:#ece7dd; --soft:#a49d90; --line:#37322b; --accent:#e08a5f; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 Arial, sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:48px 20px 80px; }
+  h1, h2 { line-height:1.25; }
+  h2 { font-size:1.35rem; margin:44px 0 12px; padding-bottom:8px; border-bottom:2px solid var(--accent); }
+  .soft { color:var(--soft); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 22px; margin:14px 0; overflow-x:auto; }
+  li { margin:5px 0; }
+  b.k { color:var(--accent); }
+  pre.mermaid { margin:0; font-size:13px; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Business OS implementation plan</h1>
+  <p class="soft">For your review. No application code is written until you approve. The design is in business-os-architecture.html.</p>
+
+  <h2>Technical flow</h2>
+  <div class="card">
+<pre class="mermaid">
+sequenceDiagram
+  actor U as User
+  participant UI as React app
+  participant SEC as Security filter
+  participant API as Controller
+  participant SVC as Service
+  participant GATE as Access check
+  participant DB as PostgreSQL
+  U->>UI: Clicks an action
+  UI->>SEC: HTTPS with session cookie and CSRF token
+  SEC->>SEC: Signed in and CSRF valid?
+  SEC->>API: Pass request
+  API->>API: Validate input
+  API->>SVC: Call with user and business id
+  SVC->>GATE: Member, subscribed, onboarded, permitted?
+  GATE->>DB: Read membership, roles, permissions
+  alt Not allowed
+    GATE-->>UI: 403 with the reason
+  else Allowed
+    SVC->>DB: One transaction
+    SVC-->>UI: Result
+  end
+  UI->>UI: Refresh affected screens
+</pre>
+  </div>
+  <div class="card">
+    <ul>
+      <li><b class="k">One access check</b> for every business request: membership, subscription, onboarding step (details, NDA, training), then permission.</li>
+      <li><b class="k">Money is one transaction:</b> confirming a payment creates the incentive and the job together, or neither. Unique keys stop double counting.</li>
+      <li><b class="k">Files</b> go straight between browser and storage through short-lived links. The database keeps only the reference.</li>
+      <li><b class="k">Email</b> is sent after the save succeeds. If it fails, the owner can still copy the link.</li>
+      <li><b class="k">One origin:</b> the website and the API share a domain, so login cookies work.</li>
+    </ul>
+  </div>
+
+  <h2>Rules for every phase</h2>
+  <div class="card">
+    <ul>
+      <li>Each phase ships database migration, backend, screens and tests, and works on its own.</li>
+      <li>Applied migrations are never edited. New ones start at V19.</li>
+      <li>Unfinished screens stay behind a feature flag.</li>
+      <li>A phase ends with all tests, typecheck and lint passing, then your check. The next starts after your approval.</li>
+    </ul>
+  </div>
+
+  <h2>Phase 0: fix what exists</h2>
+  <div class="card">
+    <ul>
+      <li>Switch off the code DEVTRIQ18 with a new migration; tests create their own code. To activate a new business you then add a code in the database.</li>
+      <li>Refuse call records on "Do not contact" leads, and hide the call buttons for them.</li>
+      <li>Make backend defaults match your ports, 9121 and 9122.</li>
+      <li>Fix test cleanup, install the two missing packages, document Java 21.</li>
+    </ul>
+    <p><b class="k">Done when:</b> the full backend and frontend checks pass.</p>
+  </div>
+
+  <h2>Phase 1: roles, permissions and invites</h2>
+  <div class="card">
+    <ul>
+      <li>Data: role, role permission, member roles, invitation roles.</li>
+      <li>Permissions: view all leads and customers; upload and reassign leads; manage customers, catalogue and orders; assign tasks; manage training; view revenue.</li>
+      <li>Replace fixed role checks with permission checks. This is the riskiest change: 29 backend files and about 20 frontend files use today's roles.</li>
+      <li>Existing Managers and Staff get starter roles with the same access they have now.</li>
+      <li>Screens: Roles settings, updated invite form. Invite email is logged locally, with no sending yet.</li>
+    </ul>
+    <p><b class="k">Done when:</b> an invited employee sees exactly what their roles allow, and the server refuses the rest.</p>
+  </div>
+
+  <h2>Phase 2: onboarding, Aadhaar and NDA</h2>
+  <div class="card">
+    <ul>
+      <li>Data: stored file, NDA version, NDA signature; block and pincode on the member.</li>
+      <li>File storage with a local folder for development and S3 for production.</li>
+      <li>Screens: onboarding steps, NDA upload for the owner, owner view of member documents.</li>
+    </ul>
+    <p><b class="k">Done when:</b> nothing else opens until details, Aadhaar and NDA are complete, and only the owner can view Aadhaar.</p>
+  </div>
+
+  <h2>Phase 3: training academy</h2>
+  <div class="card">
+    <ul>
+      <li>Data: training item per role, progress per member.</li>
+      <li>Screens: item management, employee progress bar and ordered list, owner progress view.</li>
+    </ul>
+    <p><b class="k">Done when:</b> required items are done in order before tasks open, and later additions do not lock anyone out unless mandatory.</p>
+  </div>
+
+  <h2>Phase 4: your own lead statuses</h2>
+  <div class="card">
+    <ul>
+      <li>Data: lead status with a category: Open, Won, Lost, Invalid, Do not contact.</li>
+      <li>Migrate every existing lead and its history to matching statuses.</li>
+      <li>Screen: status settings.</li>
+    </ul>
+    <p><b class="k">Done when:</b> no lead loses its status, and daily lists behave as before.</p>
+  </div>
+
+  <h2>Phase 5: tasks</h2>
+  <div class="card">
+    <ul>
+      <li>Data: task type, fields, actions, task, task history; link existing lead tasks to a task.</li>
+      <li>Owner screens: task types; pick employee and date, add, order, copy previous day, assign.</li>
+      <li>Employee screens: today's tasks; lead list with call, statuses, notes, action and details.</li>
+      <li>Generate leads for one employee; keep follow-ups visible without a calling task.</li>
+      <li>Actions: send plan on WhatsApp, and log only.</li>
+    </ul>
+    <p><b class="k">Done when:</b> a full working day can be assigned and completed.</p>
+  </div>
+
+  <h2>Phase 6: services, payments and jobs</h2>
+  <div class="card">
+    <ul>
+      <li>Data: service, steps, cost lines, job; existing plans link to a service; existing payments gain plan, seller and confirmation status.</li>
+      <li>Seller records payment and plan; the owner confirms or rejects.</li>
+      <li>Confirmation creates the job and the incentive entry. New work list; assign from there or while adding tasks.</li>
+      <li>Existing payments are marked confirmed, with no incentive.</li>
+    </ul>
+    <p><b class="k">Done when:</b> a ₹1,000 sale runs from payment to delivered result, and pressing confirm twice counts once.</p>
+  </div>
+
+  <h2>Phase 7: incentives, revenue and profit</h2>
+  <div class="card">
+    <ul>
+      <li>Data: payout; approval of task incentives.</li>
+      <li>Employee: incentive by day, month and year.</li>
+      <li>Owner: revenue, GST, costs and profit by service and employee; incentives due; Paid button.</li>
+    </ul>
+    <p><b class="k">Done when:</b> the totals match the payments by hand calculation: ₹1,000 gives ₹247.46 profit.</p>
+  </div>
+
+  <h2>Phase 8: go live</h2>
+  <div class="card">
+    <ul>
+      <li>Railway for app and database; Cognito, S3 and SES on AWS.</li>
+      <li>Real invite email, nightly database backup, one restore test, budget alert.</li>
+      <li>Aadhaar and data protection check before real employee documents are uploaded.</li>
+    </ul>
+    <p><b class="k">Done when:</b> one real employee can join and finish a day's work.</p>
+  </div>
+</main>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral', fontFamily: 'Arial, sans-serif' });
+</script>
+</body>
+</html>

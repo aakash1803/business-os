@@ -16,8 +16,8 @@ cp .env.example .env.local
 
 Default variables:
 
-- `VITE_API_BASE_URL=http://localhost:8080`
-- `VITE_FRONTEND_BASE_URL=http://localhost:5173` (set to the deployed HTTPS origin in production)
+- `VITE_API_BASE_URL=http://localhost:9122`
+- `VITE_FRONTEND_BASE_URL=http://localhost:9121` (set to the deployed HTTPS origin in production)
 
 ## Install & Run
 
@@ -28,7 +28,7 @@ npm install
 npm run dev
 ```
 
-The development server runs at `http://localhost:5173`.
+The development server runs at `http://localhost:9121`.
 
 ## Scripts
 

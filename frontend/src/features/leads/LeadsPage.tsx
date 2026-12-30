@@ -226,9 +226,13 @@ function LeadsView({
                         </td>
                       )}
                       <td className="whitespace-nowrap py-3 pr-4">
-                        <a href={`tel:${lead.phone}`} className="font-medium hover:underline">
-                          {lead.phone}
-                        </a>
+                        {lead.status === 'DO_NOT_CONTACT' ? (
+                          <span className="font-medium">{lead.phone}</span>
+                        ) : (
+                          <a href={`tel:${lead.phone}`} className="font-medium hover:underline">
+                            {lead.phone}
+                          </a>
+                        )}
                       </td>
                       <td className="py-3 pr-4">
                         <StatusBadge status={lead.status} />

@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -72,6 +73,9 @@ class WorkspaceAndTenantIntegrationTests {
     @Autowired
     private TenantProfileRepository tenantProfileRepository;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @MockitoSpyBean
     private TenantConfigurationRepository tenantConfigurationRepository;
 
@@ -81,13 +85,11 @@ class WorkspaceAndTenantIntegrationTests {
     @Autowired
     private AppUserProvisioningService appUserProvisioningService;
 
+    /** Other test classes commit to the same database, so start and finish with it empty. */
+    @BeforeEach
     @AfterEach
     void cleanupDatabase() {
-        tenantProfileRepository.deleteAllInBatch();
-        tenantConfigurationRepository.deleteAllInBatch();
-        tenantMembershipRepository.deleteAllInBatch();
-        tenantRepository.deleteAllInBatch();
-        appUserRepository.deleteAllInBatch();
+        jdbcTemplate.execute("TRUNCATE app_user, tenant CASCADE");
     }
 
     @Test

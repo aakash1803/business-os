@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Business OS architecture</title>
+<style>
+  :root { --bg:#f7f4ee; --card:#fffdf9; --ink:#23201b; --soft:#6b655b; --line:#e2dbcd; --accent:#b4532a; --tint:#f4e6dc; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#171512; --card:#201d19; --ink:#ece7dd; --soft:#a49d90; --line:#37322b; --accent:#e08a5f; --tint:#33251c; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.65 Arial, sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:48px 20px 80px; }
+  h1, h2 { line-height:1.25; }
+  h1 { font-size:2.1rem; margin:0 0 8px; }
+  h2 { font-size:1.4rem; margin:48px 0 14px; padding-bottom:8px; border-bottom:2px solid var(--accent); }
+  h3 { font-size:1rem; margin:8px 0 6px; color:var(--accent); }
+  p.lead { color:var(--soft); margin:0 0 20px; }
+  nav a { display:inline-block; margin:0 8px 8px 0; padding:4px 12px; border-radius:99px; background:var(--tint); color:var(--accent); text-decoration:none; font-size:.9rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 22px; margin:14px 0; }
+  .diagram { overflow-x:auto; text-align:center; }
+  ul, ol { padding-left:22px; margin:8px 0; }
+  li { margin:5px 0; }
+  pre.mermaid { margin:0; font-size:13px; white-space:pre; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Business OS architecture</h1>
+  <p class="lead">Onboarding, academy, tasks and incentives. A proposed design for review; the new parts are not built yet.</p>
+  <nav>
+    <a href="#verdict">Verdict</a><a href="#system">System</a><a href="#roles">Roles</a><a href="#joining">Joining</a><a href="#work">Daily work</a><a href="#services">Services</a><a href="#data">Data</a><a href="#money">Money</a><a href="#build">Build order</a><a href="#confirm">Decisions</a>
+  </nav>
+
+  <h2 id="verdict">Verdict on your flow</h2>
+  <p>The flow works. It needs these corrections, none of which removes a requirement.</p>
+  <div class="card">
+    <ul>
+      <li>The owner <b>signs in first</b>, then pays, then registers. A payment has to belong to an account. Online payment is not built yet (referral codes only).</li>
+      <li>The email carries an <b>invite link, never a password</b>. The employee signs up or logs in through Cognito. No email is sent today; the owner copies the link.</li>
+      <li>There is <b>one kind of role</b>, defined by the owner. It controls both permissions and training.</li>
+      <li>"Title + required fields" is not enough for cold calling, which has its own screen and rules. A task type is either <b>Lead calling</b> or <b>General</b>.</li>
+      <li>Lead statuses can be owner-defined, but each needs a fixed <b>category</b>: Open, Won, Lost, Invalid or Do not contact. The code relies on the category, not the name.</li>
+      <li>A <b>percentage incentive needs an amount</b>. Without a payment, only a fixed amount is possible.</li>
+      <li>Employees report payments themselves, so count the incentive only <b>after the owner confirms</b> the payment.</li>
+    </ul>
+  </div>
+
+  <h2 id="system">System</h2>
+  <p>Still one application and one database. No microservices, queues or workflow engine.</p>
+  <div class="card diagram">
+<pre class="mermaid">
+flowchart LR
+  UI["React app (desktop first)"] --> API["Spring Boot monolith"]
+  API --> DB[("PostgreSQL")]
+  API --> AUTH["Cognito: login"]
+  API --> MAIL["Amazon SES: invite email"]
+  API --> FILES[("Private S3: Aadhaar, NDA, documents")]
+  UI -- "short-lived upload and view links" --> FILES
+</pre>
+  </div>
+  <p>Modules: tenant (exists), lead (exists), onboarding, academy, task, money (payments and incentives), files.</p>
+
+  <h2 id="roles">Roles and permissions</h2>
+  <div class="card">
+    <ul>
+      <li>The owner creates a role, ticks its permissions, adds its training, then invites an email address with one or more roles. Any email works, not only Gmail.</li>
+      <li><b>Owner</b> is built in with every permission and cannot be edited or deleted. Admin is another name for it.</li>
+      <li>Several roles give the employee all their permissions and all their training.</li>
+      <li>Permissions are a fixed list, because each one needs code behind it. The server checks them on every request.</li>
+      <li>With no permission ticked, an employee sees only their own tasks, leads, training and incentive.</li>
+      <li>These roles replace today's fixed Manager and Staff. Existing members are moved to an owner-defined role.</li>
+    </ul>
+    <h3>The owner can grant</h3>
+    <ul>
+      <li>View all leads and customers</li>
+      <li>Upload and reassign leads</li>
+      <li>Manage customers, catalogue and orders</li>
+      <li>Assign tasks</li>
+      <li>Manage training and view progress</li>
+      <li>View revenue</li>
+    </ul>
+    <h3>Always owner only</h3>
+    <ul>
+      <li>Roles, permissions and invites</li>
+      <li>Payment accounts, billing, services and plans</li>
+      <li>Confirming payments, approving incentives and payouts</li>
+      <li>Profit and costs</li>
+      <li>Viewing Aadhaar files</li>
+    </ul>
+  </div>
+
+  <h2 id="joining">Joining</h2>
+  <div class="card diagram">
+<pre class="mermaid">
+flowchart TD
+  A["Owner signs in"] --> B["Pays or enters code"] --> C["Registers business"]
+  C --> S["Sets up roles, permissions, NDA, academy"]
+  S --> I["Invites email with one or more roles"]
+  I --> M["Email with link"] --> L["Employee signs up or logs in with that email"]
+  L --> O["1. Details and Aadhaar upload"]
+  O --> N["2. Sign NDA"]
+  N --> T{"Required training done?"}
+  T -- No --> V["Academy: next item, mark done"] --> T
+  T -- Yes --> H["Today's tasks"]
+</pre>
+  </div>
+  <div class="card">
+    <ul>
+      <li>The server enforces each step, not only the screen redirect.</li>
+      <li>Onboarding adds block and pincode to the details already collected.</li>
+      <li>Aadhaar: ask for the <b>masked</b> copy, store it privately, let only the owner view it. Have the Aadhaar and data protection rules checked before launch.</li>
+      <li>NDA: store the version signed, typed name, time and IP address. A new version is signed again.</li>
+      <li>Academy items: YouTube link, Drive link or uploaded document, in order, per role. Two roles means both sets. The screen shows a progress bar with done and remaining.</li>
+      <li>Items added later show as pending but do not lock a working employee out, unless marked mandatory.</li>
+      <li>"Mark done" is on trust. Quizzes can come later.</li>
+      <li>The owner sees every employee's academy progress.</li>
+    </ul>
+  </div>
+
+  <h2 id="work">Daily work</h2>
+  <div class="card diagram">
+<pre class="mermaid">
+flowchart TD
+  TT["Task types: title, fields, actions, incentive"] --> P["Owner picks employee and date"]
+  P --> Q["Adds predefined and one-off tasks, orders them"] --> AS["Assign"]
+  AS --> E["Employee: Tasks, today by default"]
+  E --> K{"Kind of task"}
+  K -- "Lead calling" --> LL["Lead list"]
+  K -- General --> G["Task, action, history"]
+  LL --> AC["Action"]
+  G --> AC
+  AC --> SP["Send plan with pay link"]
+  AC --> PR["Payment received"]
+  AC --> CU["Other action, logged"]
+</pre>
+  </div>
+  <div class="card">
+    <h3>Lead list columns</h3>
+    <p>Number, Call, Lead status, Call status (Received, Not received and so on), Add note (all past notes with who and when), Action, Details.</p>
+    <h3>Rules</h3>
+    <ul>
+      <li><b>Desktop first:</b> screens are designed for wide displays, with full tables and side navigation. Small screens are not a design target.</li>
+      <li>A desktop usually cannot dial, so Call shows the number with a copy button. It still dials directly if the page is opened on a phone.</li>
+      <li>Cold calling keeps the existing lead engine. The owner takes a number of leads from the pool or pastes numbers, for one employee. Today's generate button works for everyone at once, so this is new.</li>
+      <li>Follow-ups due today appear even if no calling task was assigned, so no customer is forgotten.</li>
+      <li>A calling task completes itself when every number on it has a result.</li>
+      <li>Unfinished general tasks show as overdue; the owner moves or cancels them.</li>
+      <li>"Copy previous day" covers fixed daily work without a repeat scheduler.</li>
+      <li>General task fields: text, number, date, link. No form builder beyond that.</li>
+      <li>The owner names actions; each has a fixed behaviour: send plan, take payment or log only.</li>
+      <li>Send plan opens WhatsApp with the employee's existing pay link. No WhatsApp API is needed.</li>
+    </ul>
+  </div>
+
+  <h2 id="services">Services and jobs</h2>
+  <p>Selling and delivering are two halves, joined by the payment. Selling is the lead screen. Delivering is a list of steps per service.</p>
+  <div class="card diagram">
+<pre class="mermaid">
+flowchart TD
+  SV["Owner defines service, plan, cost breakdown, delivery steps"] --> CC["Cold call, update lead, send demo"]
+  CC --> D{"Client pays?"}
+  D -- No --> LOST["Lead lost"]
+  D -- Yes --> PAY["Seller records payment and plan"]
+  PAY --> CF{"Owner confirms?"}
+  CF -- No --> REJ["Rejected"]
+  CF -- Yes --> INC["Seller earns incentive"]
+  CF -- Yes --> JOB["Job created: New work"]
+  JOB --> AS["Owner assigns the next step"]
+  AS --> DO["Employee completes it"]
+  DO --> MORE{"More steps?"}
+  MORE -- Yes --> JOB
+  MORE -- No --> DONE["Result delivered"]
+</pre>
+  </div>
+  <div class="card">
+    <ul>
+      <li>Owner can assign from the <b>New work</b> list, or pick waiting work while adding tasks for an employee. Both do the same thing.</li>
+      <li>Each step is an ordinary task. A step unlocks when the one before it is done.</li>
+      <li>Plans are one-time and paid in full. The job copies the plan, breakdown and steps, so later edits do not change it.</li>
+      <li>Only the Owner sees profit.</li>
+    </ul>
+    <h3>Example: ₹1,000 plan, price includes 18% GST</h3>
+    <ul>
+      <li>GST: ₹152.54, leaving ₹847.46</li>
+      <li>Google Ads budget: ₹300 (employee can see it, if switched on)</li>
+      <li>Incentive to the seller: ₹100 (employee sees it)</li>
+      <li>Other costs: ₹200 (hidden)</li>
+      <li><b>Profit: ₹247.46</b>, calculated and hidden from employees</li>
+    </ul>
+    <p>A cost line is an amount or a percentage of the plan price, with its own visibility switch, enforced by the server. Actual spend can be entered and replaces the planned figure in profit. The GST rate is a setting; set it to zero if you are not registered.</p>
+  </div>
+
+  <h2 id="data">Data</h2>
+  <div class="card diagram">
+<pre class="mermaid">
+erDiagram
+  MEMBERSHIP }o--o{ ROLE : has
+  ROLE ||--o{ ROLE_PERMISSION : grants
+  ROLE ||--o{ ACADEMY_ITEM : requires
+  MEMBERSHIP ||--o{ ACADEMY_PROGRESS : completes
+  ACADEMY_ITEM ||--o{ ACADEMY_PROGRESS : tracked_by
+  MEMBERSHIP ||--o{ NDA_SIGNATURE : signs
+  NDA_VERSION ||--o{ NDA_SIGNATURE : signed_as
+  TASK_TYPE |o--o{ TASK : creates
+  TASK_TYPE ||--o{ TASK_ACTION : offers
+  MEMBERSHIP ||--o{ TASK : assigned
+  TASK ||--o{ TASK_HISTORY : logs
+  TASK ||--o{ LEAD_TASK : contains
+  LEAD ||--o{ LEAD_TASK : listed_in
+  LEAD_STATUS ||--o{ LEAD : classifies
+  LEAD |o--o{ PAYMENT : pays
+  TASK |o--o{ PAYMENT : earns
+  PAYMENT |o--o| INCENTIVE : produces
+  MEMBERSHIP ||--o{ INCENTIVE : earns
+  PAYOUT |o--o{ INCENTIVE : settles
+  SERVICE ||--o{ PLAN : sold_as
+  SERVICE ||--o{ SERVICE_STEP : delivered_by
+  TASK_TYPE ||--o{ SERVICE_STEP : defines
+  PLAN ||--o{ COST_LINE : breaks_into
+  PLAN |o--o{ PAYMENT : bought_with
+  PAYMENT |o--o| JOB : starts
+  JOB |o--o{ TASK : has_steps
+</pre>
+  </div>
+  <div class="card">
+    <ul>
+      <li><b>TASK</b> copies the title and incentive rule when assigned, so later edits do not change past pay. A one-off task has no task type.</li>
+      <li><b>PAYMENT</b> extends today's lead payment table.</li>
+      <li><b>INCENTIVE</b> is one row per earning. The amount is never edited; corrections are reversals.</li>
+      <li><b>PAYOUT</b> records "Paid". It does not move money.</li>
+    </ul>
+  </div>
+
+  <h2 id="money">Money</h2>
+  <div class="card diagram">
+<pre class="mermaid">
+flowchart LR
+  PR["Payment reported"] --> CF{"Owner confirms?"}
+  CF -- Yes --> REV["Revenue"] --> INC["Incentive, if on"]
+  CF -- No --> X["Rejected, kept in history"]
+  DN["General task done"] --> AP{"Owner approves?"}
+  AP -- Yes --> INC
+  INC --> PAY["Marked Paid"]
+</pre>
+  </div>
+  <div class="card">
+    <ul>
+      <li><b>A sale</b> takes its incentive from the plan and pays the seller. <b>A task with no sale</b> uses the task type's or one-off task's switch: off or fixed amount. Delivery steps of a paid job earn nothing extra.</li>
+      <li>If an employee leaves, open tasks return to the owner and unpaid incentives stay payable.</li>
+      <li>Employee: incentive by day, month and year, split into pending and paid.</li>
+      <li>Owner dashboard: total revenue, then by task type and by employee.</li>
+      <li>Owner incentive section: amounts due, filtered by employee, with history and a Paid button.</li>
+    </ul>
+  </div>
+
+  <h2 id="build">Build order</h2>
+  <div class="card">
+    <ol start="0">
+      <li>Fix the referral code, the do-not-contact gap, the ports and the test cleanup.</li>
+      <li>Roles and permissions, invite email, file storage, onboarding, NDA.</li>
+      <li>Academy and progress tracking.</li>
+      <li>Owner-defined lead statuses, migrating existing leads.</li>
+      <li>Task types, assignment, employee task screen, simpler lead list.</li>
+      <li>Actions and payment confirmation.</li>
+      <li>Services, plan breakdowns and jobs.</li>
+      <li>Incentives, revenue and profit dashboard.</li>
+    </ol>
+    <p>Also: a new business defaults to the UTC timezone. Set it to India time, or "today" changes at 5:30 am.</p>
+  </div>
+
+  <h2 id="confirm">Decisions</h2>
+  <div class="card">
+    <ul>
+      <li>An employee can hold several roles.</li>
+      <li>Owner and Owner are the same role.</li>
+      <li>The owner confirms payments, and approves general tasks that carry an incentive, before the incentive counts.</li>
+      <li>Training items are done in order.</li>
+      <li>Plans are one-time and paid in full; the price includes GST; the seller gets the incentive.</li>
+    </ul>
+  </div>
+</main>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'base',
+    themeVariables: {
+      darkMode: dark,
+      background: dark ? '#201d19' : '#fffdf9',
+      primaryColor: dark ? '#33251c' : '#f4e6dc',
+      primaryTextColor: dark ? '#ece7dd' : '#23201b',
+      primaryBorderColor: dark ? '#e08a5f' : '#b4532a',
+      lineColor: dark ? '#a49d90' : '#6b655b',
+      fontFamily: 'Arial, sans-serif'
+    }
+  });
+</script>
+</body>
+</html>

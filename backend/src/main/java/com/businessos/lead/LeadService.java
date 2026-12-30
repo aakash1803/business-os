@@ -251,6 +251,9 @@ public class LeadService {
             UUID userId, UUID tenantId, UUID leadId, RecordCallRequest request) {
         dailyLists.lock(tenantId);
         Lead lead = requireWorkable(userId, tenantId, leadId);
+        if (lead.getStatus() == LeadStatus.DO_NOT_CONTACT) {
+            throw new ConflictException("This number is marked do not contact");
+        }
         LocalDate today = clock.today(tenantId);
         LocalDate followUp = request.followUpDate();
         if (followUp != null && !followUp.isAfter(today)) {

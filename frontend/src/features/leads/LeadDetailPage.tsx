@@ -77,6 +77,7 @@ function LeadView({
 }) {
   const query = useQuery(leadQueryOptions(userSub, tenantId, leadId));
   const lead = query.data;
+  const doNotContact = lead?.status === 'DO_NOT_CONTACT';
   // Where this lead sits in the day's list. Owners have no list of their own.
   const today = useQuery({
     ...todayQueryOptions(userSub, tenantId),
@@ -129,24 +130,30 @@ function LeadView({
                   : 'No next call planned'}
                 {lead.unansweredAttempts > 0 && ` · Unanswered: ${lead.unansweredAttempts}`}
               </p>
-              <div className="grid grid-cols-2 gap-2">
-                <a
-                  href={`tel:${lead.phone}`}
-                  className={cn(buttonVariants(), 'h-14 text-base')}
-                >
-                  <Phone className="h-5 w-5" aria-hidden="true" />
-                  Call
-                </a>
-                <a
-                  href={`https://wa.me/${lead.phone.replace('+', '')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={cn(buttonVariants({ variant: 'outline' }), 'h-14 text-base')}
-                >
-                  <MessageCircle className="h-5 w-5" aria-hidden="true" />
-                  WhatsApp
-                </a>
-              </div>
+              {doNotContact ? (
+                <p role="status" className="text-sm font-medium">
+                  This person asked not to be contacted.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <a
+                    href={`tel:${lead.phone}`}
+                    className={cn(buttonVariants(), 'h-14 text-base')}
+                  >
+                    <Phone className="h-5 w-5" aria-hidden="true" />
+                    Call
+                  </a>
+                  <a
+                    href={`https://wa.me/${lead.phone.replace('+', '')}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cn(buttonVariants({ variant: 'outline' }), 'h-14 text-base')}
+                  >
+                    <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                    WhatsApp
+                  </a>
+                </div>
+              )}
               <Link
                 to={`/workspaces/${tenantId}/customers/${lead.customerId}`}
                 className="inline-block text-sm font-medium text-primary underline-offset-4 hover:underline"
@@ -155,13 +162,15 @@ function LeadView({
               </Link>
             </CardContent>
           </Card>
-          <CallForm
-            tenantId={tenantId}
-            leadId={leadId}
-            userSub={userSub}
-            goToNext={position >= 0}
-            phase={lead.status}
-          />
+          {!doNotContact && (
+            <CallForm
+              tenantId={tenantId}
+              leadId={leadId}
+              userSub={userSub}
+              goToNext={position >= 0}
+              phase={lead.status}
+            />
+          )}
           <LeadHistoryCard tenantId={tenantId} customerId={lead.customerId} userSub={userSub} />
         </>
       )}

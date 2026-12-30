@@ -1,0 +1,24 @@
+sequenceDiagram
+  actor U as User
+  participant UI as React app
+  participant SEC as Security filter
+  participant API as Controller
+  participant SVC as Service
+  participant GATE as Access check
+  participant DB as PostgreSQL
+
+  U->>UI: Clicks an action
+  UI->>SEC: HTTPS with session cookie and CSRF token
+  SEC->>SEC: Signed in and CSRF valid?
+  SEC->>API: Pass request
+  API->>API: Validate input
+  API->>SVC: Call with user and business id
+  SVC->>GATE: Member, subscribed, onboarded, permitted?
+  GATE->>DB: Read membership, roles, permissions
+  alt Not allowed
+    GATE-->>UI: 403 with the reason
+  else Allowed
+    SVC->>DB: One transaction
+    SVC-->>UI: Result
+  end
+  UI->>UI: Refresh affected screens

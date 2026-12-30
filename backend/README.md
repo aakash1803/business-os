@@ -81,3 +81,20 @@ java -jar target/business-os-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active
 
 Aadhaar copies and NDAs are kept in a private S3 bucket. Set `FILE_BUCKET`, `AWS_REGION` and AWS
 credentials. The `local` profile instead writes them to `~/.business-os/files`.
+
+## Demo data (local only)
+
+With the database running:
+
+```powershell
+cd demo
+.\generate-demo-data.ps1                          # asks you to type DELETE first
+.\generate-demo-data.ps1 -OwnerEmail you@example.com
+```
+
+It **deletes every business** in the local database and creates "BrightReach Media (Demo)" with
+2 managers and 10 employees, today's tasks, leads, calls, sales and attendance. Your sign-in is
+kept and becomes the owner (sign in to the app once before the first run). A backup is saved in
+`~/.business-os/backups`, and the script prints the command to restore it. The demo staff cannot
+sign in. It refuses to run anywhere but the local Docker database. Run it again on another day to
+get tasks dated that day.

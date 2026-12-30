@@ -43,6 +43,7 @@ class DemoDataIntegrationTests {
     @Autowired private MoneyService money;
     @Autowired private DashboardService dashboard;
     @Autowired private com.businessos.sales.ClientWorkService clientWork;
+    @Autowired private com.businessos.sales.CampaignService campaigns;
 
     @Test
     void theScriptRefusesUnlessToldItIsLocal() throws IOException {
@@ -101,7 +102,30 @@ class DemoDataIntegrationTests {
                 "SELECT user_id FROM tenant_membership m JOIN app_user u ON u.id = m.user_id"
                         + " WHERE u.cognito_sub = 'demo-3'", UUID.class);
         assertThat(leads.today(ravi, tenant).items()).isNotEmpty();
-        var sample = clientWork.mine(ravi, tenant).get(0);
+        var sample = clientWork.mine(ravi, tenant).stream()
+                .filter(row -> !row.paid())
+                .findFirst()
+                .orElseThrow();
         assertThat(clientWork.view(ravi, tenant, sample.leadId()).steps()).hasSize(2);
+
+        // One campaign at every stage, from waiting to be given out to completed.
+        assertThat(campaigns.all(owner, tenant))
+                .extracting(row -> row.status() == null
+                        ? (row.assignee() == null ? "QUEUE" : "GIVEN")
+                        : row.status().name())
+                .containsExactlyInAnyOrder(
+                        "RUNNING", "COMPLETED", "PAUSED", "GIVEN", "QUEUE", "QUEUE");
+        var work = jobs.jobs(owner, tenant);
+        assertThat(work).filteredOn(job -> job.done()).isNotEmpty();
+        assertThat(work.stream().flatMap(job -> job.steps().stream()))
+                .extracting(step -> step.state().name())
+                .contains("SELLER", "WAITING", "ASSIGNED", "DONE", "LOCKED");
+        var running = campaigns.all(owner, tenant).stream()
+                .filter(row -> row.status() != null && row.status().name().equals("COMPLETED"))
+                .findFirst()
+                .orElseThrow();
+        var campaign = campaigns.view(owner, tenant, running.stepId());
+        assertThat(campaign.entries()).hasSize(2);
+        assertThat(campaign.materials()).hasSizeGreaterThanOrEqualTo(3);
     }
 }

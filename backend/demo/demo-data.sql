@@ -5,7 +5,7 @@
 -- LOCAL ONLY: it refuses to run unless the session says demo.environment = 'local' (the
 -- PowerShell script sets this) and the database is the local one (or the tests' 'test').
 
-DROP TABLE IF EXISTS ctx, staff, person, st, svc, pln, sale, pool, job_work_item;
+DROP TABLE IF EXISTS ctx, staff, person, st, svc, pln, sale, pool, camp;
 
 -- Who will own the demo business: the named email, else whoever already owns one.
 CREATE TEMP TABLE ctx AS
@@ -354,14 +354,13 @@ FROM (VALUES
     ('Marketing executive', 'Research competitor offers', NULL, NULL)
 ) AS v(job, title, details, incentive);
 
--- Delivery work for the eight newest confirmed sales. A row with no person waits to be assigned.
-CREATE TEMP TABLE job_work_item AS
+-- Delivery work for the eight newest confirmed sales, one at each stage:
+-- jobs 1-4 have their campaign given out, 5-6 wait in the owner's queue, 7-8 are still with the
+-- seller, who has not made the video yet. A NULL status is given out but not started.
+CREATE TEMP TABLE camp AS
 SELECT v.* FROM (VALUES
-    (1, 1, 11, 'DONE'), (1, 2, 12, 'PENDING'),
-    (2, 1, 11, 'DONE'), (2, 2, 12, 'DONE'), (2, 3, 12, 'PENDING'),
-    (3, 1, 11, 'PENDING'),
-    (4, 1, 11, 'DONE'), (4, 2, 12, 'DONE'), (4, 3, 12, 'DONE')
-) AS v(job_no, step_no, staff_n, state);
+    (1, 11, 'RUNNING'), (2, 12, 'COMPLETED'), (3, 11, 'PAUSED'), (4, 12, NULL)
+) AS v(job_no, staff_n, status);
 
 INSERT INTO job (id, tenant_id, lead_id, payment_id, title, actual_costs, created_at, created_by, updated_at, updated_by)
 SELECT gen_random_uuid(), c.tenant, x.lead_id, x.id, x.terms ->> 'planName', '{}', x.at, c.owner, x.at, c.owner
@@ -385,37 +384,61 @@ SELECT gen_random_uuid(), c.tenant, s.mid, t.id, 'LEAD_CALLING', 'Cold calling',
        c.today, 0, 'PENDING', false, now(), c.owner, now(), c.owner
 FROM staff s, ctx c, task_type t WHERE s.caller AND t.kind = 'LEAD_CALLING';
 
+-- Content made on the client's page: everything for jobs 1-6, all but the video for 7 and 8.
+UPDATE job_step js SET completed_at = x.at + interval '2 hours', completed_by = x.seller_uid
+FROM job j JOIN sale x ON x.id = j.payment_id
+WHERE js.job_id = j.id AND js.type IN ('TEXT', 'IMAGE', 'VIDEO', 'WEBSITE')
+  AND NOT (x.i IN (10, 11) AND js.type = 'VIDEO');
+
+-- The campaigns that were given out, and the news story of the finished Premium job.
 INSERT INTO task (id, tenant_id, membership_id, kind, title, details, fields, actions, due_date, position, status, job_work, created_at, created_by, updated_at, updated_by)
 SELECT gen_random_uuid(), c.tenant, s.mid, 'GENERAL', left(js.title || ' - ' || j.title, 100),
        'Client: ' || l.phone || COALESCE(E'\n' || js.details, ''), '[]', '[]',
-       c.today, row_number() OVER (PARTITION BY s.n ORDER BY w.job_no, w.step_no) - 1, w.state, true, now(), c.owner, now(), c.owner
-FROM job_work_item w
+       c.today, row_number() OVER (PARTITION BY s.n ORDER BY x.i, js.position) - 1,
+       CASE WHEN w.status = 'COMPLETED' THEN 'DONE' ELSE 'PENDING' END,
+       true, now(), c.owner, now(), c.owner
+FROM camp w
 JOIN sale x ON x.i = 3 + w.job_no
 JOIN job j ON j.payment_id = x.id
-JOIN job_step js ON js.job_id = j.id AND js.position = w.step_no - 1
+JOIN job_step js ON js.job_id = j.id
+     AND (js.type = 'AD_CAMPAIGN' OR (js.type = 'GENERAL' AND w.status = 'COMPLETED'))
 JOIN lead l ON l.id = x.lead_id
 JOIN staff s ON s.n = w.staff_n
 CROSS JOIN ctx c;
 
 UPDATE job_step js SET task_id = t.id
-FROM job_work_item w, sale x, job j, task t, staff s
-WHERE x.i = 3 + w.job_no AND j.payment_id = x.id AND js.job_id = j.id AND js.position = w.step_no - 1
-  AND s.n = w.staff_n AND t.membership_id = s.mid AND t.job_work AND t.title = left(js.title || ' - ' || j.title, 100);
+FROM camp w, sale x, job j, lead l, task t, staff s
+WHERE x.i = 3 + w.job_no AND j.payment_id = x.id AND js.job_id = j.id AND l.id = x.lead_id
+  AND js.type IN ('AD_CAMPAIGN', 'GENERAL') AND s.n = w.staff_n AND t.membership_id = s.mid AND t.job_work
+  AND t.title = left(js.title || ' - ' || j.title, 100) AND t.details LIKE 'Client: ' || l.phone || '%';
 
--- A campaign that was given out is running; one whose task is done has been completed.
-UPDATE job_step js SET completed_at = now(), completed_by = c.owner
-FROM task t, ctx c
-WHERE t.id = js.task_id AND t.status = 'DONE' AND js.type = 'AD_CAMPAIGN';
+UPDATE job_step js SET completed_at = now(), completed_by = s.uid
+FROM camp w, sale x, job j, staff s
+WHERE x.i = 3 + w.job_no AND j.payment_id = x.id AND js.job_id = j.id AND s.n = w.staff_n
+  AND js.type = 'AD_CAMPAIGN' AND w.status = 'COMPLETED';
 
+-- Each campaign's history, oldest first. The ad budget is 30% of the price.
 INSERT INTO campaign_update (id, tenant_id, step_id, status, spent, results, feedback, created_at, created_by, updated_at, updated_by)
-SELECT gen_random_uuid(), js.tenant_id, js.id,
-       CASE WHEN js.completed_at IS NULL THEN 'RUNNING' ELSE 'COMPLETED' END,
-       CASE WHEN js.completed_at IS NULL THEN 300 ELSE 500 END,
-       '1,200 people reached, 18 enquiries',
-       CASE WHEN js.completed_at IS NULL THEN NULL ELSE 'Client is happy with the response' END,
-       now(), c.owner, now(), c.owner
-FROM job_step js CROSS JOIN ctx c
-WHERE js.tenant_id = c.tenant AND js.task_id IS NOT NULL AND js.type = 'AD_CAMPAIGN';
+SELECT gen_random_uuid(), c.tenant, js.id, v.status, round(x.price * 0.30 * v.share), v.results, v.feedback,
+       now() - make_interval(hours => v.hours_ago), s.uid, now(), s.uid
+FROM camp w
+JOIN sale x ON x.i = 3 + w.job_no
+JOIN job j ON j.payment_id = x.id
+JOIN job_step js ON js.job_id = j.id AND js.type = 'AD_CAMPAIGN'
+JOIN staff s ON s.n = w.staff_n
+CROSS JOIN ctx c
+JOIN (VALUES
+    ('RUNNING',   'RUNNING',   0.35, '1,200 people reached, 9 enquiries', NULL, 20),
+    ('COMPLETED', 'RUNNING',   0.50, '3,400 people reached, 21 enquiries', 'Wants more enquiries from nearby areas', 72),
+    ('COMPLETED', 'COMPLETED', 0.95, '7,900 people reached, 52 enquiries', 'Very happy, will renew next month', 6),
+    ('PAUSED',    'RUNNING',   0.20, '800 people reached, 4 enquiries', NULL, 48),
+    ('PAUSED',    'PAUSED',    0.25, NULL, 'Client asked to pause until the new stock arrives', 4)
+) AS v(job_status, status, share, results, feedback, hours_ago) ON v.job_status = w.status;
+
+-- A completed campaign fills in what the ad budget really cost, as the application does.
+UPDATE job j SET actual_costs = jsonb_build_object('0', round(x.price * 0.30 * 0.95))
+FROM camp w, sale x
+WHERE x.i = 3 + w.job_no AND j.payment_id = x.id AND w.status = 'COMPLETED';
 
 INSERT INTO task (id, tenant_id, membership_id, kind, title, details, fields, actions, due_date, position, status, job_work, incentive_amount, created_at, created_by, updated_at, updated_by)
 SELECT gen_random_uuid(), c.tenant, s.mid, 'GENERAL', p.title, p.details, '[]', '[]', c.today, taken.n + k,
@@ -467,7 +490,7 @@ SELECT gen_random_uuid(), lt.tenant_id, lt.lead_id, 'CALL', 'CONNECTED', l.statu
 FROM lead_task lt JOIN lead l ON l.id = lt.lead_id JOIN staff s ON s.mid = lt.membership_id, ctx c
 WHERE lt.due_date = c.today AND lt.state = 'DONE' AND lt.task_id IS NOT NULL;
 
--- Samples under way: each telecaller has one interested client with a first draft of the text.
+-- Samples under way: each telecaller has one interested client who has not paid yet.
 INSERT INTO job (id, tenant_id, lead_id, title, business_details, language, actual_costs, created_at, created_by, updated_at, updated_by)
 SELECT gen_random_uuid(), c.tenant, l.id, 'Sample', 'Sweet shop in Navrangpura. Open every day. Festival boxes to order.', 'Gujarati', '{}',
        now() - interval '1 day', s.uid, now(), s.uid
@@ -480,14 +503,62 @@ CROSS JOIN LATERAL (
 ) l
 WHERE s.caller;
 
+-- The three payments waiting for the owner have their samples too.
+INSERT INTO job (id, tenant_id, lead_id, title, business_details, language, actual_costs, created_at, created_by, updated_at, updated_by)
+SELECT gen_random_uuid(), c.tenant, x.lead_id, 'Sample', 'Family restaurant near the bus stand. Lunch thali and party orders.', 'Gujarati', '{}',
+       x.at - interval '1 day', x.seller_uid, now(), x.seller_uid
+FROM sale x, ctx c WHERE x.status = 'REPORTED';
+
 INSERT INTO job_step (id, tenant_id, job_id, position, title, details, type, prompt, before_payment, created_at, created_by, updated_at, updated_by)
 SELECT gen_random_uuid(), j.tenant_id, j.id, v.n - 1, v.name, v.instructions, v.type, v.prompt, true, j.created_at, j.created_by, now(), j.created_by
 FROM job j, svc v WHERE j.payment_id IS NULL AND v.before_payment;
 
-INSERT INTO job_step_version (id, tenant_id, step_id, number, content, created_at, created_by, updated_at, updated_by)
-SELECT gen_random_uuid(), p.tenant_id, p.id, 1,
-       E'Fresh sweets for every festival\nMade daily in pure ghee\nGift boxes to order', p.created_at, p.created_by, now(), p.created_by
-FROM job_step p JOIN job j ON j.id = p.job_id
-WHERE j.payment_id IS NULL AND p.type = 'TEXT';
+UPDATE job j SET business_details = 'Family business in Ahmedabad. Wants more customers from the neighbourhood.', language = 'Gujarati'
+WHERE j.payment_id IS NOT NULL AND j.tenant_id = (SELECT tenant FROM ctx);
 
-DROP TABLE ctx, staff, person, st, svc, pln, sale, pool, job_work_item;
+-- Text: a first draft, and a second one that the client approved. Clients who have not paid and are
+-- still deciding (those of even-numbered telecallers have decided) only have the draft.
+INSERT INTO job_step_version (id, tenant_id, step_id, number, content, approved_at, approved_by, created_at, created_by, updated_at, updated_by)
+SELECT gen_random_uuid(), p.tenant_id, p.id, v.number, v.content,
+       CASE WHEN v.number = 2 THEN p.created_at + interval '1 hour' END,
+       CASE WHEN v.number = 2 THEN p.created_by END,
+       p.created_at + make_interval(mins => v.number * 20), p.created_by, now(), p.created_by
+FROM job_step p
+JOIN job j ON j.id = p.job_id
+JOIN lead l ON l.id = j.lead_id
+LEFT JOIN staff s ON s.mid = l.assigned_membership_id
+CROSS JOIN ctx c
+JOIN (VALUES
+    (1, E'Quality you can trust\nVisit us today'),
+    (2, E'Fresh every day, made with care\nSpecial offers this week\nOrder on WhatsApp')
+) AS v(number, content)
+  ON v.number = 1 OR j.payment_id IS NOT NULL OR j.business_details LIKE 'Family restaurant%' OR s.n % 2 = 0
+WHERE j.tenant_id = c.tenant AND p.type = 'TEXT';
+
+UPDATE job_step p SET completed_at = v.approved_at, completed_by = v.approved_by
+FROM job_step_version v
+WHERE v.step_id = p.id AND v.approved_at IS NOT NULL AND p.completed_at IS NULL;
+
+UPDATE job_step p SET completed_at = text.completed_at + interval '30 minutes', completed_by = text.completed_by
+FROM job_step text
+WHERE p.job_id = text.job_id AND text.type = 'TEXT' AND text.completed_at IS NOT NULL
+  AND p.type = 'IMAGE' AND p.completed_at IS NULL;
+
+-- File names and website links for whatever is finished. The files themselves are not on this
+-- computer, so the screens show "Not found on this PC" until one is saved.
+INSERT INTO job_step_version (id, tenant_id, step_id, number, content, file_name, file_size, created_at, created_by, updated_at, updated_by)
+SELECT gen_random_uuid(), p.tenant_id, p.id, 1,
+       CASE WHEN p.type = 'WEBSITE' THEN 'https://example.com/shop-' || right(l.phone, 4) END,
+       CASE WHEN p.type <> 'WEBSITE' THEN
+           cu.display_name || ' (' || right(l.phone, 4) || ')/' || p.title || '/' || to_char(p.completed_at, 'YYYY-MM-DD') || '/'
+           || lower(p.type) || '-v1' || CASE WHEN p.type = 'IMAGE' THEN '.png' ELSE '.mp4' END END,
+       CASE p.type WHEN 'IMAGE' THEN 845000 WHEN 'VIDEO' THEN 6200000 END,
+       p.completed_at, p.completed_by, now(), p.completed_by
+FROM job_step p
+JOIN job j ON j.id = p.job_id
+JOIN lead l ON l.id = j.lead_id
+JOIN customer cu ON cu.id = l.customer_id
+CROSS JOIN ctx c
+WHERE j.tenant_id = c.tenant AND p.type IN ('IMAGE', 'VIDEO', 'WEBSITE') AND p.completed_at IS NOT NULL;
+
+DROP TABLE ctx, staff, person, st, svc, pln, sale, pool, camp;

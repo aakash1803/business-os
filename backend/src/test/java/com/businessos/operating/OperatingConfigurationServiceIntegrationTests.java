@@ -219,9 +219,9 @@ class OperatingConfigurationServiceIntegrationTests {
 
         var tenantEntityA = tenantRepository.findById(tenantA).orElseThrow();
         tenantMembershipRepository.saveAndFlush(new TenantMembership(
-                tenantEntityA, admin, TenantRole.ADMIN, TenantMembershipStatus.ACTIVE));
+                tenantEntityA, admin, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
         tenantMembershipRepository.saveAndFlush(new TenantMembership(
-                tenantEntityA, manager, TenantRole.MANAGER, TenantMembershipStatus.ACTIVE));
+                tenantEntityA, manager, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
         tenantMembershipRepository.saveAndFlush(new TenantMembership(
                 tenantEntityA, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
 

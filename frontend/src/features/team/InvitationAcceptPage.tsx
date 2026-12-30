@@ -156,7 +156,7 @@ export function InvitationAcceptPage() {
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                 <span>
                   No invitation token was found. Please open the full invitation link shared by your
-                  workspace owner or admin.
+                  workspace owner.
                 </span>
               </div>
               <Link to="/" className={cn(buttonVariants({ variant: 'outline', className: 'w-full' }))}>
@@ -200,9 +200,9 @@ export function InvitationAcceptPage() {
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                   <span>
                     {inspection.status === 'EXPIRED'
-                      ? 'This invitation has expired. Ask a workspace owner or admin for a new invitation link.'
+                      ? 'This invitation has expired. Ask the workspace owner for a new invitation link.'
                       : inspection.status === 'REVOKED'
-                        ? 'This invitation has been revoked by a workspace owner or admin.'
+                        ? 'This invitation has been revoked by the workspace owner.'
                         : 'This invitation has already been accepted.'}
                   </span>
                 </div>

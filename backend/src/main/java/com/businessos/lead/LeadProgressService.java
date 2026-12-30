@@ -1,5 +1,6 @@
 package com.businessos.lead;
 
+import com.businessos.tenant.Permission;
 import com.businessos.attendance.Attendance;
 import com.businessos.attendance.AttendanceRepository;
 import com.businessos.common.BadRequestException;
@@ -14,7 +15,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -160,7 +160,7 @@ public class LeadProgressService {
     private record Day(LocalDate date, LocalDate today, ZoneId zone) {}
 
     private Day day(UUID userId, UUID tenantId, LocalDate requested) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, EnumSet.of(TenantRole.OWNER));
+        tenantService.requirePermission(userId, tenantId, Permission.LEADS_VIEW_ALL);
         return dayOf(tenantId, requested);
     }
 

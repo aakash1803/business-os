@@ -48,6 +48,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("integration")
 class CapabilityAndCatalogueServiceIntegrationTests {
 
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @Autowired
     private TenantCapabilityService capabilityService;
 
@@ -87,9 +89,10 @@ class CapabilityAndCatalogueServiceIntegrationTests {
         UUID tenantA = createTenant(owner, "Universal Ops", BusinessType.OTHER);
         UUID tenantB = createTenant(outsider, "Other Tenant", BusinessType.SALON);
 
-        addMember(tenantA, admin, TenantRole.ADMIN);
-        addMember(tenantA, manager, TenantRole.MANAGER);
+        addMember(tenantA, admin, TenantRole.STAFF);
+        addMember(tenantA, manager, TenantRole.STAFF);
         addMember(tenantA, staff, TenantRole.STAFF);
+        com.businessos.tenant.TestRoles.grant(jdbcTemplate, com.businessos.tenant.Permission.RECORDS_MANAGE, admin.getId(), manager.getId());
 
         // Capabilities start disabled cleanly; all members can read capability list
         assertThat(capabilityService.listCapabilities(staff.getId(), tenantA))

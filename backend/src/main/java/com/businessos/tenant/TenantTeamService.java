@@ -44,13 +44,11 @@ public class TenantTeamService {
     private static final int MAX_EMAIL_LENGTH = 320;
     private static final Pattern EMAIL_PATTERN =
             Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
-    private static final Set<TenantRole> MANAGE_ROLES =
-            EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN);
-
     private static final Set<TenantRole> OWNER_ONLY = EnumSet.of(TenantRole.OWNER);
 
     private final TenantService tenantService;
     private final ApplicationEventPublisher events;
+    private final StaffRoleService roleService;
     private final TenantRepository tenantRepository;
     private final TenantMembershipRepository tenantMembershipRepository;
     private final TenantInvitationRepository tenantInvitationRepository;
@@ -67,7 +65,8 @@ public class TenantTeamService {
             TenantInvitationRepository tenantInvitationRepository,
             AppUserRepository appUserRepository,
             @Value("${app.invitations.ttl:PT168H}") Duration invitationTtl,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            StaffRoleService roleService) {
         this(
                 tenantService,
                 tenantRepository,
@@ -77,7 +76,8 @@ public class TenantTeamService {
                 invitationTtl,
                 Clock.systemUTC(),
                 new SecureRandom(),
-                events);
+                events,
+                roleService);
     }
 
     TenantTeamService(
@@ -89,8 +89,10 @@ public class TenantTeamService {
             Duration invitationTtl,
             Clock clock,
             SecureRandom secureRandom,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            StaffRoleService roleService) {
         this.events = events;
+        this.roleService = roleService;
         this.tenantService = tenantService;
         this.tenantRepository = tenantRepository;
         this.tenantMembershipRepository = tenantMembershipRepository;
@@ -106,10 +108,9 @@ public class TenantTeamService {
 
     @Transactional
     public InvitationCreatedResult createInvitation(
-            UUID actorUserId, UUID tenantId, String rawEmail, TenantRole role) {
-        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, MANAGE_ROLES);
+            UUID actorUserId, UUID tenantId, String rawEmail, List<UUID> roleIds) {
+        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, OWNER_ONLY);
         String normalizedEmail = validateAndNormalizeEmail(rawEmail);
-        TenantRole invitableRole = validateInvitableRole(role);
 
         // Always lock Tenant before TenantInvitation/TenantMembership writes to keep lock order uniform.
         tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE)
@@ -134,6 +135,7 @@ public class TenantTeamService {
             }
         }
 
+        Set<StaffRole> roles = roleService.require(tenantId, roleIds);
         String rawToken = generateRawToken();
         String tokenHash = sha256Hex(rawToken);
         Instant expiresAt = now.plus(invitationTtl);
@@ -141,11 +143,12 @@ public class TenantTeamService {
         TenantInvitation invitation = new TenantInvitation(
                 tenantId,
                 normalizedEmail,
-                invitableRole,
+                TenantRole.STAFF,
                 TenantInvitationStatus.PENDING,
                 tokenHash,
                 expiresAt,
                 actorUserId);
+        invitation.replaceRoles(roles);
 
         TenantInvitation saved;
         try {
@@ -154,6 +157,8 @@ public class TenantTeamService {
             throw new ConflictException(
                     "A pending invitation already exists for " + normalizedEmail);
         }
+
+        events.publishEvent(new InvitationCreated(saved.getEmail(), rawToken));
 
         return new InvitationCreatedResult(
                 saved.getId(),
@@ -164,7 +169,8 @@ public class TenantTeamService {
                 rawToken,
                 saved.getExpiresAt(),
                 saved.getInvitedByUserId(),
-                saved.getCreatedAt());
+                saved.getCreatedAt(),
+                RoleRef.of(saved.getRoles()));
     }
 
     @Transactional(readOnly = true)
@@ -187,13 +193,14 @@ public class TenantTeamService {
                 invitation.getEmail(),
                 invitation.getRole(),
                 effectiveStatus,
-                invitation.getExpiresAt());
+                invitation.getExpiresAt(),
+                RoleRef.of(invitation.getRoles()));
     }
 
     @Transactional(readOnly = true)
     public List<InvitationSummaryResult> listInvitations(
             UUID actorUserId, UUID tenantId, TenantInvitationStatus statusFilter) {
-        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, MANAGE_ROLES);
+        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, OWNER_ONLY);
 
         Instant now = Instant.now(clock);
         return tenantInvitationRepository.findAllByTenantIdOrderByCreatedAtDesc(tenantId).stream()
@@ -296,8 +303,6 @@ public class TenantTeamService {
             }
         }
 
-        TenantRole invitedRole = validateInvitableRole(invitation.getRole());
-
         Optional<TenantMembership> existingMembership =
                 tenantMembershipRepository.findByTenantIdAndUserId(tenant.getId(), user.getId());
         TenantMembership membership;
@@ -306,14 +311,15 @@ public class TenantTeamService {
             if (membership.getStatus() == TenantMembershipStatus.ACTIVE) {
                 throw new ConflictException("User already has an active membership in this tenant");
             }
-            membership.setRole(invitedRole);
+            membership.setRole(TenantRole.STAFF);
             membership.setStatus(TenantMembershipStatus.ACTIVE);
         } else {
             membership = new TenantMembership(
-                    tenant, user, invitedRole, TenantMembershipStatus.ACTIVE);
+                    tenant, user, TenantRole.STAFF, TenantMembershipStatus.ACTIVE);
         }
 
         membership.requireOnboarding();
+        membership.replaceRoles(invitation.getRoles());
 
         TenantMembership savedMembership;
         try {
@@ -329,7 +335,8 @@ public class TenantTeamService {
                 tenant.getId(),
                 tenant.getName(),
                 tenant.getBusinessType(),
-                savedMembership.getRole());
+                savedMembership.getRole(),
+                tenantService.permissionsOf(savedMembership));
 
         return new InvitationAcceptanceResult(
                 workspace,
@@ -342,7 +349,7 @@ public class TenantTeamService {
     @Transactional
     public InvitationSummaryResult revokeInvitation(
             UUID actorUserId, UUID tenantId, UUID invitationId) {
-        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, MANAGE_ROLES);
+        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, OWNER_ONLY);
 
         tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
@@ -419,8 +426,7 @@ public class TenantTeamService {
             throw new BadRequestException("Target role is required");
         }
 
-        TenantRole actorRole = tenantService.requireActiveMembershipWithRoles(
-                actorUserId, tenantId, MANAGE_ROLES);
+        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, OWNER_ONLY);
 
         tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
@@ -428,15 +434,6 @@ public class TenantTeamService {
         TenantMembership target = tenantMembershipRepository
                 .findByIdAndTenantIdForUpdate(membershipId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Membership not found"));
-
-        if (actorRole == TenantRole.ADMIN) {
-            if (target.getRole() == TenantRole.OWNER) {
-                throw new AccessDeniedException("Admins cannot modify owner memberships");
-            }
-            if (newRole == TenantRole.OWNER || newRole == TenantRole.ADMIN) {
-                throw new AccessDeniedException("Admins cannot assign OWNER or ADMIN roles");
-            }
-        }
 
         boolean removingActiveOwner = target.getRole() == TenantRole.OWNER
                 && target.getStatus() == TenantMembershipStatus.ACTIVE
@@ -451,6 +448,22 @@ public class TenantTeamService {
     }
 
     @Transactional
+    public TenantMemberResult updateMemberRoles(
+            UUID actorUserId, UUID tenantId, UUID membershipId, List<UUID> roleIds) {
+        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, OWNER_ONLY);
+        tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE)
+                .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
+        TenantMembership target = tenantMembershipRepository
+                .findByIdAndTenantIdForUpdate(membershipId, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Membership not found"));
+        if (target.getRole() == TenantRole.OWNER) {
+            throw new BadRequestException("The owner already has every permission");
+        }
+        target.replaceRoles(roleService.require(tenantId, roleIds));
+        return toMemberResult(tenantMembershipRepository.saveAndFlush(target), true, false);
+    }
+
+    @Transactional
     public TenantMemberResult updateMemberStatus(
             UUID actorUserId,
             UUID tenantId,
@@ -461,8 +474,7 @@ public class TenantTeamService {
             throw new BadRequestException("Membership status must be ACTIVE or SUSPENDED");
         }
 
-        TenantRole actorRole = tenantService.requireActiveMembershipWithRoles(
-                actorUserId, tenantId, MANAGE_ROLES);
+        tenantService.requireActiveMembershipWithRoles(actorUserId, tenantId, OWNER_ONLY);
 
         tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
@@ -470,10 +482,6 @@ public class TenantTeamService {
         TenantMembership target = tenantMembershipRepository
                 .findByIdAndTenantIdForUpdate(membershipId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Membership not found"));
-
-        if (actorRole == TenantRole.ADMIN && target.getRole() == TenantRole.OWNER) {
-            throw new AccessDeniedException("Admins cannot modify owner memberships");
-        }
 
         boolean deactivatingActiveOwner = target.getRole() == TenantRole.OWNER
                 && target.getStatus() == TenantMembershipStatus.ACTIVE
@@ -548,13 +556,6 @@ public class TenantTeamService {
         return authenticatedEmail.trim().toLowerCase(Locale.ROOT);
     }
 
-    private static TenantRole validateInvitableRole(TenantRole role) {
-        if (role != TenantRole.MANAGER && role != TenantRole.STAFF) {
-            throw new BadRequestException("Invitation role must be MANAGER or STAFF");
-        }
-        return role;
-    }
-
     private static String validateRawToken(String rawToken) {
         if (rawToken == null || rawToken.trim().isEmpty()) {
             throw new BadRequestException("Invitation token is required");
@@ -586,7 +587,8 @@ public class TenantTeamService {
                 invitation.getRevokedAt(),
                 invitation.getRevokedByUserId(),
                 invitation.getCreatedAt(),
-                invitation.getUpdatedAt());
+                invitation.getUpdatedAt(),
+                RoleRef.of(invitation.getRoles()));
     }
 
     private static TenantMemberResult toMemberResult(
@@ -611,7 +613,8 @@ public class TenantTeamService {
                                 membership.getCity(),
                                 membership.getState(),
                                 membership.getPhone())
-                        : null);
+                        : null,
+                RoleRef.of(membership.getRoles()));
     }
 
     public record InvitationCreatedResult(
@@ -623,14 +626,26 @@ public class TenantTeamService {
             String rawToken,
             Instant expiresAt,
             UUID invitedByUserId,
-            Instant createdAt) {}
+            Instant createdAt,
+            List<RoleRef> roles) {}
 
     public record InvitationInspectionResult(
             String tenantName,
             String email,
             TenantRole role,
             TenantInvitationStatus status,
-            Instant expiresAt) {}
+            Instant expiresAt,
+            List<RoleRef> roles) {
+
+        public InvitationInspectionResult(
+                String tenantName,
+                String email,
+                TenantRole role,
+                TenantInvitationStatus status,
+                Instant expiresAt) {
+            this(tenantName, email, role, status, expiresAt, List.of());
+        }
+    }
 
     public record InvitationSummaryResult(
             UUID invitationId,
@@ -645,7 +660,8 @@ public class TenantTeamService {
             Instant revokedAt,
             UUID revokedByUserId,
             Instant createdAt,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            List<RoleRef> roles) {}
 
     public record PendingInvitationResult(UUID invitationId, String tenantName) {}
 
@@ -667,5 +683,6 @@ public class TenantTeamService {
             Instant createdAt,
             Instant updatedAt,
             Boolean onboardingPending,
-            TenantMemberResponse.Details details) {}
+            TenantMemberResponse.Details details,
+            List<RoleRef> roles) {}
 }

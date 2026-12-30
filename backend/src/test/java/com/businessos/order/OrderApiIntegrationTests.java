@@ -56,6 +56,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("integration")
 class OrderApiIntegrationTests {
 
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -111,11 +113,12 @@ class OrderApiIntegrationTests {
             transactionTemplate.executeWithoutResult(status -> {
                 Tenant tenantA = tenantRepository.findById(finalTenantAId).orElseThrow();
                 tenantMembershipRepository.saveAndFlush(new TenantMembership(
-                        tenantA, admin, TenantRole.ADMIN, TenantMembershipStatus.ACTIVE));
+                        tenantA, admin, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
                 tenantMembershipRepository.saveAndFlush(new TenantMembership(
-                        tenantA, manager, TenantRole.MANAGER, TenantMembershipStatus.ACTIVE));
+                        tenantA, manager, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
                 tenantMembershipRepository.saveAndFlush(new TenantMembership(
                         tenantA, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
+                com.businessos.tenant.TestRoles.grant(jdbcTemplate, com.businessos.tenant.Permission.RECORDS_MANAGE, admin.getId(), manager.getId());
             });
 
             // 1. Missing/disabled ORDERS capability returns 409 Conflict across order endpoints

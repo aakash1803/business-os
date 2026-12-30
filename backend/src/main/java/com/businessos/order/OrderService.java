@@ -1,5 +1,6 @@
 package com.businessos.order;
 
+import com.businessos.tenant.Permission;
 import com.businessos.catalogue.CatalogueItem;
 import com.businessos.catalogue.CatalogueItemRepository;
 import com.businessos.catalogue.CatalogueItemStatus;
@@ -12,13 +13,11 @@ import com.businessos.customer.CustomerStatus;
 import com.businessos.tenant.BusinessCapability;
 import com.businessos.tenant.TenantCapabilityService;
 import com.businessos.tenant.TenantRepository;
-import com.businessos.tenant.TenantRole;
 import com.businessos.tenant.TenantService;
 import com.businessos.tenant.TenantStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -45,9 +44,6 @@ public class OrderService {
     static final int MAX_ORDER_ITEMS = 100;
     static final int MAX_ITEM_QUANTITY = 100_000;
     private static final BigDecimal MAX_TOTAL_AMOUNT = new BigDecimal("99999999999999999.999");
-
-    private static final Set<TenantRole> CANCEL_ROLES =
-            EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.MANAGER);
 
     private final TenantService tenantService;
     private final TenantCapabilityService tenantCapabilityService;
@@ -178,7 +174,7 @@ public class OrderService {
             throw new BadRequestException("Target order status is required");
         }
         if (targetStatus == OrderStatus.CANCELLED) {
-            tenantService.requireActiveMembershipWithRoles(userId, tenantId, CANCEL_ROLES);
+            tenantService.requirePermission(userId, tenantId, Permission.RECORDS_MANAGE);
         } else {
             tenantService.requireActiveMembership(userId, tenantId);
         }

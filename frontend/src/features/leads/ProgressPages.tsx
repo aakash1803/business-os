@@ -1,3 +1,5 @@
+import { can } from '@/features/workspaces/workspace-state';
+import type { Permission } from '@/types/workspace';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlarmClock,
@@ -41,7 +43,7 @@ const REFRESH_MS = 60_000;
 /** Every employee's work for a day. Owner only. */
 export function TeamProgressPage() {
   return (
-    <OwnerOnly>
+    <OwnerOnly allow="LEADS_VIEW_ALL">
       {(tenantId, userSub) => <TeamView tenantId={tenantId} userSub={userSub} />}
     </OwnerOnly>
   );
@@ -51,7 +53,7 @@ export function TeamProgressPage() {
 export function EmployeeProgressPage() {
   const { membershipId = '' } = useParams<{ membershipId: string }>();
   return (
-    <OwnerOnly>
+    <OwnerOnly allow="LEADS_VIEW_ALL">
       {(tenantId, userSub) => (
         <EmployeeView tenantId={tenantId} userSub={userSub} membershipId={membershipId} />
       )}
@@ -60,8 +62,11 @@ export function EmployeeProgressPage() {
 }
 
 export function OwnerOnly({
+  allow,
   children,
 }: {
+  /** A permission that also opens the page to an employee. */
+  allow?: Permission;
   children: (tenantId: string, userSub: string | undefined) => React.ReactNode;
 }) {
   const { tenantId } = useParams<{ tenantId: string }>();
@@ -72,7 +77,7 @@ export function OwnerOnly({
       errorTitle="Unable to load progress"
     >
       {(context, { userSub }) =>
-        context.role === 'OWNER' ? (
+        (allow ? can(context, allow) : context.role === 'OWNER') ? (
           children(context.tenantId, userSub)
         ) : (
           <Navigate to={`/workspaces/${context.tenantId}`} replace />

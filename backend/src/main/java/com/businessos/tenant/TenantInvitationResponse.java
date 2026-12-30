@@ -1,5 +1,6 @@
 package com.businessos.tenant;
 
+import java.util.List;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -19,7 +20,8 @@ public record TenantInvitationResponse(
         Instant revokedAt,
         UUID revokedByUserId,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        List<RoleRef> roles) {
 
     public static TenantInvitationResponse from(TenantTeamService.InvitationSummaryResult result) {
         return new TenantInvitationResponse(
@@ -35,6 +37,7 @@ public record TenantInvitationResponse(
                 result.revokedAt(),
                 result.revokedByUserId(),
                 result.createdAt(),
-                result.updatedAt());
+                result.updatedAt(),
+                result.roles());
     }
 }

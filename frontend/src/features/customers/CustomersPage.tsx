@@ -82,7 +82,7 @@ function CustomersWorkspaceView({
 }: CustomersWorkspaceViewProps) {
   const queryClient = useQueryClient();
   const tenantId = tenantContext.tenantId;
-  const canManageStatus = canManageCustomerStatus(tenantContext.role);
+  const canManageStatus = canManageCustomerStatus(tenantContext);
 
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(DEFAULT_CUSTOMER_PAGE_SIZE);
@@ -237,7 +237,7 @@ function CustomersWorkspaceView({
         <CustomerTagCatalogSection
           tenantId={tenantId}
           userSub={userSub}
-          role={tenantContext.role}
+          workspace={tenantContext}
           refreshUser={refreshUser}
         />
       )}

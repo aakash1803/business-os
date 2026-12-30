@@ -1,5 +1,6 @@
 package com.businessos.tenant;
 
+import java.util.List;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -18,7 +19,8 @@ public record TenantMemberResponse(
         Instant updatedAt,
         // Both are null unless the owner is asking.
         Boolean onboardingPending,
-        Details details) {
+        Details details,
+        List<RoleRef> roles) {
 
     /** What an employee entered during onboarding. */
     public record Details(
@@ -41,6 +43,7 @@ public record TenantMemberResponse(
                 result.createdAt(),
                 result.updatedAt(),
                 result.onboardingPending(),
-                result.details());
+                result.details(),
+                result.roles());
     }
 }

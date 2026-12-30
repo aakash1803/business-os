@@ -100,9 +100,9 @@ class TenantTeamApiIntegrationTests {
             transactionTemplate.executeWithoutResult(status -> {
                 Tenant tenantA = tenantRepository.findById(finalTenantAId).orElseThrow();
                 tenantMembershipRepository.saveAndFlush(new TenantMembership(
-                        tenantA, admin, TenantRole.ADMIN, TenantMembershipStatus.ACTIVE));
+                        tenantA, admin, TenantRole.OWNER, TenantMembershipStatus.ACTIVE));
                 tenantMembershipRepository.saveAndFlush(new TenantMembership(
-                        tenantA, manager, TenantRole.MANAGER, TenantMembershipStatus.ACTIVE));
+                        tenantA, manager, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
                 tenantMembershipRepository.saveAndFlush(new TenantMembership(
                         tenantA, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
             });
@@ -130,7 +130,7 @@ class TenantTeamApiIntegrationTests {
                                 .with(authentication(localAuth(denied, true)))
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"email\":\"x@example.com\",\"role\":\"STAFF\"}"))
+                                .content("{\"email\":\"x@example.com\"}"))
                         .andExpect(status().isForbidden());
             }
 
@@ -139,7 +139,7 @@ class TenantTeamApiIntegrationTests {
                             .with(authentication(localAuth(owner, true)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"email\":\"x@example.com\",\"role\":\"ADMIN\"}"))
+                            .content("{\"email\":\"x@example.com\",\"roleIds\":[\"00000000-0000-0000-0000-000000000001\"]}"))
                     .andExpect(status().isBadRequest());
 
             // 4. ADMIN creates invitation -> returns raw token once, no tokenHash
@@ -147,10 +147,10 @@ class TenantTeamApiIntegrationTests {
                             .with(authentication(localAuth(admin, true)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"email\":\"  New.Staff@Example.COM  \",\"role\":\"MANAGER\"}"))
+                            .content("{\"email\":\"  New.Staff@Example.COM  \"}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.email").value("new.staff@example.com"))
-                    .andExpect(jsonPath("$.role").value("MANAGER"))
+                    .andExpect(jsonPath("$.role").value("STAFF"))
                     .andExpect(jsonPath("$.status").value("PENDING"))
                     .andExpect(jsonPath("$.invitationToken").isNotEmpty())
                     .andExpect(jsonPath("$.tokenHash").doesNotExist())
@@ -176,7 +176,7 @@ class TenantTeamApiIntegrationTests {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.tenantName").value("Alpha Salon"))
                     .andExpect(jsonPath("$.email").value("new.staff@example.com"))
-                    .andExpect(jsonPath("$.role").value("MANAGER"))
+                    .andExpect(jsonPath("$.role").value("STAFF"))
                     .andExpect(jsonPath("$.status").value("PENDING"))
                     .andExpect(jsonPath("$.tokenHash").doesNotExist());
 
@@ -227,7 +227,7 @@ class TenantTeamApiIntegrationTests {
                             .content("{\"token\":\"" + rawToken + "\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.workspace.tenantId").value(tenantAId.toString()))
-                    .andExpect(jsonPath("$.workspace.role").value("MANAGER"))
+                    .andExpect(jsonPath("$.workspace.role").value("STAFF"))
                     .andExpect(jsonPath("$.membershipStatus").value("ACTIVE"))
                     .andExpect(jsonPath("$.invitationId").value(invitationId.toString()));
 
@@ -244,7 +244,7 @@ class TenantTeamApiIntegrationTests {
                             .with(authentication(localAuth(owner, true)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"email\":\"to-revoke@example.com\",\"role\":\"STAFF\"}"))
+                            .content("{\"email\":\"to-revoke@example.com\"}"))
                     .andExpect(status().isCreated())
                     .andReturn();
             JsonNode secondJson = objectMapper.readTree(secondCreate.getResponse().getContentAsString());
@@ -272,7 +272,7 @@ class TenantTeamApiIntegrationTests {
                             .with(authentication(localAuth(owner, true)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"email\":\"expired@example.com\",\"role\":\"STAFF\"}"))
+                            .content("{\"email\":\"expired@example.com\"}"))
                     .andExpect(status().isCreated())
                     .andReturn();
             JsonNode thirdJson = objectMapper.readTree(thirdCreate.getResponse().getContentAsString());
@@ -308,34 +308,21 @@ class TenantTeamApiIntegrationTests {
                             .with(authentication(localAuth(staff, true)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"role\":\"MANAGER\"}"))
+                            .content("{\"role\":\"OWNER\"}"))
                     .andExpect(status().isForbidden());
 
-            // ADMIN promotes STAFF -> MANAGER, suspended/reactivated, but cannot assign ADMIN or touch OWNER
+            UUID adminMembershipId = tenantMembershipRepository
+                    .findByTenantIdAndUserId(finalTenantAId, admin.getId())
+                    .orElseThrow()
+                    .getId();
             mockMvc.perform(patch("/api/tenants/{tenantId}/members/{membershipId}/role",
-                                    tenantAId, staffMembershipId)
-                            .with(authentication(localAuth(admin, true)))
+                                    tenantAId, adminMembershipId)
+                            .with(authentication(localAuth(owner, true)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"role\":\"MANAGER\"}"))
+                            .content("{\"role\":\"STAFF\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.role").value("MANAGER"));
-
-            mockMvc.perform(patch("/api/tenants/{tenantId}/members/{membershipId}/role",
-                                    tenantAId, staffMembershipId)
-                            .with(authentication(localAuth(admin, true)))
-                            .with(csrf())
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"role\":\"ADMIN\"}"))
-                    .andExpect(status().isForbidden());
-
-            mockMvc.perform(patch("/api/tenants/{tenantId}/members/{membershipId}/status",
-                                    tenantAId, ownerMembershipId)
-                            .with(authentication(localAuth(admin, true)))
-                            .with(csrf())
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"status\":\"SUSPENDED\"}"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(jsonPath("$.role").value("STAFF"));
 
             // Last OWNER cannot self-demote or self-suspend -> 409 Conflict
             mockMvc.perform(patch("/api/tenants/{tenantId}/members/{membershipId}/role",
@@ -343,7 +330,7 @@ class TenantTeamApiIntegrationTests {
                             .with(authentication(localAuth(owner, true)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"role\":\"ADMIN\"}"))
+                            .content("{\"role\":\"STAFF\"}"))
                     .andExpect(status().isConflict());
             mockMvc.perform(patch("/api/tenants/{tenantId}/members/{membershipId}/status",
                                     tenantAId, ownerMembershipId)
@@ -359,9 +346,9 @@ class TenantTeamApiIntegrationTests {
                             .with(authentication(localAuth(owner, true)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"role\":\"ADMIN\"}"))
+                            .content("{\"role\":\"OWNER\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.role").value("ADMIN"));
+                    .andExpect(jsonPath("$.role").value("OWNER"));
 
             mockMvc.perform(patch("/api/tenants/{tenantId}/members/{membershipId}/status",
                                     tenantAId, staffMembershipId)
@@ -396,7 +383,7 @@ class TenantTeamApiIntegrationTests {
                             .with(authentication(localAuth(owner, true)))
                             .with(csrf())
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"email\":\"onb-emp@businessos.io\",\"role\":\"STAFF\"}"))
+                            .content("{\"email\":\"onb-emp@businessos.io\"}"))
                     .andExpect(status().isCreated())
                     .andReturn();
             String invitationId = objectMapper.readTree(created.getResponse().getContentAsString())

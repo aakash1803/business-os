@@ -7,6 +7,7 @@ import { StatTile } from '@/components/ui/stat-tile';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
+import { can } from '@/features/workspaces/workspace-state';
 import {
   assignLeads,
   generateLists,
@@ -38,7 +39,8 @@ export function LeadsPage() {
           key={context.tenantId}
           tenantId={context.tenantId}
           userSub={userSub}
-          isOwner={context.role === 'OWNER'}
+          canViewAll={can(context, 'LEADS_VIEW_ALL')}
+          canManage={can(context, 'LEADS_MANAGE')}
         />
       )}
     </TenantWorkspaceBoundary>
@@ -48,18 +50,20 @@ export function LeadsPage() {
 function LeadsView({
   tenantId,
   userSub,
-  isOwner,
+  canViewAll,
+  canManage,
 }: {
   tenantId: string;
   userSub: string | undefined;
-  isOwner: boolean;
+  canViewAll: boolean;
+  canManage: boolean;
 }) {
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<LeadFilters>({ assignee: '', search: '', page: 0 });
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [target, setTarget] = useState('');
   const leadsQuery = useQuery(leadListQueryOptions(userSub, tenantId, filters));
-  const assignees = useQuery(leadAssigneesQueryOptions(userSub, tenantId, isOwner)).data ?? [];
+  const assignees = useQuery(leadAssigneesQueryOptions(userSub, tenantId, canManage)).data ?? [];
   const leads = leadsQuery.data?.content ?? [];
 
   const refresh = () =>
@@ -92,7 +96,7 @@ function LeadsView({
 
   return (
     <div className="space-y-6">
-      {isOwner ? (
+      {canManage ? (
         <>
           <GenerateHero tenantId={tenantId} onGenerated={refresh} />
           <LeadCounts
@@ -107,13 +111,16 @@ function LeadsView({
           </div>
         </>
       ) : (
-        <PageHero title="My leads" subtitle="Everyone assigned to you." />
+        <PageHero
+          title={canViewAll ? 'Leads' : 'My leads'}
+          subtitle={canViewAll ? 'Every lead in the business.' : 'Everyone assigned to you.'}
+        />
       )}
 
       <Card>
         <CardHeader className="space-y-3">
           <div className="space-y-1.5">
-            <CardTitle className="text-lg">{isOwner ? 'Leads' : 'My leads'}</CardTitle>
+            <CardTitle className="text-lg">{canViewAll ? 'Leads' : 'My leads'}</CardTitle>
             <CardDescription>
               {leadsQuery.data ? `${leadsQuery.data.totalElements} in this list` : 'Loading...'}
             </CardDescription>
@@ -127,7 +134,7 @@ function LeadsView({
               onChange={(event) => changeFilters({ search: event.target.value })}
               className={INPUT}
             />
-            {isOwner && (
+            {canManage && (
               <select
                 aria-label="Show leads of"
                 value={filters.assignee}
@@ -145,7 +152,7 @@ function LeadsView({
               </select>
             )}
           </div>
-          {isOwner && selected.size > 0 && (
+          {canManage && selected.size > 0 && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-secondary/40 p-2">
               <span className="text-sm font-medium">{selected.size} selected</span>
               <select
@@ -185,14 +192,14 @@ function LeadsView({
             </p>
           ) : leadsQuery.data && leads.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {isOwner ? 'No leads to show.' : 'No leads are assigned to you yet.'}
+              {canViewAll ? 'No leads to show.' : 'No leads are assigned to you yet.'}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b text-muted-foreground">
                   <tr>
-                    {isOwner && (
+                    {canManage && (
                       <th className="w-8 py-2">
                         <input
                           type="checkbox"
@@ -208,14 +215,14 @@ function LeadsView({
                     )}
                     <th className="py-2 pr-4 font-medium">Phone number</th>
                     <th className="py-2 pr-4 font-medium">Status</th>
-                    {isOwner && <th className="py-2 pr-4 font-medium">Assigned to</th>}
+                    {canViewAll && <th className="py-2 pr-4 font-medium">Assigned to</th>}
                     <th className="py-2 font-medium">Details</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {leads.map((lead) => (
                     <tr key={lead.id}>
-                      {isOwner && (
+                      {canManage && (
                         <td className="py-3">
                           <input
                             type="checkbox"
@@ -237,7 +244,7 @@ function LeadsView({
                       <td className="py-3 pr-4">
                         <StatusBadge status={lead.status} />
                       </td>
-                      {isOwner && (
+                      {canViewAll && (
                         <td className="py-3 pr-4 text-muted-foreground">
                           {lead.assignedTo ?? 'Unassigned'}
                         </td>

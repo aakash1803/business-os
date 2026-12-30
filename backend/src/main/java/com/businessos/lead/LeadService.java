@@ -1,5 +1,6 @@
 package com.businessos.lead;
 
+import com.businessos.tenant.Permission;
 import org.springframework.security.access.AccessDeniedException;
 import java.util.function.Function;
 import java.util.Comparator;
@@ -22,7 +23,6 @@ import com.businessos.tenant.TenantRole;
 import com.businessos.tenant.TenantService;
 import com.businessos.tenant.TenantStatus;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -48,7 +48,6 @@ public class LeadService {
     static final int MAX_NUMBERS_PER_UPLOAD = 5000;
     private static final int MAX_PAGE_SIZE = 100;
     static final int MAX_UNANSWERED_ATTEMPTS = 5;
-    private static final Set<TenantRole> OWNER_ONLY = EnumSet.of(TenantRole.OWNER);
 
     private final TenantService tenantService;
     private final TenantRepository tenantRepository;
@@ -98,7 +97,7 @@ public class LeadService {
 
     @Transactional
     public ImportLeadsResponse importNumbers(UUID userId, UUID tenantId, String numbers) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
+        tenantService.requirePermission(userId, tenantId, Permission.LEADS_MANAGE);
         List<String> entries = numbers.lines()
                 .flatMap(line -> java.util.Arrays.stream(line.split("[,;\\t]")))
                 .map(String::trim)
@@ -147,9 +146,8 @@ public class LeadService {
             String search,
             int page,
             int size) {
-        TenantRole role = tenantService.requireActiveMembership(userId, tenantId);
-        if (role != TenantRole.OWNER) {
-            // Whatever was asked for, an employee gets only their own leads.
+        if (!tenantService.hasPermission(userId, tenantId, Permission.LEADS_VIEW_ALL)) {
+            // Whatever was asked for, they get only their own leads.
             assignee = membershipRepository.findByTenantIdAndUserId(tenantId, userId)
                     .orElseThrow()
                     .getId();
@@ -173,7 +171,7 @@ public class LeadService {
 
     @Transactional(readOnly = true)
     public List<LeadAssignee> assignees(UUID userId, UUID tenantId) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
+        tenantService.requirePermission(userId, tenantId, Permission.LEADS_MANAGE);
         return membershipRepository.findAllWithUserByTenantId(tenantId).stream()
                 .filter(LeadService::canHoldLeads)
                 .map(member -> new LeadAssignee(member.getId(), member.getDisplayName()))
@@ -182,7 +180,7 @@ public class LeadService {
 
     @Transactional
     public void assign(UUID userId, UUID tenantId, List<UUID> leadIds, UUID membershipId) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
+        tenantService.requirePermission(userId, tenantId, Permission.LEADS_MANAGE);
         if (membershipId != null) {
             membershipRepository.findByIdAndTenantId(membershipId, tenantId)
                     .filter(LeadService::canHoldLeads)
@@ -242,7 +240,12 @@ public class LeadService {
     /** One lead, for its owner of the moment or the business owner. */
     @Transactional(readOnly = true)
     public LeadResponse get(UUID userId, UUID tenantId, UUID leadId) {
-        Lead lead = requireWorkable(userId, tenantId, leadId);
+        boolean seesAll =
+                tenantService.hasPermission(userId, tenantId, Permission.LEADS_VIEW_ALL);
+        Lead lead = seesAll
+                ? leadRepository.findByIdAndTenantId(leadId, tenantId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Lead not found"))
+                : requireWorkable(userId, tenantId, leadId);
         return toResponse(lead, memberNames(tenantId));
     }
 
@@ -389,7 +392,7 @@ public class LeadService {
 
     @Transactional
     public GenerateResponse generate(UUID userId, UUID tenantId) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
+        tenantService.requirePermission(userId, tenantId, Permission.LEADS_MANAGE);
         ZonedDateTime now = ZonedDateTime.now(clock.zoneOf(tenantId));
         return dailyLists.generate(
                 tenantId,
@@ -399,7 +402,7 @@ public class LeadService {
 
     @Transactional(readOnly = true)
     public LeadLimits limits(UUID userId, UUID tenantId) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
+        tenantService.requirePermission(userId, tenantId, Permission.LEADS_MANAGE);
         Map<UUID, Integer> own = limitRepository.findAllByTenantId(tenantId).stream()
                 .collect(Collectors.toMap(
                         LeadDailyLimit::getMembershipId, LeadDailyLimit::getDailyLimit));
@@ -418,7 +421,7 @@ public class LeadService {
     /** Applies from each person's next list. */
     @Transactional
     public LeadLimits updateLimits(UUID userId, UUID tenantId, LeadLimits request) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, OWNER_ONLY);
+        tenantService.requirePermission(userId, tenantId, Permission.LEADS_MANAGE);
         dailyLists.lock(tenantId);
         dailyLists.settings(tenantId).setDefaultDailyLimit(request.defaultLimit());
         Map<UUID, LeadDailyLimit> existing = limitRepository.findAllByTenantId(tenantId).stream()

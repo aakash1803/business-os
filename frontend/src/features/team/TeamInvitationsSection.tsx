@@ -23,8 +23,10 @@ import {
 } from '@/features/team/team-form';
 import {
   invalidateTeamInvitations,
+  staffRolesQueryOptions,
   tenantInvitationsQueryOptions,
 } from '@/features/team/team-query';
+import { RolePicker } from '@/features/team/RolePicker';
 import { formatTenantRole, retryWorkspaceQuery } from '@/features/workspaces/workspace-state';
 import { env } from '@/lib/env';
 import { getErrorMessage } from '@/lib/errors';
@@ -33,7 +35,6 @@ import type { AuthUser } from '@/types/auth';
 import type {
   CreateTenantInvitationRequest,
   CreateTenantInvitationResponse,
-  InvitableTenantRole,
   TenantInvitation,
   TenantInvitationStatus,
 } from '@/types/team';
@@ -76,7 +77,8 @@ export function TeamInvitationsSection({
   const [statusFilter, setStatusFilter] = useState<'' | TenantInvitationStatus>('');
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<InvitableTenantRole>('STAFF');
+  const [inviteRoleIds, setInviteRoleIds] = useState<string[]>([]);
+  const staffRoles = useQuery(staffRolesQueryOptions(userSub, tenantId)).data ?? [];
   const [formError, setFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -93,7 +95,7 @@ export function TeamInvitationsSection({
       setStatusFilter('');
       setIsInviteOpen(false);
       setInviteEmail('');
-      setInviteRole('STAFF');
+      setInviteRoleIds([]);
       setFormError(null);
       setActionError(null);
       setActionSuccess(null);
@@ -120,7 +122,7 @@ export function TeamInvitationsSection({
       invalidateTeamInvitations(queryClient, userSub, tenantId);
       setIsInviteOpen(false);
       setInviteEmail('');
-      setInviteRole('STAFF');
+      setInviteRoleIds([]);
       setFormError(null);
       setActionError(null);
       setActionSuccess(null);
@@ -170,7 +172,7 @@ export function TeamInvitationsSection({
       return;
     }
 
-    const validation = validateInviteForm(inviteEmail, inviteRole);
+    const validation = validateInviteForm(inviteEmail, inviteRoleIds);
     if (!validation.valid) {
       setFormError(validation.error);
       return;
@@ -220,7 +222,7 @@ export function TeamInvitationsSection({
               Invitations
             </CardTitle>
             <CardDescription className="mt-1">
-              Invite managers or staff by email and track pending, accepted, revoked, or expired
+              Invite employees by email and track pending, accepted, revoked, or expired
               invitations.
             </CardDescription>
           </div>
@@ -352,8 +354,8 @@ export function TeamInvitationsSection({
               </div>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr]">
-              <div>
+            <div className="space-y-3">
+              <div className="max-w-md">
                 <label
                   htmlFor="invite-email"
                   className="mb-1 block text-xs font-medium text-slate-700"
@@ -375,26 +377,21 @@ export function TeamInvitationsSection({
                 />
               </div>
 
-              <div>
-                <label
-                  htmlFor="invite-role"
-                  className="mb-1 block text-xs font-medium text-slate-700"
-                >
-                  Role
-                </label>
-                <select
-                  id="invite-role"
-                  value={inviteRole}
-                  disabled={createMutation.isPending}
-                  onChange={(event) => {
-                    setFormError(null);
-                    setInviteRole(event.target.value as InvitableTenantRole);
-                  }}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <option value="STAFF">Staff</option>
-                  <option value="MANAGER">Manager</option>
-                </select>
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-slate-700">Roles</p>
+                {staffRoles.length > 0 ? (
+                  <RolePicker
+                    roles={staffRoles}
+                    label="Roles for the new employee"
+                    selected={inviteRoleIds}
+                    disabled={createMutation.isPending}
+                    onChange={setInviteRoleIds}
+                  />
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    No roles yet. Without one, the employee sees only their own work.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -407,7 +404,7 @@ export function TeamInvitationsSection({
                   setIsInviteOpen(false);
                   setFormError(null);
                   setInviteEmail('');
-                  setInviteRole('STAFF');
+                  setInviteRoleIds([]);
                 }}
               >
                 Cancel
@@ -500,6 +497,11 @@ export function TeamInvitationsSection({
                         {invitation.email}
                       </span>
                       <Badge variant="outline">{formatTenantRole(invitation.role)}</Badge>
+                      {invitation.roles?.map((held) => (
+                        <Badge key={held.roleId} variant="secondary">
+                          {held.name}
+                        </Badge>
+                      ))}
                       <Badge
                         variant={invitationStatusBadgeVariant(invitation.status)}
                         className={

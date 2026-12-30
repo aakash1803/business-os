@@ -1,22 +1,23 @@
-import type { TenantRole } from '@/types/workspace';
+import { can } from '@/features/workspaces/workspace-state';
+import type { WorkspaceSummary } from '@/types/workspace';
 import type {
   AddressType,
   CustomerStatus,
   CustomerType,
 } from '@/types/customer';
 
-const MANAGER_OR_ABOVE_ROLES = new Set<TenantRole>(['OWNER', 'ADMIN', 'MANAGER']);
+type Access = Pick<WorkspaceSummary, 'role' | 'permissions'>;
 
-export function canManageCustomerStatus(role: TenantRole): boolean {
-  return MANAGER_OR_ABOVE_ROLES.has(role);
+export function canManageCustomerStatus(workspace: Access): boolean {
+  return can(workspace, 'RECORDS_MANAGE');
 }
 
-export function canDeleteCustomerNote(role: TenantRole): boolean {
-  return MANAGER_OR_ABOVE_ROLES.has(role);
+export function canDeleteCustomerNote(workspace: Access): boolean {
+  return can(workspace, 'RECORDS_MANAGE');
 }
 
-export function canManageCustomerTags(role: TenantRole): boolean {
-  return MANAGER_OR_ABOVE_ROLES.has(role);
+export function canManageCustomerTags(workspace: Access): boolean {
+  return can(workspace, 'RECORDS_MANAGE');
 }
 
 const CUSTOMER_TYPE_LABELS: Record<CustomerType, string> = {

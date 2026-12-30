@@ -84,7 +84,7 @@ function CustomerDetailView({
 }: CustomerDetailViewProps) {
   const queryClient = useQueryClient();
   const tenantId = tenantContext.tenantId;
-  const canManageStatus = canManageCustomerStatus(tenantContext.role);
+  const canManageStatus = canManageCustomerStatus(tenantContext);
 
   const detailQuery = useQuery(customerDetailQueryOptions(userSub, tenantId, customerId));
 
@@ -277,7 +277,7 @@ function CustomerDetailView({
               className="flex items-center gap-1.5 rounded-md border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
             >
               <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Status changes require Manager, Admin, or Owner</span>
+              <span>Status changes need the permission to manage records</span>
             </div>
           )}
         </div>
@@ -379,7 +379,7 @@ function CustomerDetailView({
         tenantId={tenantId}
         customerId={customerId}
         userSub={userSub}
-        role={tenantContext.role}
+        workspace={tenantContext}
         refreshUser={refreshUser}
       />
     </div>

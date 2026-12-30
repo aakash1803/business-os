@@ -104,16 +104,6 @@ class TenantInvitationModelTests {
                 inviterId))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        assertThatThrownBy(() -> new TenantInvitation(
-                tenantId,
-                "admin@example.com",
-                TenantRole.ADMIN,
-                TenantInvitationStatus.PENDING,
-                "c".repeat(64),
-                expiresAt,
-                inviterId))
-                .isInstanceOf(IllegalArgumentException.class);
-
         assertThatThrownBy(() -> invitation.setEmail("   "))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> invitation.setTokenHash("   "))
@@ -151,7 +141,7 @@ class TenantInvitationModelTests {
             Metadata metadata = new MetadataSources(registry)
                     .addAnnotatedClass(BaseEntity.class)
                     .addAnnotatedClass(TenantBaseEntity.class)
-                    .addAnnotatedClass(TenantInvitation.class)
+                    .addAnnotatedClass(TenantInvitation.class).addAnnotatedClass(StaffRole.class)
                     .buildMetadata();
 
             PersistentClass binding = metadata.getEntityBinding(TenantInvitation.class.getName());

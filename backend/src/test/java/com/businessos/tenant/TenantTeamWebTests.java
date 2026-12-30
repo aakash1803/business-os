@@ -73,7 +73,7 @@ class TenantTeamWebTests {
         mockMvc.perform(patch("/api/tenants/{tenantId}/members/{membershipId}/role", tenantId, membershipId)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\":\"MANAGER\"}"))
+                        .content("{\"role\":\"STAFF\"}"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(patch("/api/tenants/{tenantId}/members/{membershipId}/status", tenantId, membershipId)
                         .with(csrf())
@@ -85,7 +85,7 @@ class TenantTeamWebTests {
         mockMvc.perform(post("/api/tenants/{tenantId}/invitations", tenantId)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"staff@example.com\",\"role\":\"STAFF\"}"))
+                        .content("{\"email\":\"staff@example.com\"}"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/tenants/{tenantId}/invitations/{invitationId}/revoke", tenantId, invitationId)
                         .with(csrf()))
@@ -133,7 +133,7 @@ class TenantTeamWebTests {
         mockMvc.perform(post("/api/tenants/{tenantId}/invitations", tenantId)
                         .with(authentication(auth))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"staff@example.com\",\"role\":\"STAFF\"}"))
+                        .content("{\"email\":\"staff@example.com\"}"))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/tenants/{tenantId}/invitations/{invitationId}/revoke", tenantId, invitationId)
@@ -143,7 +143,7 @@ class TenantTeamWebTests {
         mockMvc.perform(patch("/api/tenants/{tenantId}/members/{membershipId}/role", tenantId, membershipId)
                         .with(authentication(auth))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\":\"MANAGER\"}"))
+                        .content("{\"role\":\"STAFF\"}"))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(patch("/api/tenants/{tenantId}/members/{membershipId}/status", tenantId, membershipId)
@@ -248,7 +248,7 @@ class TenantTeamWebTests {
                         .with(authentication(auth))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"not-valid\",\"role\":\"STAFF\"}"))
+                        .content("{\"email\":\"not-valid\"}"))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(post("/api/invitations/inspect")
@@ -275,22 +275,22 @@ class TenantTeamWebTests {
                         .content("{\"token\":\"missing\"}"))
                 .andExpect(status().isNotFound());
 
-        when(tenantTeamService.createInvitation(userId, tenantId, "dup@example.com", TenantRole.STAFF))
+        when(tenantTeamService.createInvitation(userId, tenantId, "dup@example.com", null))
                 .thenThrow(new ConflictException("Duplicate pending invitation"));
         mockMvc.perform(post("/api/tenants/{tenantId}/invitations", tenantId)
                         .with(authentication(auth))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"dup@example.com\",\"role\":\"STAFF\"}"))
+                        .content("{\"email\":\"dup@example.com\"}"))
                 .andExpect(status().isConflict());
 
-        when(tenantTeamService.createInvitation(userId, tenantId, "badrole@example.com", TenantRole.OWNER))
+        when(tenantTeamService.createInvitation(userId, tenantId, "badrole@example.com", null))
                 .thenThrow(new BadRequestException("Invitation role must be MANAGER or STAFF"));
         mockMvc.perform(post("/api/tenants/{tenantId}/invitations", tenantId)
                         .with(authentication(auth))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"badrole@example.com\",\"role\":\"OWNER\"}"))
+                        .content("{\"email\":\"badrole@example.com\"}"))
                 .andExpect(status().isBadRequest());
 
         when(tenantTeamService.listInvitations(eq(userId), eq(tenantId), any()))

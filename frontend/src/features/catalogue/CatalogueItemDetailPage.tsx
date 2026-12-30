@@ -102,7 +102,7 @@ function CatalogueItemDetailView({
 }: CatalogueItemDetailViewProps) {
   const queryClient = useQueryClient();
   const tenantId = tenantContext.tenantId;
-  const canManage = canManageCatalogue(tenantContext.role);
+  const canManage = canManageCatalogue(tenantContext);
   const canConfigureCapabilities =
     featureFlags.capabilities && canManageCapabilities(tenantContext.role);
 
@@ -414,7 +414,7 @@ function CatalogueItemDetailView({
           role="status"
         >
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-          <p>Read-only view. Owners, admins, and managers can edit this offering.</p>
+          <p>Read-only view. Editing this offering needs the permission to manage records.</p>
         </div>
       )}
 

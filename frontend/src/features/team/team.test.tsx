@@ -15,10 +15,8 @@ import {
 } from '@/features/team/invitation-token';
 import { InvitationAcceptPage } from '@/features/team/InvitationAcceptPage';
 import {
-  canActorModifyMember,
   canManageTeam,
   countActiveOwners,
-  getEditableRolesForMember,
   handleTeamMutationError,
   isLastActiveOwner,
   validateInviteForm,
@@ -28,6 +26,7 @@ import {
   invalidateTeamInvitations,
   invalidateTeamMembers,
   teamKeys,
+  staffRolesQueryOptions,
   tenantInvitationsQueryOptions,
   tenantMembersQueryOptions,
   teamMemberQueryOptions,
@@ -101,7 +100,7 @@ const SAMPLE_MEMBERS: TenantMember[] = [
     userId: 'user-admin',
     email: 'admin@businessos.io',
     name: 'Ravi Admin',
-    role: 'ADMIN',
+    role: 'STAFF',
     status: 'ACTIVE',
     createdAt: '2026-11-28T10:00:00Z',
     updatedAt: '2026-11-28T10:00:00Z',
@@ -124,7 +123,7 @@ const SAMPLE_INVITATIONS: TenantInvitation[] = [
     invitationId: PENDING_INVITE_ID,
     tenantId: TENANT_A,
     email: 'new.manager@example.com',
-    role: 'MANAGER',
+    role: 'STAFF',
     status: 'PENDING',
     expiresAt: '2026-12-07T10:00:00Z',
     invitedByUserId: 'user-owner',
@@ -322,53 +321,59 @@ describe('team management UI, invitation links & token preservation', () => {
     assert.doesNotMatch(html, /Read-only access/);
   });
 
-  it('enforces ADMIN restrictions and read-only UX for MANAGER and STAFF', () => {
-    const adminClient = createSettledClient();
-    seedTeamWorkspace(adminClient, 'ADMIN', {
+  it('keeps team management to the owner and shows employees read-only', () => {
+    const client = createSettledClient();
+    seedTeamWorkspace(client, 'STAFF', {
       members: SAMPLE_MEMBERS,
       invitations: SAMPLE_INVITATIONS,
     });
-    const adminHtml = renderTeamRoute(adminClient);
-    assert.match(adminHtml, /Managed by owner/);
-    assert.match(adminHtml, /Invite member/);
-    assert.match(adminHtml, /new\.manager@example\.com/);
-    assert.match(adminHtml, new RegExp(`id="member-role-${STAFF_MEMBERSHIP_ID}"`));
-    assert.doesNotMatch(adminHtml, new RegExp(`id="member-role-${OWNER_MEMBERSHIP_ID}"`));
 
-    for (const role of ['MANAGER', 'STAFF'] as const) {
-      const client = createSettledClient();
-      seedTeamWorkspace(client, role, {
-        members: SAMPLE_MEMBERS,
-        invitations: SAMPLE_INVITATIONS,
-      });
-
-      const html = renderTeamRoute(client);
-      assert.match(html, /Read-only access: only workspace owners and admins/);
-      assert.match(html, /Asha Owner/);
-      assert.doesNotMatch(html, /Invite member/);
-      assert.doesNotMatch(html, /new\.manager@example\.com/);
-      assert.doesNotMatch(html, />Suspend</);
-      assert.doesNotMatch(html, />Activate</);
-      assert.doesNotMatch(html, />Revoke</);
-    }
+    const html = renderTeamRoute(client);
+    assert.match(html, /Read-only access: only the owner/);
+    assert.match(html, /Asha Owner/);
+    assert.doesNotMatch(html, /Invite member/);
+    assert.doesNotMatch(html, /new\.manager@example\.com/);
+    assert.doesNotMatch(html, />Suspend</);
+    assert.doesNotMatch(html, />Activate</);
+    assert.doesNotMatch(html, />Revoke</);
 
     assert.equal(canManageTeam('OWNER'), true);
-    assert.equal(canManageTeam('ADMIN'), true);
-    assert.equal(canManageTeam('MANAGER'), false);
     assert.equal(canManageTeam('STAFF'), false);
-
     assert.equal(countActiveOwners(SAMPLE_MEMBERS), 1);
     assert.equal(isLastActiveOwner(SAMPLE_MEMBERS[0], 1), true);
     assert.equal(isLastActiveOwner(SAMPLE_MEMBERS[0], 2), false);
-    assert.equal(canActorModifyMember('ADMIN', SAMPLE_MEMBERS[0]), false);
-    assert.equal(canActorModifyMember('ADMIN', SAMPLE_MEMBERS[2]), true);
-    assert.deepEqual(getEditableRolesForMember('ADMIN', SAMPLE_MEMBERS[2]), ['MANAGER', 'STAFF']);
-    assert.deepEqual(getEditableRolesForMember('ADMIN', SAMPLE_MEMBERS[1]), []);
-    assert.deepEqual(getEditableRolesForMember('OWNER', SAMPLE_MEMBERS[1]), [
-      'ADMIN',
-      'MANAGER',
-      'STAFF',
-    ]);
+  });
+
+  it('lets the owner give roles, and shows the ones people hold', () => {
+    const client = createSettledClient();
+    const sales = { roleId: 'role-sales', name: 'Sales', permissions: [] };
+    seedTeamWorkspace(client, 'OWNER', {
+      members: [SAMPLE_MEMBERS[0], { ...SAMPLE_MEMBERS[2], roles: [sales] }],
+      invitations: [],
+    });
+    client.setQueryData(staffRolesQueryOptions(AUTH_USER.sub, TENANT_A).queryKey, [sales]);
+
+    const html = renderTeamRoute(client);
+    assert.match(html, /Roles of /);
+    assert.match(html, /type="checkbox" checked=""\/>Sales/);
+  });
+
+  it('opens a page to an employee only with the matching permission', () => {
+    const menu = (permissions: TenantContext['permissions']) => {
+      const client = createSettledClient();
+      seedTeamWorkspace(client, 'STAFF');
+      const context = { ...makeContext('STAFF'), permissions };
+      client.setQueryData(workspacesQueryOptions(AUTH_USER.sub).queryKey, {
+        workspaces: [context],
+      });
+      client.setQueryData(tenantContextQueryOptions(AUTH_USER.sub, TENANT_A).queryKey, context);
+      return renderTeamRoute(client);
+    };
+
+    assert.doesNotMatch(menu([]), /\/revenue"|\/progress"|\/roles"/);
+    assert.match(menu(['REVENUE_VIEW']), /\/revenue"/);
+    assert.doesNotMatch(menu(['REVENUE_VIEW']), /\/progress"|\/roles"/);
+    assert.match(menu(['LEADS_VIEW_ALL']), /\/progress"/);
   });
 
   it('links the owner to each employee and marks unfinished onboarding', () => {
@@ -423,7 +428,7 @@ describe('team management UI, invitation links & token preservation', () => {
     const html = render('OWNER');
     assert.match(html, /value="9876543210"/);
     assert.match(html, /Save changes/);
-    assert.doesNotMatch(render('ADMIN'), /9876543210|Save changes/);
+    assert.doesNotMatch(render('STAFF'), /9876543210|Save changes/);
   });
 
   it('offers staff a check-in button and shows the times once recorded', () => {
@@ -678,7 +683,7 @@ describe('team management UI, invitation links & token preservation', () => {
     );
   });
 
-  it('disables invitations query for MANAGER and STAFF and scopes team caches by tenant and user', () => {
+  it('disables invitations query for employees and scopes team caches by tenant and user', () => {
     const staffInvOptions = tenantInvitationsQueryOptions(AUTH_USER.sub, TENANT_A, {}, false);
     assert.equal(staffInvOptions.enabled, false);
 
@@ -741,14 +746,13 @@ describe('team management UI, invitation links & token preservation', () => {
   });
 
   it('validates invite form, formats fragment invite URLs, and sends CSRF tokens across team APIs', async () => {
-    const valid = validateInviteForm('  New.Staff@Example.COM  ', 'MANAGER');
+    const valid = validateInviteForm('  New.Staff@Example.COM  ', ['role-sales']);
     assert.equal(valid.valid, true);
     if (valid.valid) {
       assert.equal(valid.payload.email, 'new.staff@example.com');
-      assert.equal(valid.payload.role, 'MANAGER');
+      assert.deepEqual(valid.payload.roleIds, ['role-sales']);
     }
-    assert.equal(validateInviteForm('invalid-email', 'STAFF').valid, false);
-    assert.equal(validateInviteForm('ok@example.com', 'OWNER').valid, false);
+    assert.equal(validateInviteForm('invalid-email', []).valid, false);
 
     // Base URL resolution for local dev vs production & fragment token link generation
     assert.equal(env.frontendBaseUrl, 'http://localhost:5173');
@@ -810,7 +814,7 @@ describe('team management UI, invitation links & token preservation', () => {
         });
       }
       if (url.endsWith(`/api/tenants/${TENANT_A}/members/${STAFF_MEMBERSHIP_ID}/role`)) {
-        return new Response(JSON.stringify({ ...SAMPLE_MEMBERS[2], role: 'MANAGER' }), {
+        return new Response(JSON.stringify({ ...SAMPLE_MEMBERS[2], role: 'OWNER' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         });
@@ -883,12 +887,12 @@ describe('team management UI, invitation links & token preservation', () => {
     }) as typeof fetch;
 
     await listTenantMembers(TENANT_A, { status: 'ACTIVE' });
-    await updateTenantMemberRole(TENANT_A, STAFF_MEMBERSHIP_ID, { role: 'MANAGER' });
+    await updateTenantMemberRole(TENANT_A, STAFF_MEMBERSHIP_ID, { role: 'OWNER' });
     await updateTenantMemberStatus(TENANT_A, STAFF_MEMBERSHIP_ID, { status: 'ACTIVE' });
     await listTenantInvitations(TENANT_A, { status: 'PENDING' });
     const created = await createTenantInvitation(TENANT_A, {
       email: 'new.manager@example.com',
-      role: 'MANAGER',
+      roleIds: ['role-sales'],
     });
     assert.equal(created.invitationToken, 'raw-once-token');
     await revokeTenantInvitation(TENANT_A, PENDING_INVITE_ID);
@@ -1004,7 +1008,7 @@ describe('team management UI, invitation links & token preservation', () => {
     const pendingInspection: InvitationInspection = {
       tenantName: 'Glow Studio',
       email: 'staff@example.com',
-      role: 'MANAGER',
+      role: 'STAFF',
       status: 'PENDING',
       expiresAt: '2026-12-07T10:00:00Z',
     };

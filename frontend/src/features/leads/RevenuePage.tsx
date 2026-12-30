@@ -14,7 +14,7 @@ import { getErrorMessage } from '@/lib/errors';
 /** Daily revenue and who paid. Owner only. */
 export function RevenuePage() {
   return (
-    <OwnerOnly>
+    <OwnerOnly allow="REVENUE_VIEW">
       {(tenantId, userSub) => <RevenueView tenantId={tenantId} userSub={userSub} />}
     </OwnerOnly>
   );

@@ -1,5 +1,6 @@
 package com.businessos.order;
 
+import com.businessos.tenant.Permission;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,7 +35,6 @@ import com.businessos.tenant.TenantRole;
 import com.businessos.tenant.TenantService;
 import com.businessos.tenant.TenantStatus;
 import java.math.BigDecimal;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -277,10 +277,7 @@ class OrderServiceUnitTests {
         // STAFF cannot cancel orders (403)
         doThrow(new AccessDeniedException("Insufficient tenant role permissions"))
                 .when(tenantService)
-                .requireActiveMembershipWithRoles(
-                        actorId,
-                        tenantId,
-                        EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.MANAGER));
+                .requirePermission(actorId, tenantId, Permission.RECORDS_MANAGE);
 
         assertThatThrownBy(() -> orderService.updateOrderStatus(
                 actorId, tenantId, orderId, OrderStatus.CANCELLED, "Customer requested"))

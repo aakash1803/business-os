@@ -40,6 +40,7 @@ public class TenantService {
     private final TenantConfigurationRepository tenantConfigurationRepository;
     private final AppUserRepository appUserRepository;
     private final TenantSubscriptionRepository subscriptionRepository;
+    private final StaffRoleRepository roleRepository;
     private final boolean subscriptionRequired;
 
     public TenantService(
@@ -49,6 +50,7 @@ public class TenantService {
             TenantConfigurationRepository tenantConfigurationRepository,
             AppUserRepository appUserRepository,
             TenantSubscriptionRepository subscriptionRepository,
+            StaffRoleRepository roleRepository,
             @Value("${app.billing.required:true}") boolean subscriptionRequired) {
         this.tenantRepository = tenantRepository;
         this.tenantMembershipRepository = tenantMembershipRepository;
@@ -56,6 +58,7 @@ public class TenantService {
         this.tenantConfigurationRepository = tenantConfigurationRepository;
         this.appUserRepository = appUserRepository;
         this.subscriptionRepository = subscriptionRepository;
+        this.roleRepository = roleRepository;
         this.subscriptionRequired = subscriptionRequired;
     }
 
@@ -147,9 +150,11 @@ public class TenantService {
         }
 
         return new MyProfileResponse(
+                membership.getId(),
                 fullName,
                 user.getEmail(),
                 membership.getRole(),
+                RoleRef.of(membership.getRoles()),
                 business != null ? business.getPhone() : membership.getPhone(),
                 business != null ? business.getAddressLine1() : membership.getAddress(),
                 business != null ? business.getCity() : membership.getCity(),
@@ -243,6 +248,32 @@ public class TenantService {
                 .getRole();
     }
 
+    /** Fails unless this member is the owner or one of their roles grants the permission. */
+    public void requirePermission(UUID userId, UUID tenantId, Permission permission) {
+        if (!hasPermission(userId, tenantId, permission)) {
+            throw new AccessDeniedException("You do not have permission for this");
+        }
+    }
+
+    /** Also fails for someone who is not an active member at all. */
+    public boolean hasPermission(UUID userId, UUID tenantId, Permission permission) {
+        return permissionsOf(requireActiveTenantAndMembership(userId, tenantId).membership())
+                .contains(permission);
+    }
+
+    Set<Permission> permissionsOf(TenantMembership membership) {
+        if (membership.getRole() == TenantRole.OWNER) {
+            return EnumSet.allOf(Permission.class);
+        }
+        Set<Permission> granted = EnumSet.noneOf(Permission.class);
+        granted.addAll(roleRepository.findPermissionsOfMember(membership.getId()));
+        // Leads cannot be shared out by someone who cannot see them.
+        if (granted.contains(Permission.LEADS_MANAGE)) {
+            granted.add(Permission.LEADS_VIEW_ALL);
+        }
+        return granted;
+    }
+
     private List<UUID> inactiveTenantIds(List<WorkspaceDto> workspaces) {
         if (!subscriptionRequired || workspaces.isEmpty()) {
             return List.of();
@@ -305,12 +336,13 @@ public class TenantService {
         return access;
     }
 
-    private static WorkspaceDto toWorkspaceDto(Tenant tenant, TenantMembership membership) {
+    private WorkspaceDto toWorkspaceDto(Tenant tenant, TenantMembership membership) {
         return new WorkspaceDto(
                 tenant.getId(),
                 tenant.getName(),
                 tenant.getBusinessType(),
-                membership.getRole());
+                membership.getRole(),
+                permissionsOf(membership));
     }
 
     private static TenantProfile ownerProfile(UUID tenantId, CreateTenantRequest request) {

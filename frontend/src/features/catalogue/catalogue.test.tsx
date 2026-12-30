@@ -223,9 +223,10 @@ function seedWorkspaceClient(
   role: TenantRole,
   capabilities: TenantCapability[],
   tenantId = TENANT_A,
+  permissions: TenantContext['permissions'] = [],
 ): QueryClient {
   const client = createSettledClient();
-  const context = buildTenantContext(role, tenantId);
+  const context = { ...buildTenantContext(role, tenantId), permissions };
   const listResponse: WorkspaceListResponse = { workspaces: [context] };
   client.setQueryData(workspacesQueryOptions(AUTH_USER.sub).queryKey, listResponse);
   client.setQueryData(tenantContextQueryOptions(AUTH_USER.sub, tenantId).queryKey, context);
@@ -569,8 +570,6 @@ describe('M10 Phase 5: Business Capabilities and Catalogue', () => {
 
   it('renders Capabilities page with OWNER controls, and nothing for other roles', () => {
     assert.equal(canManageCapabilities('OWNER'), true);
-    assert.equal(canManageCapabilities('ADMIN'), false);
-    assert.equal(canManageCapabilities('MANAGER'), false);
     assert.equal(canManageCapabilities('STAFF'), false);
 
     // OWNER with disabled capability sees Enable button
@@ -600,7 +599,7 @@ describe('M10 Phase 5: Business Capabilities and Catalogue', () => {
     assert.match(adminEnabledHtml, new RegExp(`href="/workspaces/${TENANT_A}/catalogue"`));
 
     // Everyone else gets neither the page nor the link
-    for (const role of ['ADMIN', 'MANAGER', 'STAFF'] as const) {
+    for (const role of ['STAFF'] as const) {
       const client = seedWorkspaceClient(role, CAPABILITIES_ENABLED);
       const html = renderWithLayout(client, `/workspaces/${TENANT_A}/capabilities`);
       assert.doesNotMatch(html, /Business Capabilities|Enable capability|Disable capability/);
@@ -615,21 +614,21 @@ describe('M10 Phase 5: Business Capabilities and Catalogue', () => {
     assert.match(ownerHtml, /Manage Capabilities/);
     assert.doesNotMatch(ownerHtml, /Add offering/);
 
-    const managerClient = seedWorkspaceClient('MANAGER', CAPABILITIES_DISABLED);
+    const managerClient = seedWorkspaceClient('STAFF', CAPABILITIES_DISABLED);
     const managerHtml = renderWithLayout(managerClient, `/workspaces/${TENANT_A}/catalogue`);
     assert.match(managerHtml, /Catalogue capability is disabled/);
-    assert.match(managerHtml, /Ask a workspace owner or admin/);
+    assert.match(managerHtml, /Ask the workspace owner/);
     assert.doesNotMatch(managerHtml, /Manage Capabilities/);
   });
 
   it('renders Catalogue page items, filters, pagination, categories, and role actions when enabled', () => {
-    assert.equal(canManageCatalogue('OWNER'), true);
-    assert.equal(canManageCatalogue('ADMIN'), true);
-    assert.equal(canManageCatalogue('MANAGER'), true);
-    assert.equal(canManageCatalogue('STAFF'), false);
+    const manages = ['RECORDS_MANAGE' as const];
+    assert.equal(canManageCatalogue({ role: 'OWNER' }), true);
+    assert.equal(canManageCatalogue({ role: 'STAFF', permissions: manages }), true);
+    assert.equal(canManageCatalogue({ role: 'STAFF' }), false);
 
-    // MANAGER can manage catalogue & categories
-    const managerClient = seedWorkspaceClient('MANAGER', CAPABILITIES_ENABLED);
+    // An employee with the permission can manage catalogue & categories
+    const managerClient = seedWorkspaceClient('STAFF', CAPABILITIES_ENABLED, TENANT_A, manages);
     managerClient.setQueryData(
       catalogueCategoriesQueryOptions(AUTH_USER.sub, TENANT_A).queryKey,
       SAMPLE_CATEGORIES,

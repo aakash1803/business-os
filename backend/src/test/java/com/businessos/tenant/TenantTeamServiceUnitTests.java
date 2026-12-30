@@ -1,5 +1,6 @@
 package com.businessos.tenant;
 
+import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,7 +53,8 @@ class TenantTeamServiceUnitTests {
             DEFAULT_TTL,
             Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
             new SecureRandom(),
-            event -> {});
+            event -> {},
+            mock(StaffRoleService.class));
 
     @Test
     void createInvitationGenerates256BitTokenStoresOnlySha256HashAndUses7DayDefaultTtl() {
@@ -61,7 +63,7 @@ class TenantTeamServiceUnitTests {
         Tenant tenant = activeTenant(tenantId, "Glow Studio");
 
         when(tenantService.requireActiveMembershipWithRoles(
-                actorId, tenantId, EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN)))
+                actorId, tenantId, EnumSet.of(TenantRole.OWNER)))
                 .thenReturn(TenantRole.OWNER);
         when(tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE))
                 .thenReturn(Optional.of(tenant));
@@ -74,7 +76,7 @@ class TenantTeamServiceUnitTests {
                 .thenAnswer(inv -> inv.getArgument(0));
 
         InvitationCreatedResult created = service.createInvitation(
-                actorId, tenantId, "  Staff@Example.COM ", TenantRole.STAFF);
+                actorId, tenantId, "  Staff@Example.COM ", List.of());
 
         assertThat(created.email()).isEqualTo("staff@example.com");
         assertThat(created.role()).isEqualTo(TenantRole.STAFF);
@@ -97,16 +99,10 @@ class TenantTeamServiceUnitTests {
         UUID tenantId = UUID.randomUUID();
 
         assertThatThrownBy(() -> service.createInvitation(
-                actorId, tenantId, "user@example.com", TenantRole.OWNER))
+                actorId, tenantId, null, List.of()))
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> service.createInvitation(
-                actorId, tenantId, "user@example.com", TenantRole.ADMIN))
-                .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> service.createInvitation(
-                actorId, tenantId, null, TenantRole.STAFF))
-                .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> service.createInvitation(
-                actorId, tenantId, "not-an-email", TenantRole.STAFF))
+                actorId, tenantId, "not-an-email", List.of()))
                 .isInstanceOf(BadRequestException.class);
         verifyNoInteractions(tenantInvitationRepository);
     }
@@ -122,7 +118,7 @@ class TenantTeamServiceUnitTests {
         TenantInvitation overdue = new TenantInvitation(
                 tenantId,
                 "invitee@example.com",
-                TenantRole.MANAGER,
+                TenantRole.STAFF,
                 TenantInvitationStatus.PENDING,
                 tokenHash,
                 overdueExpiry,
@@ -136,7 +132,7 @@ class TenantTeamServiceUnitTests {
 
         assertThat(result.tenantName()).isEqualTo("Horizon Salon");
         assertThat(result.email()).isEqualTo("invitee@example.com");
-        assertThat(result.role()).isEqualTo(TenantRole.MANAGER);
+        assertThat(result.role()).isEqualTo(TenantRole.STAFF);
         assertThat(result.status()).isEqualTo(TenantInvitationStatus.EXPIRED);
         assertThat(overdue.getStatus()).isEqualTo(TenantInvitationStatus.PENDING);
     }
@@ -188,8 +184,7 @@ class TenantTeamServiceUnitTests {
     }
 
     @Test
-    void adminAndLastOwnerSafeguardsAreEnforcedOnMembershipUpdates() {
-        UUID adminId = UUID.randomUUID();
+    void theLastOwnerCannotBeDemotedOrSuspended() {
         UUID ownerId = UUID.randomUUID();
         UUID tenantId = UUID.randomUUID();
         UUID targetId = UUID.randomUUID();
@@ -205,42 +200,16 @@ class TenantTeamServiceUnitTests {
         when(tenantMembershipRepository.findByIdAndTenantIdForUpdate(targetId, tenantId))
                 .thenReturn(Optional.of(ownerMembership));
 
-        // ADMIN cannot modify OWNER or assign OWNER/ADMIN
-        when(tenantService.requireActiveMembershipWithRoles(
-                adminId, tenantId, EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN)))
-                .thenReturn(TenantRole.ADMIN);
-
-        assertThatThrownBy(() -> service.updateMemberRole(adminId, tenantId, targetId, TenantRole.STAFF))
-                .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> service.updateMemberStatus(
-                adminId, tenantId, targetId, TenantMembershipStatus.SUSPENDED))
-                .isInstanceOf(AccessDeniedException.class);
-
-        AppUser staffUser = new AppUser("sub-staff", "staff@example.com", "Staff", AppUserStatus.ACTIVE);
-        TenantMembership staffMembership = new TenantMembership(
-                tenant, staffUser, TenantRole.STAFF, TenantMembershipStatus.ACTIVE);
-        UUID staffMembershipId = UUID.randomUUID();
-        ReflectionTestUtils.setField(staffMembership, "id", staffMembershipId);
-        when(tenantMembershipRepository.findByIdAndTenantIdForUpdate(staffMembershipId, tenantId))
-                .thenReturn(Optional.of(staffMembership));
-
-        assertThatThrownBy(() -> service.updateMemberRole(
-                adminId, tenantId, staffMembershipId, TenantRole.ADMIN))
-                .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> service.updateMemberRole(
-                adminId, tenantId, staffMembershipId, TenantRole.OWNER))
-                .isInstanceOf(AccessDeniedException.class);
-
         // Last active OWNER cannot self-demote or self-suspend
         when(tenantService.requireActiveMembershipWithRoles(
-                ownerId, tenantId, EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN)))
+                ownerId, tenantId, EnumSet.of(TenantRole.OWNER)))
                 .thenReturn(TenantRole.OWNER);
         when(tenantMembershipRepository.countByTenantIdAndRoleAndStatus(
                 tenantId, TenantRole.OWNER, TenantMembershipStatus.ACTIVE))
                 .thenReturn(1L);
 
         assertThatThrownBy(() -> service.updateMemberRole(
-                ownerId, tenantId, targetId, TenantRole.ADMIN))
+                ownerId, tenantId, targetId, TenantRole.STAFF))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("last active owner");
         assertThatThrownBy(() -> service.updateMemberStatus(

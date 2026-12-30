@@ -105,8 +105,8 @@ class WorkspaceAndTenantIntegrationTests {
         tenantMembershipRepository.saveAll(List.of(
                 new TenantMembership(activeSalon, user, TenantRole.OWNER, TenantMembershipStatus.ACTIVE),
                 new TenantMembership(activeTiffin, user, TenantRole.STAFF, TenantMembershipStatus.ACTIVE),
-                new TenantMembership(suspendedTarget, user, TenantRole.ADMIN, TenantMembershipStatus.SUSPENDED),
-                new TenantMembership(invitedTarget, user, TenantRole.MANAGER, TenantMembershipStatus.INVITED),
+                new TenantMembership(suspendedTarget, user, TenantRole.STAFF, TenantMembershipStatus.SUSPENDED),
+                new TenantMembership(invitedTarget, user, TenantRole.STAFF, TenantMembershipStatus.INVITED),
                 new TenantMembership(inactiveTenant, user, TenantRole.OWNER, TenantMembershipStatus.ACTIVE)));
 
         mockMvc.perform(get("/api/workspaces").with(authentication(localUserAuth(user))))
@@ -200,7 +200,7 @@ class WorkspaceAndTenantIntegrationTests {
         Tenant inactiveTenant = saveTenant("Inactive Studio", BusinessType.TIFFIN, TenantStatus.INACTIVE);
 
         tenantMembershipRepository.saveAll(List.of(
-                new TenantMembership(activeTenant, activeMember, TenantRole.MANAGER, TenantMembershipStatus.ACTIVE),
+                new TenantMembership(activeTenant, activeMember, TenantRole.STAFF, TenantMembershipStatus.ACTIVE),
                 new TenantMembership(activeTenant, suspendedMember, TenantRole.STAFF, TenantMembershipStatus.SUSPENDED),
                 new TenantMembership(inactiveTenant, activeMember, TenantRole.OWNER, TenantMembershipStatus.ACTIVE)));
 
@@ -211,7 +211,7 @@ class WorkspaceAndTenantIntegrationTests {
                 .andExpect(jsonPath("$.tenantId").value(activeTenant.getId().toString()))
                 .andExpect(jsonPath("$.name").value("Active Studio"))
                 .andExpect(jsonPath("$.businessType").value("SALON"))
-                .andExpect(jsonPath("$.role").value("MANAGER"));
+                .andExpect(jsonPath("$.role").value("STAFF"));
 
         // Non-member in active tenant -> 403 Forbidden
         mockMvc.perform(get("/api/tenants/{tenantId}/context", activeTenant.getId())
@@ -530,8 +530,8 @@ class WorkspaceAndTenantIntegrationTests {
         Tenant tenant = tenantRepository.findById(tenantId).orElseThrow();
 
         tenantMembershipRepository.saveAllAndFlush(List.of(
-                new TenantMembership(tenant, admin, TenantRole.ADMIN, TenantMembershipStatus.ACTIVE),
-                new TenantMembership(tenant, manager, TenantRole.MANAGER, TenantMembershipStatus.ACTIVE),
+                new TenantMembership(tenant, admin, TenantRole.STAFF, TenantMembershipStatus.ACTIVE),
+                new TenantMembership(tenant, manager, TenantRole.STAFF, TenantMembershipStatus.ACTIVE),
                 new TenantMembership(tenant, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE)));
 
         // Only the OWNER can GET profile and configuration

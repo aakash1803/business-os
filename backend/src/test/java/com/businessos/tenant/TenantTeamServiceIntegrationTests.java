@@ -81,30 +81,30 @@ class TenantTeamServiceIntegrationTests {
         tenantMembershipRepository.saveAndFlush(new TenantMembership(
                 tenantRepository.findById(tenantId).orElseThrow(),
                 admin,
-                TenantRole.ADMIN,
+                TenantRole.OWNER,
                 TenantMembershipStatus.ACTIVE));
         tenantMembershipRepository.saveAndFlush(new TenantMembership(
                 tenantRepository.findById(tenantId).orElseThrow(),
                 managerActor,
-                TenantRole.MANAGER,
+                TenantRole.STAFF,
                 TenantMembershipStatus.ACTIVE));
 
         // MANAGER cannot invite
         assertThatThrownBy(() -> tenantTeamService.createInvitation(
-                managerActor.getId(), tenantId, "other@example.com", TenantRole.STAFF))
+                managerActor.getId(), tenantId, "other@example.com", List.of()))
                 .isInstanceOf(AccessDeniedException.class);
 
         // ADMIN can invite MANAGER/STAFF and no membership is created at invite time
         InvitationCreatedResult created = tenantTeamService.createInvitation(
-                admin.getId(), tenantId, "  New.Employee@Example.COM ", TenantRole.MANAGER);
+                admin.getId(), tenantId, "  New.Employee@Example.COM ", List.of());
         assertThat(created.email()).isEqualTo("new.employee@example.com");
-        assertThat(created.role()).isEqualTo(TenantRole.MANAGER);
+        assertThat(created.role()).isEqualTo(TenantRole.STAFF);
         assertThat(tenantMembershipRepository.findByTenantIdAndUserId(tenantId, employee.getId()))
                 .isEmpty();
 
         // Duplicate live pending invite blocked with 409 Conflict
         assertThatThrownBy(() -> tenantTeamService.createInvitation(
-                owner.getId(), tenantId, "new.employee@example.com", TenantRole.STAFF))
+                owner.getId(), tenantId, "new.employee@example.com", List.of()))
                 .isInstanceOf(ConflictException.class);
 
         // Inspect returns safe metadata
@@ -112,7 +112,7 @@ class TenantTeamServiceIntegrationTests {
                 tenantTeamService.inspectInvitation(created.rawToken());
         assertThat(inspected.tenantName()).isEqualTo("Team Salon");
         assertThat(inspected.email()).isEqualTo("new.employee@example.com");
-        assertThat(inspected.role()).isEqualTo(TenantRole.MANAGER);
+        assertThat(inspected.role()).isEqualTo(TenantRole.STAFF);
         assertThat(inspected.status()).isEqualTo(TenantInvitationStatus.PENDING);
 
         // Unverified / wrong email rejected
@@ -127,7 +127,7 @@ class TenantTeamServiceIntegrationTests {
         InvitationAcceptanceResult accepted = tenantTeamService.acceptInvitation(
                 employee.getId(), "NEW.EMPLOYEE@EXAMPLE.COM", true, created.rawToken());
         assertThat(accepted.workspace().tenantId()).isEqualTo(tenantId);
-        assertThat(accepted.workspace().role()).isEqualTo(TenantRole.MANAGER);
+        assertThat(accepted.workspace().role()).isEqualTo(TenantRole.STAFF);
         assertThat(accepted.membershipStatus()).isEqualTo(TenantMembershipStatus.ACTIVE);
 
         // Replay / re-accept rejected with 409; creating another invite for active member rejected
@@ -135,7 +135,7 @@ class TenantTeamServiceIntegrationTests {
                 employee.getId(), "new.employee@example.com", true, created.rawToken()))
                 .isInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> tenantTeamService.createInvitation(
-                owner.getId(), tenantId, "new.employee@example.com", TenantRole.STAFF))
+                owner.getId(), tenantId, "new.employee@example.com", List.of()))
                 .isInstanceOf(ConflictException.class);
 
         // Already accepted invitation cannot be revoked
@@ -146,7 +146,7 @@ class TenantTeamServiceIntegrationTests {
         // Expired pending invitation transitions on replacement
         AppUser lateUser = saveActiveUser("m9-late", "late@example.com");
         InvitationCreatedResult toExpire = tenantTeamService.createInvitation(
-                owner.getId(), tenantId, "late@example.com", TenantRole.STAFF);
+                owner.getId(), tenantId, "late@example.com", List.of());
         TenantInvitation storedToExpire =
                 tenantInvitationRepository.findById(toExpire.invitationId()).orElseThrow();
         storedToExpire.setExpiresAt(Instant.now().minusSeconds(60));
@@ -159,7 +159,7 @@ class TenantTeamServiceIntegrationTests {
                 .isInstanceOf(ConflictException.class);
 
         InvitationCreatedResult replacement = tenantTeamService.createInvitation(
-                owner.getId(), tenantId, "late@example.com", TenantRole.MANAGER);
+                owner.getId(), tenantId, "late@example.com", List.of());
         assertThat(replacement.invitationId()).isNotEqualTo(toExpire.invitationId());
         assertThat(tenantInvitationRepository.findById(toExpire.invitationId()).orElseThrow().getStatus())
                 .isEqualTo(TenantInvitationStatus.EXPIRED);
@@ -178,7 +178,7 @@ class TenantTeamServiceIntegrationTests {
         tenantTeamService.updateMemberStatus(
                 owner.getId(), tenantId, accepted.membershipId(), TenantMembershipStatus.SUSPENDED);
         InvitationCreatedResult reInvite = tenantTeamService.createInvitation(
-                owner.getId(), tenantId, "new.employee@example.com", TenantRole.STAFF);
+                owner.getId(), tenantId, "new.employee@example.com", List.of());
         InvitationAcceptanceResult reactivated = tenantTeamService.acceptInvitation(
                 employee.getId(), "new.employee@example.com", true, reInvite.rawToken());
         assertThat(reactivated.membershipId()).isEqualTo(accepted.membershipId());
@@ -202,7 +202,7 @@ class TenantTeamServiceIntegrationTests {
         TenantMembership adminMembership = tenantMembershipRepository.saveAndFlush(new TenantMembership(
                 tenantRepository.findById(tenantA).orElseThrow(),
                 admin,
-                TenantRole.ADMIN,
+                TenantRole.STAFF,
                 TenantMembershipStatus.ACTIVE));
         TenantMembership staffMembership = tenantMembershipRepository.saveAndFlush(new TenantMembership(
                 tenantRepository.findById(tenantA).orElseThrow(),
@@ -221,37 +221,26 @@ class TenantTeamServiceIntegrationTests {
         assertThatThrownBy(() -> tenantTeamService.listMembers(outsider.getId(), tenantA, null))
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> tenantTeamService.updateMemberRole(
-                outsider.getId(), tenantB, staffMembership.getId(), TenantRole.MANAGER))
+                outsider.getId(), tenantB, staffMembership.getId(), TenantRole.OWNER))
                 .isInstanceOf(ResourceNotFoundException.class);
 
-        // STAFF cannot modify memberships
+        // Employees cannot modify memberships
         assertThatThrownBy(() -> tenantTeamService.updateMemberRole(
-                staff.getId(), tenantA, adminMembership.getId(), TenantRole.STAFF))
-                .isInstanceOf(AccessDeniedException.class);
-
-        // ADMIN can promote STAFF -> MANAGER and suspend/reactivate STAFF, but cannot touch OWNER or assign ADMIN
-        TenantMemberResult promoted = tenantTeamService.updateMemberRole(
-                admin.getId(), tenantA, staffMembership.getId(), TenantRole.MANAGER);
-        assertThat(promoted.role()).isEqualTo(TenantRole.MANAGER);
-        assertThatThrownBy(() -> tenantTeamService.updateMemberRole(
-                admin.getId(), tenantA, staffMembership.getId(), TenantRole.ADMIN))
-                .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> tenantTeamService.updateMemberRole(
-                admin.getId(), tenantA, ownerMembership.getId(), TenantRole.STAFF))
+                staff.getId(), tenantA, adminMembership.getId(), TenantRole.OWNER))
                 .isInstanceOf(AccessDeniedException.class);
 
         // Last active OWNER self-demotion and self-suspension blocked
         assertThatThrownBy(() -> tenantTeamService.updateMemberRole(
-                owner.getId(), tenantA, ownerMembership.getId(), TenantRole.ADMIN))
+                owner.getId(), tenantA, ownerMembership.getId(), TenantRole.STAFF))
                 .isInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> tenantTeamService.updateMemberStatus(
                 owner.getId(), tenantA, ownerMembership.getId(), TenantMembershipStatus.SUSPENDED))
                 .isInstanceOf(ConflictException.class);
 
-        // OWNER can promote STAFF/MANAGER -> ADMIN and even grant OWNER, then demote former owner safely
-        TenantMemberResult grantedAdmin = tenantTeamService.updateMemberRole(
-                owner.getId(), tenantA, staffMembership.getId(), TenantRole.ADMIN);
-        assertThat(grantedAdmin.role()).isEqualTo(TenantRole.ADMIN);
+        // The owner can make someone else an owner
+        TenantMemberResult grantedOwner = tenantTeamService.updateMemberRole(
+                owner.getId(), tenantA, staffMembership.getId(), TenantRole.OWNER);
+        assertThat(grantedOwner.role()).isEqualTo(TenantRole.OWNER);
 
         assertThatThrownBy(() -> tenantTeamService.updateMemberStatus(
                 owner.getId(), tenantA, staffMembership.getId(), TenantMembershipStatus.INVITED))
@@ -290,7 +279,7 @@ class TenantTeamServiceIntegrationTests {
 
             // 1. Concurrent acceptance of the same invitation token -> strictly 1 succeeds, 1 ConflictException
             InvitationCreatedResult invite1 = tenantTeamService.createInvitation(
-                    owner1.getId(), finalTenantId, employee1.getEmail(), TenantRole.STAFF);
+                    owner1.getId(), finalTenantId, employee1.getEmail(), List.of());
 
             List<Throwable> acceptErrors = runConcurrently(
                     () -> {
@@ -313,7 +302,7 @@ class TenantTeamServiceIntegrationTests {
 
             // 2. Concurrent accept vs revoke -> strictly 1 succeeds, 1 ConflictException
             InvitationCreatedResult invite2 = tenantTeamService.createInvitation(
-                    owner1.getId(), finalTenantId, employee2.getEmail(), TenantRole.MANAGER);
+                    owner1.getId(), finalTenantId, employee2.getEmail(), List.of());
 
             List<Throwable> raceAcceptRevoke = runConcurrently(
                     () -> {
@@ -367,7 +356,7 @@ class TenantTeamServiceIntegrationTests {
                     .tenantId();
 
             InvitationCreatedResult invite = tenantTeamService.createInvitation(
-                    owner.getId(), tenantId, invitee.getEmail(), TenantRole.STAFF);
+                    owner.getId(), tenantId, invitee.getEmail(), List.of());
 
             AtomicInteger saveCalls = new AtomicInteger(0);
             doAnswer(invocation -> {

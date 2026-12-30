@@ -1,17 +1,16 @@
 package com.businessos.catalogue;
 
+import com.businessos.tenant.Permission;
 import com.businessos.common.BadRequestException;
 import com.businessos.common.ConflictException;
 import com.businessos.common.ResourceNotFoundException;
 import com.businessos.tenant.BusinessCapability;
 import com.businessos.tenant.TenantCapabilityService;
 import com.businessos.tenant.TenantRepository;
-import com.businessos.tenant.TenantRole;
 import com.businessos.tenant.TenantService;
 import com.businessos.tenant.TenantStatus;
 import java.math.BigDecimal;
 import java.util.Currency;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,9 +43,6 @@ public class CatalogueService {
     private static final int MAX_UNIT_LABEL_LENGTH = 40;
     private static final BigDecimal MAX_PRICE_AMOUNT = new BigDecimal("9999999999.999");
     private static final Pattern CURRENCY_CODE_PATTERN = Pattern.compile("^[A-Z]{3}$");
-
-    private static final Set<TenantRole> WRITE_ROLES =
-            EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.MANAGER);
 
     private static final Set<Integer> SUPPORTED_CURRENCY_FRACTION_DIGITS = Set.of(0, 2, 3);
     private static final Map<String, Currency> AVAILABLE_CURRENCIES =
@@ -292,7 +288,7 @@ public class CatalogueService {
     }
 
     private void requireWriteAccess(UUID userId, UUID tenantId) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, WRITE_ROLES);
+        tenantService.requirePermission(userId, tenantId, Permission.RECORDS_MANAGE);
         tenantCapabilityService.requireCapabilityEnabled(tenantId, BusinessCapability.CATALOGUE);
     }
 

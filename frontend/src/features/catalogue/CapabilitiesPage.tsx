@@ -146,7 +146,7 @@ function CapabilitiesView({
         >
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
           <p>
-            Read-only view. Only workspace owners and admins can enable or disable business
+            Read-only view. Only the workspace owner can enable or disable business
             capabilities.
           </p>
         </div>
@@ -248,7 +248,7 @@ function CapabilitiesView({
                     <p className="text-xs text-slate-500">
                       {cap.updatedAt
                         ? `Last updated: ${formatAuditTimestamp(cap.updatedAt)}`
-                        : 'Default state: disabled until enabled by an owner or admin.'}
+                        : 'Default state: disabled until enabled by the owner.'}
                     </p>
                   </div>
 

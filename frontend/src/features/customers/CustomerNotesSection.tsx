@@ -26,13 +26,13 @@ import {
 } from '@/services/customer-service';
 import type { AuthUser } from '@/types/auth';
 import type { CustomerNote } from '@/types/customer';
-import type { TenantRole } from '@/types/workspace';
+import type { WorkspaceSummary } from '@/types/workspace';
 
 interface CustomerNotesSectionProps {
   tenantId: string;
   customerId: string;
   userSub: string | undefined;
-  role: TenantRole;
+  workspace: WorkspaceSummary;
   refreshUser: () => Promise<AuthUser | null>;
 }
 
@@ -40,11 +40,11 @@ export function CustomerNotesSection({
   tenantId,
   customerId,
   userSub,
-  role,
+  workspace,
   refreshUser,
 }: CustomerNotesSectionProps) {
   const queryClient = useQueryClient();
-  const canDelete = canDeleteCustomerNote(role);
+  const canDelete = canDeleteCustomerNote(workspace);
   const notesQuery = useQuery(customerNotesQueryOptions(userSub, tenantId, customerId));
 
   const [newContent, setNewContent] = useState('');
@@ -182,8 +182,7 @@ export function CustomerNotesSection({
           >
             <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
-              Staff members can create and edit notes; deleting notes requires Manager, Admin, or
-              Owner access.
+              Everyone can create and edit notes; deleting notes needs the permission to manage records.
             </span>
           </div>
         )}

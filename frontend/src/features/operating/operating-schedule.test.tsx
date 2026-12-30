@@ -334,7 +334,7 @@ describe('operating configuration UI & validation', () => {
   });
 
   it('hides the menu item and the schedule from everyone but the OWNER', () => {
-    for (const role of ['ADMIN', 'MANAGER', 'STAFF'] as const) {
+    for (const role of ['STAFF'] as const) {
       const client = createSettledClient();
       seedOperatingWorkspace(client, role, {
         weeklySchedule: SAMPLE_WEEKLY_SCHEDULE,

@@ -1,5 +1,6 @@
 package com.businessos.catalogue;
 
+import com.businessos.tenant.Permission;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -75,9 +76,6 @@ class CapabilityAndCatalogueServiceUnitTests {
                 tenantId, BusinessCapability.CATALOGUE))
                 .isInstanceOf(ConflictException.class);
 
-        when(tenantService.requireActiveMembershipWithRoles(
-                actorId, tenantId, EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN)))
-                .thenReturn(TenantRole.ADMIN);
         assertThatThrownBy(() -> capabilityService.setCapabilityEnabled(actorId, tenantId, null, true))
                 .isInstanceOf(BadRequestException.class);
 
@@ -109,10 +107,7 @@ class CapabilityAndCatalogueServiceUnitTests {
 
         doThrow(new AccessDeniedException("Insufficient tenant role permissions"))
                 .when(tenantService)
-                .requireActiveMembershipWithRoles(
-                        userId,
-                        tenantId,
-                        EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.MANAGER));
+                .requirePermission(userId, tenantId, Permission.RECORDS_MANAGE);
         assertThatThrownBy(() -> catalogueService.createCategory(userId, tenantId, "Hair", null))
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> catalogueService.createItem(
@@ -139,11 +134,6 @@ class CapabilityAndCatalogueServiceUnitTests {
         UUID tenantId = UUID.randomUUID();
         Tenant tenant = activeTenant(tenantId);
 
-        when(tenantService.requireActiveMembershipWithRoles(
-                userId,
-                tenantId,
-                EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.MANAGER)))
-                .thenReturn(TenantRole.MANAGER);
         when(capabilityRepository.findByTenantIdAndCapability(tenantId, BusinessCapability.CATALOGUE))
                 .thenReturn(Optional.of(new TenantCapability(tenantId, BusinessCapability.CATALOGUE, true)));
 

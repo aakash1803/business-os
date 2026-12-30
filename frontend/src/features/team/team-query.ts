@@ -4,7 +4,12 @@ import {
   workspacesQueryOptions,
 } from '@/features/workspaces/workspace-query';
 import { shouldRetryQuery } from '@/lib/errors';
-import { getTeamMember, listTenantInvitations, listTenantMembers } from '@/services/team-service';
+import {
+  getTeamMember,
+  listStaffRoles,
+  listTenantInvitations,
+  listTenantMembers,
+} from '@/services/team-service';
 import type { InvitationListParams, MemberListParams } from '@/types/team';
 
 export const teamKeys = {
@@ -128,5 +133,14 @@ export function invalidateAfterInvitationAcceptance(
   });
   void queryClient.invalidateQueries({
     queryKey: teamKeys.tenantScope(userSub, tenantId),
+  });
+}
+
+export function staffRolesQueryOptions(userSub: string | null | undefined, tenantId: string) {
+  return queryOptions({
+    queryKey: [...teamKeys.tenantScope(userSub, tenantId), 'roles'] as const,
+    queryFn: () => listStaffRoles(tenantId),
+    enabled: Boolean(userSub),
+    retry: shouldRetryQuery,
   });
 }

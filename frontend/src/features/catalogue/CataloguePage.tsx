@@ -86,7 +86,7 @@ function CatalogueView({
 }: CatalogueViewProps) {
   const queryClient = useQueryClient();
   const tenantId = tenantContext.tenantId;
-  const canManage = canManageCatalogue(tenantContext.role);
+  const canManage = canManageCatalogue(tenantContext);
   const canConfigureCapabilities =
     featureFlags.capabilities && canManageCapabilities(tenantContext.role);
 
@@ -278,7 +278,7 @@ function CatalogueView({
             </Link>
           ) : (
             <p className="text-sm text-slate-600">
-              Ask a workspace owner or admin to enable the Catalogue capability in Business
+              Ask the workspace owner to enable the Catalogue capability in Business
               Capabilities.
             </p>
           )}
@@ -327,8 +327,7 @@ function CatalogueView({
         >
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
           <p>
-            Read-only view. Owners, admins, and managers can create and update catalogue
-            offerings and categories.
+            Read-only view. Creating and updating offerings and categories needs the permission to manage records.
           </p>
         </div>
       )}

@@ -7,7 +7,6 @@ import { getErrorMessage, getErrorStatus } from '@/lib/errors';
 import type { AuthUser } from '@/types/auth';
 import type {
   CreateTenantInvitationRequest,
-  InvitableTenantRole,
   TenantInvitationStatus,
   TenantMember,
   TenantMembershipStatus,
@@ -18,7 +17,7 @@ export const MAX_INVITE_EMAIL_LENGTH = 320;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function canManageTeam(role: TenantRole): boolean {
-  return role === 'OWNER' || role === 'ADMIN';
+  return role === 'OWNER';
 }
 
 export function countActiveOwners(members: readonly TenantMember[]): number {
@@ -31,39 +30,9 @@ export function isLastActiveOwner(member: TenantMember, activeOwnerCount: number
   return member.role === 'OWNER' && member.status === 'ACTIVE' && activeOwnerCount <= 1;
 }
 
-export function canActorModifyMember(actorRole: TenantRole, targetMember: TenantMember): boolean {
-  if (!canManageTeam(actorRole)) {
-    return false;
-  }
-  if (actorRole === 'ADMIN' && targetMember.role === 'OWNER') {
-    return false;
-  }
-  return true;
-}
-
-export function getEditableRolesForMember(
-  actorRole: TenantRole,
-  targetMember: TenantMember,
-): TenantRole[] {
-  if (!canActorModifyMember(actorRole, targetMember)) {
-    return [];
-  }
-  if (actorRole === 'ADMIN') {
-    if (targetMember.role === 'ADMIN') {
-      // ADMIN cannot assign OWNER or ADMIN roles.
-      return [];
-    }
-    return ['MANAGER', 'STAFF'];
-  }
-  if (targetMember.role === 'OWNER') {
-    return ['OWNER', 'ADMIN', 'MANAGER', 'STAFF'];
-  }
-  return ['ADMIN', 'MANAGER', 'STAFF'];
-}
-
 export function validateInviteForm(
   rawEmail: string,
-  role: string,
+  roleIds: readonly string[],
 ): { valid: true; payload: CreateTenantInvitationRequest } | { valid: false; error: string } {
   const email = rawEmail.trim().toLowerCase();
   if (!email) {
@@ -72,16 +41,7 @@ export function validateInviteForm(
   if (email.length > MAX_INVITE_EMAIL_LENGTH || !EMAIL_PATTERN.test(email)) {
     return { valid: false, error: 'Please enter a valid email address.' };
   }
-  if (role !== 'MANAGER' && role !== 'STAFF') {
-    return { valid: false, error: 'Invited role must be Manager or Staff.' };
-  }
-  return {
-    valid: true,
-    payload: {
-      email,
-      role: role as InvitableTenantRole,
-    },
-  };
+  return { valid: true, payload: { email, roleIds: [...roleIds] } };
 }
 
 export function formatMembershipStatus(status: TenantMembershipStatus): string {

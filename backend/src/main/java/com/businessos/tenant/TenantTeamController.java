@@ -79,6 +79,17 @@ public class TenantTeamController {
         return ResponseEntity.ok(TenantMemberResponse.from(updated));
     }
 
+    @PutMapping("/members/{membershipId}/roles")
+    public ResponseEntity<TenantMemberResponse> updateMemberRoles(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID membershipId,
+            @Valid @RequestBody UpdateTenantMemberRolesRequest request) {
+        UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
+        return ResponseEntity.ok(TenantMemberResponse.from(tenantTeamService.updateMemberRoles(
+                userId, tenantId, membershipId, request.roleIds())));
+    }
+
     @PatchMapping("/members/{membershipId}/status")
     public ResponseEntity<TenantMemberResponse> updateMemberStatus(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
@@ -112,7 +123,7 @@ public class TenantTeamController {
             @Valid @RequestBody CreateTenantInvitationRequest request) {
         UUID userId = AuthenticatedUserPrincipal.requireUserId(principal);
         TenantTeamService.InvitationCreatedResult created = tenantTeamService.createInvitation(
-                userId, tenantId, request.email(), request.role());
+                userId, tenantId, request.email(), request.roleIds());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(CreateTenantInvitationResponse.from(created));
     }

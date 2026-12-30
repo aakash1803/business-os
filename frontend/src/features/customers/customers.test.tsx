@@ -197,12 +197,19 @@ afterEach(() => {
   }
 });
 
-function makeContext(role: TenantRole, tenantId = TENANT_A): TenantContext {
+const MANAGER: TenantContext['permissions'] = ['RECORDS_MANAGE'];
+
+function makeContext(
+  role: TenantRole,
+  tenantId = TENANT_A,
+  permissions: TenantContext['permissions'] = [],
+): TenantContext {
   return {
     tenantId,
     name: tenantId === TENANT_A ? 'Glow Studio' : 'Horizon Foods',
     businessType: 'SALON',
     role,
+    permissions,
   };
 }
 
@@ -259,11 +266,14 @@ function renderCustomerRoute(client: QueryClient, initialEntry: string): string 
 
 describe('M7 Phase 6 Generic Customer Management Frontend', () => {
   it('renders Customers navigation item for all active tenant roles and preserves customer directory rendering', () => {
-    const roles: TenantRole[] = ['OWNER', 'ADMIN', 'MANAGER', 'STAFF'];
+    const people = [
+      makeContext('OWNER'),
+      makeContext('STAFF', TENANT_A, MANAGER),
+      makeContext('STAFF'),
+    ];
 
-    for (const role of roles) {
+    for (const context of people) {
       const client = createSettledClient();
-      const context = makeContext(role);
       const page: PageResponse<Customer> = {
         content: [PERSON_CUSTOMER, ORG_CUSTOMER],
         page: 0,
@@ -299,7 +309,7 @@ describe('M7 Phase 6 Generic Customer Management Frontend', () => {
       assert.match(html, /\+919876543210/);
       assert.match(html, /Showing 2 of 2 customers \(page 1 of 1\)/);
 
-      if (role === 'STAFF') {
+      if (context.role === 'STAFF' && !context.permissions?.length) {
         assert.doesNotMatch(html, />Deactivate</);
       } else {
         assert.match(html, />Deactivate</);
@@ -310,7 +320,7 @@ describe('M7 Phase 6 Generic Customer Management Frontend', () => {
 
   it('uses PageResponse pagination metadata for page indicator and button boundaries', () => {
     const client = createSettledClient();
-    const context = makeContext('MANAGER');
+    const context = makeContext('STAFF', TENANT_A, MANAGER);
     const middlePage: PageResponse<Customer> = {
       content: [PERSON_CUSTOMER],
       page: 1,
@@ -501,7 +511,7 @@ describe('M7 Phase 6 Generic Customer Management Frontend', () => {
 
   it('renders customer create and detail views for PERSON and ORGANIZATION with addresses, notes, tags, and role behavior', () => {
     const createClient = createSettledClient();
-    const managerCtx = makeContext('MANAGER');
+    const managerCtx = makeContext('STAFF', TENANT_A, MANAGER);
     createClient.setQueryData<WorkspaceListResponse>(workspacesQueryOptions(AUTH_USER.sub).queryKey, {
       workspaces: [managerCtx],
     });
@@ -589,17 +599,19 @@ describe('M7 Phase 6 Generic Customer Management Frontend', () => {
     );
     assert.match(orgDetailHtml, /Horizon Studio Pvt Ltd/);
     assert.doesNotMatch(orgDetailHtml, /Full Name/);
-    assert.match(orgDetailHtml, /Status changes require Manager, Admin, or Owner/);
-    assert.match(orgDetailHtml, /deleting notes requires Manager, Admin, or Owner/);
+    assert.match(orgDetailHtml, /Status changes need the permission to manage records/);
+    assert.match(orgDetailHtml, /deleting notes needs the permission to manage records/);
     assert.doesNotMatch(orgDetailHtml, />Delete</);
 
     // Role permission helpers check
-    assert.equal(canManageCustomerStatus('STAFF'), false);
-    assert.equal(canManageCustomerStatus('MANAGER'), true);
-    assert.equal(canDeleteCustomerNote('STAFF'), false);
-    assert.equal(canDeleteCustomerNote('ADMIN'), true);
-    assert.equal(canManageCustomerTags('STAFF'), false);
-    assert.equal(canManageCustomerTags('OWNER'), true);
+    const employee = makeContext('STAFF');
+    const trusted = makeContext('STAFF', TENANT_A, MANAGER);
+    assert.equal(canManageCustomerStatus(employee), false);
+    assert.equal(canManageCustomerStatus(trusted), true);
+    assert.equal(canDeleteCustomerNote(employee), false);
+    assert.equal(canDeleteCustomerNote(trusted), true);
+    assert.equal(canManageCustomerTags(employee), false);
+    assert.equal(canManageCustomerTags(makeContext('OWNER')), true);
   });
 
   it('validates customer, address, note, and tag forms and renders tag catalog permissions', () => {
@@ -656,12 +668,12 @@ describe('M7 Phase 6 Generic Customer Management Frontend', () => {
         <CustomerTagCatalogSection
           tenantId={TENANT_A}
           userSub={AUTH_USER.sub}
-          role="STAFF"
+          workspace={makeContext('STAFF')}
           refreshUser={async () => AUTH_USER}
         />
       </QueryClientProvider>,
     );
-    assert.match(staffTagHtml, /Owners, Admins, and Managers manage the tag catalog/);
+    assert.match(staffTagHtml, /managing the tag catalog needs the permission to manage records/);
     assert.doesNotMatch(staffTagHtml, /New tag/);
   });
 

@@ -52,6 +52,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("integration")
 class CustomerApiIntegrationTests {
 
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -723,11 +725,12 @@ class CustomerApiIntegrationTests {
 
             var tenantEntity = tenantRepository.findById(tenantA).orElseThrow();
             tenantMembershipRepository.saveAndFlush(new TenantMembership(
-                    tenantEntity, admin, TenantRole.ADMIN, TenantMembershipStatus.ACTIVE));
+                    tenantEntity, admin, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
             tenantMembershipRepository.saveAndFlush(new TenantMembership(
-                    tenantEntity, manager, TenantRole.MANAGER, TenantMembershipStatus.ACTIVE));
+                    tenantEntity, manager, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
             tenantMembershipRepository.saveAndFlush(new TenantMembership(
                     tenantEntity, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
+            com.businessos.tenant.TestRoles.grant(jdbcTemplate, com.businessos.tenant.Permission.RECORDS_MANAGE, admin.getId(), manager.getId());
 
             return new TestSetup(
                     owner.getId(),

@@ -50,6 +50,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("integration")
 class CustomerServiceIntegrationTests {
 
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @Autowired
     private AppUserRepository appUserRepository;
 
@@ -291,9 +293,10 @@ class CustomerServiceIntegrationTests {
         UUID tenantId = createTenant(owner, "RBAC Studio", BusinessType.SALON);
         Tenant tenant = tenantRepository.findById(tenantId).orElseThrow();
         tenantMembershipRepository.saveAllAndFlush(List.of(
-                new TenantMembership(tenant, admin, TenantRole.ADMIN, TenantMembershipStatus.ACTIVE),
-                new TenantMembership(tenant, manager, TenantRole.MANAGER, TenantMembershipStatus.ACTIVE),
+                new TenantMembership(tenant, admin, TenantRole.STAFF, TenantMembershipStatus.ACTIVE),
+                new TenantMembership(tenant, manager, TenantRole.STAFF, TenantMembershipStatus.ACTIVE),
                 new TenantMembership(tenant, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE)));
+        com.businessos.tenant.TestRoles.grant(jdbcTemplate, com.businessos.tenant.Permission.RECORDS_MANAGE, admin.getId(), manager.getId());
 
         // STAFF can create & edit customer, create & edit notes, list tags, and assign/remove tags
         Customer customer = customerService.createCustomer(

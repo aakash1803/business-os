@@ -1,8 +1,9 @@
 package com.businessos.tenant;
 
+import java.util.UUID;
+import java.util.List;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -13,8 +14,7 @@ public record CreateTenantInvitationRequest(
         @Email(message = "Please provide a valid email address")
         @Size(max = 320, message = "Email must not exceed 320 characters")
         String email,
-        @NotNull(message = "Role is required")
-        TenantRole role) {
+        List<UUID> roleIds) {
 
     public CreateTenantInvitationRequest {
         email = email != null ? email.trim() : null;

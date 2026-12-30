@@ -18,7 +18,8 @@ import type {
   SaveCatalogueCategoryRequest,
   SaveCatalogueItemRequest,
 } from '@/types/catalogue';
-import type { TenantRole } from '@/types/workspace';
+import { can } from '@/features/workspaces/workspace-state';
+import type { TenantRole, WorkspaceSummary } from '@/types/workspace';
 
 export const MAX_CATEGORY_NAME_LENGTH = 64;
 export const MAX_CATEGORY_DESCRIPTION_LENGTH = 255;
@@ -50,8 +51,10 @@ export function canManageCapabilities(role: TenantRole): boolean {
   return role === 'OWNER';
 }
 
-export function canManageCatalogue(role: TenantRole): boolean {
-  return role === 'OWNER' || role === 'ADMIN' || role === 'MANAGER';
+export function canManageCatalogue(
+  workspace: Pick<WorkspaceSummary, 'role' | 'permissions'>,
+): boolean {
+  return can(workspace, 'RECORDS_MANAGE');
 }
 
 export function toCategoryFormValues(category?: CatalogueCategory | null): CategoryFormValues {

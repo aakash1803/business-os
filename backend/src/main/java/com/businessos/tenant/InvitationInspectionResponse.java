@@ -1,5 +1,6 @@
 package com.businessos.tenant;
 
+import java.util.List;
 import java.time.Instant;
 
 /**
@@ -10,7 +11,8 @@ public record InvitationInspectionResponse(
         String email,
         TenantRole role,
         TenantInvitationStatus status,
-        Instant expiresAt) {
+        Instant expiresAt,
+        List<RoleRef> roles) {
 
     public static InvitationInspectionResponse from(
             TenantTeamService.InvitationInspectionResult result) {
@@ -19,6 +21,7 @@ public record InvitationInspectionResponse(
                 result.email(),
                 result.role(),
                 result.status(),
-                result.expiresAt());
+                result.expiresAt(),
+                result.roles());
     }
 }

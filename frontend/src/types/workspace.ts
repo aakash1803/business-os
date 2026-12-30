@@ -1,12 +1,21 @@
 export type BusinessType = 'SALON' | 'TIFFIN' | 'OTHER';
 
-export type TenantRole = 'OWNER' | 'ADMIN' | 'MANAGER' | 'STAFF';
+/** OWNER runs the business; STAFF is an employee, who may hold roles the owner defined. */
+export type TenantRole = 'OWNER' | 'STAFF';
+
+export type Permission = 'LEADS_VIEW_ALL' | 'LEADS_MANAGE' | 'RECORDS_MANAGE' | 'REVENUE_VIEW';
+
+export interface RoleRef {
+  roleId: string;
+  name: string;
+}
 
 export interface WorkspaceSummary {
   tenantId: string;
   name: string;
   businessType: BusinessType;
   role: TenantRole;
+  permissions?: Permission[];
 }
 
 export type TenantContext = WorkspaceSummary;
@@ -44,6 +53,8 @@ export interface MyProfile {
   fullName: string;
   email: string;
   role: TenantRole;
+  membershipId?: string;
+  roles?: RoleRef[];
   phone: string | null;
   address: string | null;
   city: string | null;

@@ -5,7 +5,6 @@ package com.businessos.tenant;
  */
 public enum TenantRole {
     OWNER,
-    ADMIN,
-    MANAGER,
+    /** An employee. What they may do comes from their {@link StaffRole roles}. */
     STAFF
 }

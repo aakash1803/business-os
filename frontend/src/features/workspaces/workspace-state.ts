@@ -1,7 +1,7 @@
 import { getErrorStatus } from '@/lib/errors';
 import type { AuthUser } from '@/types/auth';
 import type { ApiError } from '@/types/common';
-import type { BusinessType, TenantRole, WorkspaceSummary } from '@/types/workspace';
+import type { BusinessType, Permission, TenantRole, WorkspaceSummary } from '@/types/workspace';
 
 export type WorkspaceResolution =
   | { kind: 'empty'; redirectTo: '/onboarding' }
@@ -50,13 +50,19 @@ const BUSINESS_TYPE_LABELS: Record<BusinessType, string> = {
 
 const TENANT_ROLE_LABELS: Record<TenantRole, string> = {
   OWNER: 'Owner',
-  ADMIN: 'Admin',
-  MANAGER: 'Manager',
-  STAFF: 'Staff',
+  STAFF: 'Employee',
 };
 
 export function formatBusinessType(businessType: BusinessType): string {
   return BUSINESS_TYPE_LABELS[businessType];
+}
+
+/** The server enforces this; the screens only avoid offering what it would refuse. */
+export function can(
+  workspace: Pick<WorkspaceSummary, 'role' | 'permissions'>,
+  permission: Permission,
+): boolean {
+  return workspace.role === 'OWNER' || (workspace.permissions?.includes(permission) ?? false);
 }
 
 export function formatTenantRole(role: TenantRole): string {

@@ -279,7 +279,7 @@ describe('M6 Business Settings route, navigation, loading, and permissions', () 
     assert.match(ownerHtml, /Save preferences/);
     assert.doesNotMatch(ownerHtml, /<input[^>]*name="email"[^>]*readonly/);
 
-    for (const role of ['ADMIN', 'MANAGER', 'STAFF'] as const) {
+    for (const role of ['STAFF'] as const) {
       const client = createSettledClient();
       seedSettingsQueries(client, {
         workspaces: [makeContext('OWNER')],

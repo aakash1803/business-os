@@ -6,19 +6,26 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-  canActorModifyMember,
   canManageTeam,
   countActiveOwners,
   formatDateTimeDisplay,
   formatMembershipStatus,
-  getEditableRolesForMember,
   handleTeamMutationError,
   isLastActiveOwner,
 } from '@/features/team/team-form';
-import { invalidateTeamMembers, tenantMembersQueryOptions } from '@/features/team/team-query';
+import {
+  invalidateTeamMembers,
+  staffRolesQueryOptions,
+  tenantMembersQueryOptions,
+} from '@/features/team/team-query';
+import { RolePicker } from '@/features/team/RolePicker';
 import { formatTenantRole, retryWorkspaceQuery } from '@/features/workspaces/workspace-state';
 import { getErrorMessage } from '@/lib/errors';
-import { updateTenantMemberRole, updateTenantMemberStatus } from '@/services/team-service';
+import {
+  updateTenantMemberRole,
+  updateTenantMemberRoles,
+  updateTenantMemberStatus,
+} from '@/services/team-service';
 import type { AuthUser } from '@/types/auth';
 import type { ManageableMemberStatus, TenantMember, TenantMembershipStatus } from '@/types/team';
 import type { TenantRole } from '@/types/workspace';
@@ -98,6 +105,35 @@ export function TeamMembersSection({
     },
   });
 
+  const staffRoles =
+    useQuery({
+      ...staffRolesQueryOptions(userSub, tenantId),
+      enabled: Boolean(userSub) && canManageTeam(actorRole),
+    }).data ?? [];
+
+  const rolesMutation = useMutation({
+    mutationFn: (params: { membershipId: string; roleIds: string[] }) =>
+      updateTenantMemberRoles(tenantId, params.membershipId, params.roleIds),
+    onSuccess: (updatedMember) => {
+      invalidateTeamMembers(queryClient, userSub, tenantId);
+      setActionError(null);
+      setActionSuccess(`Updated the roles of ${updatedMember.email}.`);
+    },
+    onError: (error) => {
+      setActionSuccess(null);
+      void handleTeamMutationError(
+        error,
+        queryClient,
+        userSub,
+        tenantId,
+        refreshUser,
+        'Unable to update roles right now.',
+      ).then((message) => {
+        setActionError(message);
+      });
+    },
+  });
+
   const statusMutation = useMutation({
     mutationFn: (params: { membershipId: string; status: ManageableMemberStatus }) =>
       updateTenantMemberStatus(tenantId, params.membershipId, { status: params.status }),
@@ -125,7 +161,8 @@ export function TeamMembersSection({
 
   const members = membersQuery.data ?? [];
   const activeOwnerCount = countActiveOwners(members);
-  const isMutating = roleMutation.isPending || statusMutation.isPending;
+  const isMutating =
+    roleMutation.isPending || rolesMutation.isPending || statusMutation.isPending;
   const actorCanManage = canManageTeam(actorRole);
 
   return (
@@ -228,10 +265,8 @@ export function TeamMembersSection({
             {members.map((member: TenantMember) => {
               const displayName = member.name?.trim() || member.email;
               const lastOwnerLocked = isLastActiveOwner(member, activeOwnerCount);
-              const canModifyRow = canActorModifyMember(actorRole, member);
-              const editableRoles = getEditableRolesForMember(actorRole, member);
               const showStatusAction =
-                canModifyRow && (member.status === 'ACTIVE' || member.status === 'SUSPENDED');
+                actorCanManage && (member.status === 'ACTIVE' || member.status === 'SUSPENDED');
               const nextStatus: ManageableMemberStatus =
                 member.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
 
@@ -244,6 +279,11 @@ export function TeamMembersSection({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-slate-900">{displayName}</span>
                       <Badge variant="outline">{formatTenantRole(member.role)}</Badge>
+                      {member.roles?.map((held) => (
+                        <Badge key={held.roleId} variant="secondary">
+                          {held.name}
+                        </Badge>
+                      ))}
                       <Badge
                         variant={statusBadgeVariant(member.status)}
                         className={
@@ -275,27 +315,33 @@ export function TeamMembersSection({
                         View details
                       </Link>
                     ) : null}
+                    {actorCanManage && member.role !== 'OWNER' && staffRoles.length > 0 ? (
+                      <RolePicker
+                        roles={staffRoles}
+                        label={`Roles of ${member.email}`}
+                        selected={member.roles?.map((held) => held.roleId) ?? []}
+                        disabled={isMutating}
+                        onChange={(roleIds) =>
+                          rolesMutation.mutate({ membershipId: member.membershipId, roleIds })
+                        }
+                      />
+                    ) : null}
                   </div>
 
                   {actorCanManage ? (
                     <div className="flex flex-wrap items-center gap-2">
-                      {!canModifyRow ? (
-                        <span className="text-xs text-muted-foreground">
-                          Managed by owner
-                        </span>
-                      ) : lastOwnerLocked ? (
+                      {lastOwnerLocked ? (
                         <span className="text-xs text-muted-foreground">
                           Last active owner protected
                         </span>
                       ) : (
                         <>
-                          {editableRoles.length > 0 ? (
                             <div className="flex items-center gap-2">
                               <label
                                 htmlFor={`member-role-${member.membershipId}`}
                                 className="sr-only"
                               >
-                                Role for {member.email}
+                                Access for {member.email}
                               </label>
                               <select
                                 id={`member-role-${member.membershipId}`}
@@ -313,14 +359,13 @@ export function TeamMembersSection({
                                 }}
                                 className="h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               >
-                                {editableRoles.map((roleOption) => (
+                                {(['OWNER', 'STAFF'] as const).map((roleOption) => (
                                   <option key={roleOption} value={roleOption}>
                                     {formatTenantRole(roleOption)}
                                   </option>
                                 ))}
                               </select>
                             </div>
-                          ) : null}
 
                           {showStatusAction ? (
                             <Button

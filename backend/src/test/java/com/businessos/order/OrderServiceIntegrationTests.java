@@ -67,6 +67,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("integration")
 class OrderServiceIntegrationTests {
 
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @Autowired
     private OrderService orderService;
 
@@ -115,9 +117,10 @@ class OrderServiceIntegrationTests {
                 outsider.getId(), new CreateTenantRequest("External Salon", BusinessType.SALON))
                 .tenantId();
 
-        addMember(tenantA, admin, TenantRole.ADMIN);
-        addMember(tenantA, manager, TenantRole.MANAGER);
+        addMember(tenantA, admin, TenantRole.STAFF);
+        addMember(tenantA, manager, TenantRole.STAFF);
         addMember(tenantA, staff, TenantRole.STAFF);
+        com.businessos.tenant.TestRoles.grant(jdbcTemplate, com.businessos.tenant.Permission.RECORDS_MANAGE, admin.getId(), manager.getId());
 
         // ORDERS defaults disabled; only OWNER can enable
         assertThatThrownBy(() -> capabilityService.setCapabilityEnabled(

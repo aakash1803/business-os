@@ -77,7 +77,8 @@ function ProfileView({ business }: { business: WorkspaceSummary }) {
         title="Work"
         rows={[
           ['Business', business.name],
-          ['Role', formatTenantRole(profile.role)],
+          ['Access', formatTenantRole(profile.role)],
+          ['Roles', profile.roles?.map((held) => held.name).join(', ') || null],
           [
             'Joined',
             new Date(profile.joinedAt).toLocaleDateString('en-IN', {

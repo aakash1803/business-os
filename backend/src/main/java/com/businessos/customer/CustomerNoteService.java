@@ -1,13 +1,11 @@
 package com.businessos.customer;
 
+import com.businessos.tenant.Permission;
 import com.businessos.common.ResourceNotFoundException;
-import com.businessos.tenant.TenantRole;
 import com.businessos.tenant.TenantService;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -21,9 +19,6 @@ import org.springframework.validation.annotation.Validated;
 @Profile("!test")
 @Validated
 public class CustomerNoteService {
-
-    private static final Set<TenantRole> NOTE_DELETE_ROLES =
-            EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.MANAGER);
 
     private final TenantService tenantService;
     private final CustomerService customerService;
@@ -81,7 +76,7 @@ public class CustomerNoteService {
 
     @Transactional
     public void deleteNote(UUID userId, UUID tenantId, UUID customerId, UUID noteId) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, NOTE_DELETE_ROLES);
+        tenantService.requirePermission(userId, tenantId, Permission.RECORDS_MANAGE);
         customerService.requireCustomerInTenant(tenantId, customerId);
 
         CustomerNote note = requireNoteInTenantCustomer(tenantId, customerId, noteId);

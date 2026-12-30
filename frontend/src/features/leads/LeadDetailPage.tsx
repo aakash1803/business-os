@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
+import { myProfileQueryOptions } from '@/features/profile/profile-query';
 import {
   formatLeadStatus,
   leadKeys,
@@ -77,6 +78,9 @@ function LeadView({
 }) {
   const query = useQuery(leadQueryOptions(userSub, tenantId, leadId));
   const lead = query.data;
+  // Only the owner or the person it is assigned to may work a lead.
+  const me = useQuery({ ...myProfileQueryOptions(userSub, tenantId), enabled: Boolean(userSub) && !isOwner }).data;
+  const workable = isOwner || (me != null && lead?.assignedMembershipId === me.membershipId);
   const doNotContact = lead?.status === 'DO_NOT_CONTACT';
   // Where this lead sits in the day's list. Owners have no list of their own.
   const today = useQuery({
@@ -162,7 +166,7 @@ function LeadView({
               </Link>
             </CardContent>
           </Card>
-          {!doNotContact && (
+          {!doNotContact && workable && (
             <CallForm
               tenantId={tenantId}
               leadId={leadId}

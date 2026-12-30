@@ -114,7 +114,7 @@ class IdentityAndTenantModelTests {
 
         assertThat(TenantRole.values())
                 .containsExactlyInAnyOrder(
-                        TenantRole.OWNER, TenantRole.ADMIN, TenantRole.MANAGER, TenantRole.STAFF);
+                        TenantRole.OWNER, TenantRole.STAFF);
         assertThat(TenantMembershipStatus.values())
                 .containsExactlyInAnyOrder(
                         TenantMembershipStatus.ACTIVE,
@@ -153,7 +153,7 @@ class IdentityAndTenantModelTests {
                     .addAnnotatedClass(TenantBaseEntity.class)
                     .addAnnotatedClass(AppUser.class)
                     .addAnnotatedClass(Tenant.class)
-                    .addAnnotatedClass(TenantMembership.class)
+                    .addAnnotatedClass(TenantMembership.class).addAnnotatedClass(StaffRole.class)
                     .addAnnotatedClass(TenantProfile.class)
                     .addAnnotatedClass(TenantConfiguration.class)
                     .buildMetadata();

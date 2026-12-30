@@ -17,23 +17,23 @@ import {
 } from '@/services/customer-service';
 import type { AuthUser } from '@/types/auth';
 import type { CustomerTag } from '@/types/customer';
-import type { TenantRole } from '@/types/workspace';
+import type { WorkspaceSummary } from '@/types/workspace';
 
 interface CustomerTagCatalogSectionProps {
   tenantId: string;
   userSub: string | undefined;
-  role: TenantRole;
+  workspace: WorkspaceSummary;
   refreshUser: () => Promise<AuthUser | null>;
 }
 
 export function CustomerTagCatalogSection({
   tenantId,
   userSub,
-  role,
+  workspace,
   refreshUser,
 }: CustomerTagCatalogSectionProps) {
   const queryClient = useQueryClient();
-  const canManage = canManageCustomerTags(role);
+  const canManage = canManageCustomerTags(workspace);
   const tagsQuery = useQuery(tenantTagsQueryOptions(userSub, tenantId));
 
   const [editingTag, setEditingTag] = useState<CustomerTag | null>(null);
@@ -189,8 +189,7 @@ export function CustomerTagCatalogSection({
           >
             <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
-              Staff members can assign existing tags to customers; Owners, Admins, and Managers
-              manage the tag catalog.
+              Everyone can assign existing tags to customers; managing the tag catalog needs the permission to manage records.
             </span>
           </div>
         )}

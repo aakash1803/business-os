@@ -7,6 +7,7 @@ import type {
   InvitationInspection,
   InvitationListParams,
   MemberListParams,
+  StaffRole,
   TenantInvitation,
   TenantMember,
   UpdateTenantMemberRoleRequest,
@@ -79,7 +80,7 @@ export function createTenantInvitation(
     method: 'POST',
     body: JSON.stringify({
       email: input.email,
-      role: input.role,
+      roleIds: input.roleIds,
     }),
   });
 }
@@ -140,5 +141,41 @@ export function acceptInvitation(token: string): Promise<AcceptInvitationRespons
   return apiFetch<AcceptInvitationResponse>('/api/invitations/accept', {
     method: 'POST',
     body: JSON.stringify({ token }),
+  });
+}
+
+export function updateTenantMemberRoles(
+  tenantId: string,
+  membershipId: string,
+  roleIds: string[],
+): Promise<TenantMember> {
+  return apiFetch<TenantMember>(
+    `${tenantTeamBase(tenantId)}/members/${encodeURIComponent(membershipId)}/roles`,
+    { method: 'PUT', body: JSON.stringify({ roleIds }) },
+  );
+}
+
+export function listStaffRoles(tenantId: string): Promise<StaffRole[]> {
+  return apiFetch<StaffRole[]>(`${tenantTeamBase(tenantId)}/roles`);
+}
+
+/** Creates the role when it has no id yet. */
+export function saveStaffRole(
+  tenantId: string,
+  role: Omit<StaffRole, 'roleId'> & { roleId?: string },
+): Promise<StaffRole> {
+  const base = `${tenantTeamBase(tenantId)}/roles`;
+  return apiFetch<StaffRole>(
+    role.roleId ? `${base}/${encodeURIComponent(role.roleId)}` : base,
+    {
+      method: role.roleId ? 'PUT' : 'POST',
+      body: JSON.stringify({ name: role.name, permissions: role.permissions }),
+    },
+  );
+}
+
+export function deleteStaffRole(tenantId: string, roleId: string): Promise<void> {
+  return apiFetch<void>(`${tenantTeamBase(tenantId)}/roles/${encodeURIComponent(roleId)}`, {
+    method: 'DELETE',
   });
 }

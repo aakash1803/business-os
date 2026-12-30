@@ -1,14 +1,12 @@
 package com.businessos.customer;
 
+import com.businessos.tenant.Permission;
 import com.businessos.common.ConflictException;
 import com.businessos.common.ResourceNotFoundException;
-import com.businessos.tenant.TenantRole;
 import com.businessos.tenant.TenantService;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,9 +21,6 @@ import org.springframework.validation.annotation.Validated;
 @Profile("!test")
 @Validated
 public class CustomerTagService {
-
-    private static final Set<TenantRole> TAG_MANAGEMENT_ROLES =
-            EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.MANAGER);
 
     private final TenantService tenantService;
     private final CustomerService customerService;
@@ -51,7 +46,7 @@ public class CustomerTagService {
             @Size(max = 64, message = "Tag name must not exceed 64 characters")
             String name,
             String color) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, TAG_MANAGEMENT_ROLES);
+        tenantService.requirePermission(userId, tenantId, Permission.RECORDS_MANAGE);
 
         String normalizedName = CustomerValidation.requireNonBlank(name, "Tag name", 64);
         String normalizedColor = CustomerValidation.normalizeHexColor(color);
@@ -78,7 +73,7 @@ public class CustomerTagService {
             @Size(max = 64, message = "Tag name must not exceed 64 characters")
             String name,
             String color) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, TAG_MANAGEMENT_ROLES);
+        tenantService.requirePermission(userId, tenantId, Permission.RECORDS_MANAGE);
 
         CustomerTag tag = requireTagInTenant(tenantId, tagId);
         String normalizedName = CustomerValidation.requireNonBlank(name, "Tag name", 64);
@@ -102,7 +97,7 @@ public class CustomerTagService {
 
     @Transactional
     public void deleteTag(UUID userId, UUID tenantId, UUID tagId) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, TAG_MANAGEMENT_ROLES);
+        tenantService.requirePermission(userId, tenantId, Permission.RECORDS_MANAGE);
         CustomerTag tag = requireTagInTenant(tenantId, tagId);
 
         customerTagMappingRepository.deleteAllByTenantIdAndTagId(tenantId, tagId);

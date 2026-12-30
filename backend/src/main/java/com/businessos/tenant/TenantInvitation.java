@@ -1,5 +1,10 @@
 package com.businessos.tenant;
 
+import java.util.Set;
+import java.util.HashSet;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.JoinColumn;
 import com.businessos.common.TenantBaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -62,7 +67,24 @@ public class TenantInvitation extends TenantBaseEntity {
     @Column(name = "revoked_by_user_id")
     private UUID revokedByUserId;
 
+    /** The roles the employee gets on joining. */
+    @ManyToMany
+    @JoinTable(
+            name = "invitation_role",
+            joinColumns = @JoinColumn(name = "invitation_id"),
+            inverseJoinColumns = @JoinColumn(name = "role_id"))
+    private Set<StaffRole> roles = new HashSet<>();
+
     protected TenantInvitation() {}
+
+    public Set<StaffRole> getRoles() {
+        return roles;
+    }
+
+    void replaceRoles(Set<StaffRole> newRoles) {
+        roles.clear();
+        roles.addAll(newRoles);
+    }
 
     public TenantInvitation(
             UUID tenantId,
@@ -93,8 +115,8 @@ public class TenantInvitation extends TenantBaseEntity {
 
     private static TenantRole requireInvitableRole(TenantRole role) {
         Objects.requireNonNull(role, "role must not be null");
-        if (role != TenantRole.MANAGER && role != TenantRole.STAFF) {
-            throw new IllegalArgumentException("Invitation role must be MANAGER or STAFF");
+        if (role != TenantRole.STAFF) {
+            throw new IllegalArgumentException("Only employees can be invited");
         }
         return role;
     }

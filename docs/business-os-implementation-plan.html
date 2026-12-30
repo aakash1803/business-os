@@ -89,7 +89,7 @@ sequenceDiagram
   <div class="card">
     <ul>
       <li>Data: role, role permission, member roles, invitation roles.</li>
-      <li>Permissions: view all leads and customers; upload and reassign leads; manage customers, catalogue and orders; assign tasks; manage training; view revenue.</li>
+      <li>Permissions: view all leads; upload and reassign leads; manage customers, catalogue and orders; view revenue. "Assign tasks" and "manage training" are added with phases 5 and 3. A role is optional on an invite: without one, the employee sees only their own work.</li>
       <li>Replace fixed role checks with permission checks. This is the riskiest change: 29 backend files and about 20 frontend files use today's roles.</li>
       <li>Existing Managers and Staff get starter roles with the same access they have now.</li>
       <li>Screens: Roles settings, updated invite form. Invite email is logged locally, with no sending yet.</li>

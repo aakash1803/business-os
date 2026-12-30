@@ -1,20 +1,18 @@
 package com.businessos.customer;
 
+import com.businessos.tenant.Permission;
 import com.businessos.lead.Lead;
 import com.businessos.lead.LeadStatus;
 import com.businessos.common.ResourceNotFoundException;
-import com.businessos.tenant.TenantRole;
 import com.businessos.tenant.TenantService;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -35,9 +33,6 @@ import org.springframework.validation.annotation.Validated;
 @Profile("!test")
 @Validated
 public class CustomerService {
-
-    private static final Set<TenantRole> LIFECYCLE_MANAGEMENT_ROLES =
-            EnumSet.of(TenantRole.OWNER, TenantRole.ADMIN, TenantRole.MANAGER);
 
     private final TenantService tenantService;
     private final CustomerRepository customerRepository;
@@ -140,7 +135,7 @@ public class CustomerService {
 
     @Transactional
     public Customer deactivateCustomer(UUID userId, UUID tenantId, UUID customerId) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, LIFECYCLE_MANAGEMENT_ROLES);
+        tenantService.requirePermission(userId, tenantId, Permission.RECORDS_MANAGE);
         Customer customer = requireCustomerInTenant(tenantId, customerId);
         customer.setStatus(CustomerStatus.INACTIVE);
         return customerRepository.save(customer);
@@ -148,7 +143,7 @@ public class CustomerService {
 
     @Transactional
     public Customer reactivateCustomer(UUID userId, UUID tenantId, UUID customerId) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, LIFECYCLE_MANAGEMENT_ROLES);
+        tenantService.requirePermission(userId, tenantId, Permission.RECORDS_MANAGE);
         Customer customer = requireCustomerInTenant(tenantId, customerId);
         customer.setStatus(CustomerStatus.ACTIVE);
         return customerRepository.save(customer);

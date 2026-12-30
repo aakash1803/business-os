@@ -55,6 +55,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("integration")
 class CapabilityAndCatalogueApiIntegrationTests {
 
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -104,11 +106,12 @@ class CapabilityAndCatalogueApiIntegrationTests {
             transactionTemplate.executeWithoutResult(status -> {
                 Tenant tenantA = tenantRepository.findById(finalTenantAId).orElseThrow();
                 tenantMembershipRepository.saveAndFlush(new TenantMembership(
-                        tenantA, admin, TenantRole.ADMIN, TenantMembershipStatus.ACTIVE));
+                        tenantA, admin, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
                 tenantMembershipRepository.saveAndFlush(new TenantMembership(
-                        tenantA, manager, TenantRole.MANAGER, TenantMembershipStatus.ACTIVE));
+                        tenantA, manager, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
                 tenantMembershipRepository.saveAndFlush(new TenantMembership(
                         tenantA, staff, TenantRole.STAFF, TenantMembershipStatus.ACTIVE));
+                com.businessos.tenant.TestRoles.grant(jdbcTemplate, com.businessos.tenant.Permission.RECORDS_MANAGE, admin.getId(), manager.getId());
             });
 
             // 1. Capabilities default disabled; readable by all members; only OWNER/ADMIN can toggle

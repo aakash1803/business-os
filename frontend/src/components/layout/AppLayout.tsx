@@ -18,6 +18,7 @@ import {
   Package,
   PhoneCall,
   Settings,
+  ShieldCheck,
   SlidersHorizontal,
   UserCheck,
   Users,
@@ -33,6 +34,7 @@ import { tenantCapabilitiesQueryOptions } from '@/features/catalogue/catalogue-q
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
   findWorkspaceByTenantId,
+  can,
   formatTenantRole,
   ownsABusiness,
 } from '@/features/workspaces/workspace-state';
@@ -93,7 +95,7 @@ export function AppLayout() {
               },
               ]
             : []),
-          ...(featureFlags.leads && activeWorkspace.role === 'OWNER'
+          ...(featureFlags.leads && can(activeWorkspace, 'LEADS_VIEW_ALL')
             ? [
               {
                 label: 'Team Progress',
@@ -101,6 +103,10 @@ export function AppLayout() {
                 icon: ChartColumn,
                 end: false,
               },
+              ]
+            : []),
+          ...(featureFlags.leads && can(activeWorkspace, 'REVENUE_VIEW')
+            ? [
               {
                 label: 'Revenue',
                 to: `/workspaces/${activeWorkspace.tenantId}/revenue`,
@@ -176,6 +182,12 @@ export function AppLayout() {
           },
           ...(activeWorkspace.role === 'OWNER'
             ? [
+              {
+                label: 'Roles',
+                to: `/workspaces/${activeWorkspace.tenantId}/roles`,
+                icon: ShieldCheck,
+                end: true,
+              },
               ...(featureFlags.capabilities
                 ? [
               {

@@ -39,8 +39,8 @@ export function TeamPage() {
               <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                 <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                 <span>
-                  Read-only access: only workspace owners and admins can invite team members or
-                  manage roles and statuses.
+                  Read-only access: only the owner can invite team members or manage roles and
+                  statuses.
                 </span>
               </div>
             ) : null}

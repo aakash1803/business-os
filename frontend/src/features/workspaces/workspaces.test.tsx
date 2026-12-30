@@ -79,7 +79,7 @@ const WORKSPACE_TWO: WorkspaceSummary = {
   tenantId: '22222222-2222-2222-2222-222222222222',
   name: 'Daily Dabba',
   businessType: 'TIFFIN',
-  role: 'MANAGER',
+  role: 'STAFF',
 };
 
 const originalFetch = globalThis.fetch;
@@ -308,7 +308,7 @@ describe('workspace route resolution and retry helpers', () => {
     assert.equal(formatBusinessType('SALON'), 'Salon');
     assert.equal(formatBusinessType('TIFFIN'), 'Tiffin');
     assert.equal(formatTenantRole('OWNER'), 'Owner');
-    assert.equal(formatTenantRole('STAFF'), 'Staff');
+    assert.equal(formatTenantRole('STAFF'), 'Employee');
   });
 
   it('handles 401 manual retry cleanly for expired, valid, and failing refreshUser sessions', async () => {
@@ -835,10 +835,8 @@ describe('business onboarding flow', () => {
 });
 
 describe('tenant settings API foundation', () => {
-  it('checks canManageTenantSettings permissions for all four tenant roles', () => {
+  it('checks canManageTenantSettings permissions for owner and employee', () => {
     assert.equal(canManageTenantSettings('OWNER'), true);
-    assert.equal(canManageTenantSettings('ADMIN'), false);
-    assert.equal(canManageTenantSettings('MANAGER'), false);
     assert.equal(canManageTenantSettings('STAFF'), false);
   });
 

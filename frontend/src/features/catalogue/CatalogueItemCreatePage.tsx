@@ -61,7 +61,7 @@ function CatalogueItemCreateView({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const tenantId = tenantContext.tenantId;
-  const canManage = canManageCatalogue(tenantContext.role);
+  const canManage = canManageCatalogue(tenantContext);
   const canConfigureCapabilities =
     featureFlags.capabilities && canManageCapabilities(tenantContext.role);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -147,7 +147,7 @@ function CatalogueItemCreateView({
             Read-only access
           </CardTitle>
           <CardDescription>
-            Only workspace owners, admins, and managers can create products and services.
+            Creating products and services needs the permission to manage records.
           </CardDescription>
         </CardHeader>
         <CardContent>

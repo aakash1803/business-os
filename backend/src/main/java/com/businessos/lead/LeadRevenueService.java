@@ -1,8 +1,8 @@
 package com.businessos.lead;
 
+import com.businessos.tenant.Permission;
 import com.businessos.customer.CustomerAuthorNames;
 import com.businessos.tenant.BusinessClock;
-import com.businessos.tenant.TenantRole;
 import com.businessos.tenant.TenantService;
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -12,7 +12,6 @@ import java.time.ZoneId;
 import java.time.format.TextStyle;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -51,7 +50,7 @@ public class LeadRevenueService {
 
     @Transactional(readOnly = true)
     public RevenueResponse revenue(UUID userId, UUID tenantId, LocalDate requested) {
-        tenantService.requireActiveMembershipWithRoles(userId, tenantId, EnumSet.of(TenantRole.OWNER));
+        tenantService.requirePermission(userId, tenantId, Permission.REVENUE_VIEW);
         ZoneId zone = clock.zoneOf(tenantId);
         LocalDate today = LocalDate.now(zone);
         LocalDate date = Objects.requireNonNullElse(requested, today);

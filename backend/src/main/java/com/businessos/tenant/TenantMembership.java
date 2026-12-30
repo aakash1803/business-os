@@ -1,5 +1,10 @@
 package com.businessos.tenant;
 
+import java.util.Set;
+import java.util.HashSet;
+import org.hibernate.annotations.BatchSize;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.JoinTable;
 import com.businessos.common.BaseEntity;
 import com.businessos.user.AppUser;
 import jakarta.persistence.Column;
@@ -83,7 +88,24 @@ public class TenantMembership extends BaseEntity {
     @Column(name = "phone", length = 10)
     private String phone;
 
+    @ManyToMany
+    @JoinTable(
+            name = "membership_role",
+            joinColumns = @JoinColumn(name = "membership_id"),
+            inverseJoinColumns = @JoinColumn(name = "role_id"))
+    @BatchSize(size = 50)
+    private Set<StaffRole> roles = new HashSet<>();
+
     protected TenantMembership() {}
+
+    public Set<StaffRole> getRoles() {
+        return roles;
+    }
+
+    void replaceRoles(Set<StaffRole> newRoles) {
+        roles.clear();
+        roles.addAll(newRoles);
+    }
 
     public TenantMembership(
             Tenant tenant,
@@ -120,6 +142,10 @@ public class TenantMembership extends BaseEntity {
 
     public void setRole(TenantRole role) {
         this.role = role;
+        // The owner needs no roles.
+        if (role == TenantRole.OWNER) {
+            roles.clear();
+        }
     }
 
     public TenantMembershipStatus getStatus() {

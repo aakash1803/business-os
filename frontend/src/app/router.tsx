@@ -25,6 +25,7 @@ import { BusinessSettingsPage } from '@/features/settings/BusinessSettingsPage';
 import { InvitationAcceptPage } from '@/features/team/InvitationAcceptPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { TeamMemberPage } from '@/features/team/TeamMemberPage';
+import { RolesPage } from '@/features/team/RolesPage';
 import { TeamPage } from '@/features/team/TeamPage';
 import { OnboardingGate } from '@/features/workspaces/OnboardingGate';
 import { WorkspaceEntryPage } from '@/features/workspaces/WorkspaceEntryPage';
@@ -67,6 +68,7 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/billing" element={<BillingPage />} />
             <Route path="/workspaces/:tenantId/profile" element={<ProfilePage />} />
             <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
+            <Route path="/workspaces/:tenantId/roles" element={<RolesPage />} />
             <Route path="/workspaces/:tenantId/team/:membershipId" element={<TeamMemberPage />} />
             <Route path="/workspaces/:tenantId/settings" element={<BusinessSettingsPage />} />
           </Route>

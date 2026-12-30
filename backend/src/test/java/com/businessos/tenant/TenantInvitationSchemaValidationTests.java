@@ -88,7 +88,7 @@ class TenantInvitationSchemaValidationTests {
         TenantInvitation revoked = new TenantInvitation(
                 tenantA.getId(),
                 "staff@example.com",
-                TenantRole.MANAGER,
+                TenantRole.STAFF,
                 TenantInvitationStatus.PENDING,
                 hashRevoked,
                 now.plusSeconds(3600),
@@ -110,7 +110,7 @@ class TenantInvitationSchemaValidationTests {
         TenantInvitation activePending = invitationRepository.saveAndFlush(new TenantInvitation(
                 tenantA.getId(),
                 "  STAFF@example.com  ",
-                TenantRole.MANAGER,
+                TenantRole.STAFF,
                 TenantInvitationStatus.PENDING,
                 hashPending,
                 now.plusSeconds(7200),
@@ -145,7 +145,7 @@ class TenantInvitationSchemaValidationTests {
                 .satisfies(found -> {
                     assertThat(found.getId()).isEqualTo(activePending.getId());
                     assertThat(found.getEmail()).isEqualTo("staff@example.com");
-                    assertThat(found.getRole()).isEqualTo(TenantRole.MANAGER);
+                    assertThat(found.getRole()).isEqualTo(TenantRole.STAFF);
                     assertThat(found.getCreatedAt()).isNotNull();
                     assertThat(found.getCreatedBy()).isNotNull();
                     assertThat(found.getUpdatedAt()).isNotNull();
@@ -230,7 +230,7 @@ class TenantInvitationSchemaValidationTests {
         assertNativeInsertFails(
                 tenant.getId(),
                 "duplicate@example.com",
-                "MANAGER",
+                "STAFF",
                 "PENDING",
                 "b".repeat(64),
                 expiresAt,

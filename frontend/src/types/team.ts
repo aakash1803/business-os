@@ -1,11 +1,9 @@
 import type { CompleteOnboardingRequest } from '@/types/workspace';
-import type { TenantRole, WorkspaceSummary } from '@/types/workspace';
+import type { Permission, RoleRef, TenantRole, WorkspaceSummary } from '@/types/workspace';
 
 export type TenantMembershipStatus = 'ACTIVE' | 'INVITED' | 'SUSPENDED';
 
 export type TenantInvitationStatus = 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
-
-export type InvitableTenantRole = 'MANAGER' | 'STAFF';
 
 export type ManageableMemberStatus = 'ACTIVE' | 'SUSPENDED';
 
@@ -16,6 +14,7 @@ export interface TenantMember {
   email: string;
   name: string | null;
   role: TenantRole;
+  roles?: RoleRef[];
   status: TenantMembershipStatus;
   createdAt: string;
   updatedAt: string;
@@ -29,6 +28,7 @@ export interface TenantInvitation {
   tenantId: string;
   email: string;
   role: TenantRole;
+  roles?: RoleRef[];
   status: TenantInvitationStatus;
   expiresAt: string;
   invitedByUserId: string;
@@ -42,7 +42,7 @@ export interface TenantInvitation {
 
 export interface CreateTenantInvitationRequest {
   email: string;
-  role: InvitableTenantRole;
+  roleIds: string[];
 }
 
 export interface CreateTenantInvitationResponse {
@@ -50,6 +50,7 @@ export interface CreateTenantInvitationResponse {
   tenantId: string;
   email: string;
   role: TenantRole;
+  roles?: RoleRef[];
   status: TenantInvitationStatus;
   invitationToken: string;
   expiresAt: string;
@@ -61,6 +62,7 @@ export interface InvitationInspection {
   tenantName: string;
   email: string;
   role: TenantRole;
+  roles?: RoleRef[];
   status: TenantInvitationStatus;
   expiresAt: string;
 }
@@ -87,4 +89,11 @@ export interface MemberListParams {
 
 export interface InvitationListParams {
   status?: TenantInvitationStatus;
+}
+
+/** A role the owner defined, with what it allows. */
+export interface StaffRole {
+  roleId: string;
+  name: string;
+  permissions: Permission[];
 }

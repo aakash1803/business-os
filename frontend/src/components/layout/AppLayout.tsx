@@ -18,7 +18,9 @@ import {
   Package,
   PhoneCall,
   Settings,
+  BookOpen,
   FileSignature,
+  GraduationCap,
   ShieldCheck,
   SlidersHorizontal,
   UserCheck,
@@ -30,6 +32,7 @@ import { Button } from '@/components/ui/button';
 import { CheckInBar } from '@/features/attendance/CheckInBar';
 import { useAuth } from '@/features/auth/useAuth';
 import { Avatar } from '@/features/profile/Avatar';
+import { TrainingBanner } from '@/features/training/TrainingBanner';
 import { myProfileQueryOptions } from '@/features/profile/profile-query';
 import { tenantCapabilitiesQueryOptions } from '@/features/catalogue/catalogue-query';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
@@ -92,6 +95,26 @@ export function AppLayout() {
                 label: "Today's Tasks",
                 to: `/workspaces/${activeWorkspace.tenantId}/today`,
                 icon: ListChecks,
+                end: true,
+              },
+              ]
+            : []),
+          ...(activeWorkspace.role !== 'OWNER'
+            ? [
+              {
+                label: 'Training',
+                to: `/workspaces/${activeWorkspace.tenantId}/training`,
+                icon: GraduationCap,
+                end: true,
+              },
+              ]
+            : []),
+          ...(can(activeWorkspace, 'TRAINING_MANAGE')
+            ? [
+              {
+                label: 'Academy',
+                to: `/workspaces/${activeWorkspace.tenantId}/academy`,
+                icon: BookOpen,
                 end: true,
               },
               ]
@@ -447,6 +470,9 @@ export function AppLayout() {
                 userSub={user?.sub}
                 tenantId={activeWorkspace.tenantId}
               />
+            )}
+            {activeWorkspace !== null && activeWorkspace.role !== 'OWNER' && (
+              <TrainingBanner tenantId={activeWorkspace.tenantId} userSub={user?.sub} />
             )}
             <Outlet />
           </div>

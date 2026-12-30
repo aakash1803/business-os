@@ -350,7 +350,8 @@ public class DailyListService {
         return membershipRepository.findAllWithUserByTenantId(tenantId).stream()
                 .filter(member -> member.getRole() != TenantRole.OWNER
                         && member.getStatus() == TenantMembershipStatus.ACTIVE
-                        && !member.isOnboardingPending())
+                        && !member.isOnboardingPending()
+                        && !membershipRepository.hasRequiredTrainingLeft(member.getId()))
                 .toList();
     }
 

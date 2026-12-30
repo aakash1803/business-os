@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { myTrainingQueryOptions } from '@/features/training/training-query';
 import { afterEach, describe, it } from 'node:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -356,6 +357,22 @@ describe('team management UI, invitation links & token preservation', () => {
     const html = renderTeamRoute(client);
     assert.match(html, /Roles of /);
     assert.match(html, /type="checkbox" checked=""\/>Sales/);
+  });
+
+  it('tells an employee how much required training is left', () => {
+    const client = createSettledClient();
+    seedTeamWorkspace(client, 'STAFF');
+    client.setQueryData(myTrainingQueryOptions(AUTH_USER.sub, TENANT_A).queryKey, {
+      done: 0,
+      total: 2,
+      requiredLeft: 2,
+      steps: [],
+    });
+
+    const html = renderTeamRoute(client);
+    assert.match(html, /required training/);
+    assert.match(html, /\/training"/);
+    assert.doesNotMatch(html, /\/academy"/);
   });
 
   it('opens a page to an employee only with the matching permission', () => {

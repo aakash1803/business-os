@@ -1,11 +1,19 @@
 /** How much of the day's list is done. */
-export function ProgressBar({ done, total }: { done: number; total: number }) {
+export function ProgressBar({
+  done,
+  total,
+  label = 'Calls done',
+}: {
+  done: number;
+  total: number;
+  label?: string;
+}) {
   const percent = total > 0 ? Math.round((done / total) * 100) : 0;
 
   return (
     <div
       role="progressbar"
-      aria-label="Calls done"
+      aria-label={label}
       aria-valuemin={0}
       aria-valuemax={total}
       aria-valuenow={done}

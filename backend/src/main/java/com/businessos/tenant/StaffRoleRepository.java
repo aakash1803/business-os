@@ -34,4 +34,7 @@ public interface StaffRoleRepository extends JpaRepository<StaffRole, UUID> {
               AND i.expiresAt > CURRENT_TIMESTAMP
             """)
     boolean isOnAnOpenInvitation(@Param("roleId") UUID roleId);
+
+    @Query("SELECT COUNT(i) > 0 FROM TrainingItem i WHERE i.roleId = :roleId")
+    boolean hasTraining(@Param("roleId") UUID roleId);
 }

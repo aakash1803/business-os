@@ -6,6 +6,8 @@ import { MyAttendancePage } from '@/features/attendance/MyAttendancePage';
 import { LeadDetailPage } from '@/features/leads/LeadDetailPage';
 import { EmployeeProgressPage, MyHistoryPage, TeamProgressPage } from '@/features/leads/ProgressPages';
 import { RevenuePage } from '@/features/leads/RevenuePage';
+import { AcademyPage } from '@/features/training/AcademyPage';
+import { MyTrainingPage } from '@/features/training/MyTrainingPage';
 import { TodayPage } from '@/features/leads/TodayPage';
 import { LeadsPage } from '@/features/leads/LeadsPage';
 import { BillingPage } from '@/features/paypage/BillingPage';
@@ -71,6 +73,8 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
             <Route path="/workspaces/:tenantId/roles" element={<RolesPage />} />
             <Route path="/workspaces/:tenantId/nda" element={<NdaPage />} />
+            <Route path="/workspaces/:tenantId/training" element={<MyTrainingPage />} />
+            <Route path="/workspaces/:tenantId/academy" element={<AcademyPage />} />
             <Route path="/workspaces/:tenantId/team/:membershipId" element={<TeamMemberPage />} />
             <Route path="/workspaces/:tenantId/settings" element={<BusinessSettingsPage />} />
           </Route>

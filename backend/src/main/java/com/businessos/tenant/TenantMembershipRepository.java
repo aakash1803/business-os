@@ -90,4 +90,14 @@ public interface TenantMembershipRepository extends JpaRepository<TenantMembersh
     @Modifying
     @Query("UPDATE TenantMembership m SET m.onboardingPending = true WHERE m.tenantId = :tenantId")
     void requireOnboardingOfAll(@Param("tenantId") UUID tenantId);
+
+    /** Lead work stays closed to an employee while this is true. */
+    @Query("""
+            SELECT COUNT(i) > 0 FROM TrainingItem i
+            WHERE i.required = true
+              AND i.roleId IN (SELECT r.id FROM TenantMembership m JOIN m.roles r WHERE m.id = :id)
+              AND NOT EXISTS (SELECT p FROM TrainingProgress p
+                              WHERE p.itemId = i.id AND p.membershipId = :id)
+            """)
+    boolean hasRequiredTrainingLeft(@Param("id") UUID membershipId);
 }

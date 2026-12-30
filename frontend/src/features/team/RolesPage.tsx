@@ -14,6 +14,7 @@ const PERMISSIONS: ReadonlyArray<{ value: Permission; label: string }> = [
   { value: 'LEADS_MANAGE', label: 'Upload, generate and assign leads' },
   { value: 'RECORDS_MANAGE', label: 'Manage customers, catalogue and orders' },
   { value: 'REVENUE_VIEW', label: 'View revenue' },
+  { value: 'TRAINING_MANAGE', label: 'Set training and see progress' },
 ];
 
 export function RolesPage() {

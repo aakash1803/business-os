@@ -63,6 +63,9 @@ public class StaffRoleService {
         if (roles.isHeldByAMember(roleId) || roles.isOnAnOpenInvitation(roleId)) {
             throw new ConflictException("Remove this role from employees and invitations first");
         }
+        if (roles.hasTraining(roleId)) {
+            throw new ConflictException("Delete the training of this role first");
+        }
         roles.delete(role);
     }
 

@@ -152,6 +152,7 @@ public class LeadService {
                     .orElseThrow()
                     .getId();
             pool = false;
+            requireTrained(assignee);
         }
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new BadRequestException("Invalid page");
@@ -446,11 +447,20 @@ public class LeadService {
         return limits(userId, tenantId);
     }
 
+    private void requireTrained(UUID membershipId) {
+        if (membershipRepository.hasRequiredTrainingLeft(membershipId)) {
+            throw new AccessDeniedException("Finish your required training first");
+        }
+    }
+
     private UUID requireEmployee(UUID userId, UUID tenantId) {
         if (tenantService.requireActiveMembership(userId, tenantId) == TenantRole.OWNER) {
             throw new AccessDeniedException("Owners do not have a daily list");
         }
-        return membershipRepository.findByTenantIdAndUserId(tenantId, userId).orElseThrow().getId();
+        UUID membershipId =
+                membershipRepository.findByTenantIdAndUserId(tenantId, userId).orElseThrow().getId();
+        requireTrained(membershipId);
+        return membershipId;
     }
 
     /** Someone else's lead is reported as missing, so its existence is not revealed. */
@@ -464,6 +474,7 @@ public class LeadService {
             if (!membershipId.equals(lead.getAssignedMembershipId())) {
                 throw new ResourceNotFoundException("Lead not found");
             }
+            requireTrained(membershipId);
         }
         return lead;
     }

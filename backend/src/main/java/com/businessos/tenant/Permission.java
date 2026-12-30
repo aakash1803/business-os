@@ -8,5 +8,7 @@ public enum Permission {
     LEADS_MANAGE,
     /** Manage customers, catalogue and orders. */
     RECORDS_MANAGE,
-    REVENUE_VIEW
+    REVENUE_VIEW,
+    /** Set training and see everyone\'s progress. */
+    TRAINING_MANAGE
 }

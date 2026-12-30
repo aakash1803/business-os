@@ -3,7 +3,7 @@ export type BusinessType = 'SALON' | 'TIFFIN' | 'OTHER';
 /** OWNER runs the business; STAFF is an employee, who may hold roles the owner defined. */
 export type TenantRole = 'OWNER' | 'STAFF';
 
-export type Permission = 'LEADS_VIEW_ALL' | 'LEADS_MANAGE' | 'RECORDS_MANAGE' | 'REVENUE_VIEW';
+export type Permission = 'LEADS_VIEW_ALL' | 'LEADS_MANAGE' | 'RECORDS_MANAGE' | 'REVENUE_VIEW' | 'TRAINING_MANAGE';
 
 export interface RoleRef {
   roleId: string;

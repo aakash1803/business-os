@@ -289,11 +289,13 @@ CROSS JOIN ctx c
 CROSS JOIN LATERAL (SELECT CASE WHEN p.i <= 3 THEN 0 ELSE floor(60 * power((p.i - 1) / 125.0, 1.4))::int END AS back) d
 WHERE p.i <= 125;
 
-INSERT INTO lead_payment (id, tenant_id, lead_id, amount, paid_on, status, terms, seller_membership_id, previous_status_id, decided_at, reject_reason, created_at, created_by, updated_at, updated_by)
+INSERT INTO lead_payment (id, tenant_id, lead_id, amount, paid_on, status, terms, seller_membership_id, previous_status_id, decided_at, reject_reason, reference, decided_by, created_at, created_by, updated_at, updated_by)
 SELECT x.id, c.tenant, x.lead_id, x.price, x.paid_on, x.status, x.terms, x.seller_mid,
        (SELECT id FROM st WHERE name = 'Ready for payment'),
        CASE WHEN x.status <> 'REPORTED' THEN x.at END,
        CASE WHEN x.status = 'REJECTED' THEN 'Money not received' END,
+       'DEMO-UPI-' || lpad(x.i::text, 6, '0'),
+       CASE WHEN x.status <> 'REPORTED' THEN c.owner END,
        x.at, x.seller_uid, x.at, x.seller_uid
 FROM sale x, ctx c;
 

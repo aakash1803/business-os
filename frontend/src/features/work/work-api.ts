@@ -36,6 +36,15 @@ export interface ClientWork {
   businessDetails: string | null;
   language: string;
   steps: WorkStep[];
+  canPay: boolean;
+  payment: {
+    status: 'REPORTED' | 'CONFIRMED' | 'REJECTED';
+    amount: number;
+    planName: string | null;
+    reference: string | null;
+    at: string;
+    rejectReason: string | null;
+  } | null;
 }
 
 export interface MyClientWork {

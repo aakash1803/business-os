@@ -28,6 +28,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -429,15 +431,21 @@ public class LeadService {
         } else if (saleTerms.hasPlans(tenantId)) {
             throw new BadRequestException("Choose the plan the client bought");
         }
-        BigDecimal amount = terms != null ? terms.price() : request.amount();
+        BigDecimal amount = request.amount() != null || terms == null
+                ? request.amount()
+                : terms.price();
         if (amount == null) {
             throw new BadRequestException("Amount is required");
+        }
+        String reference = request.reference() == null ? "" : request.reference().strip();
+        if (reference.isEmpty()) {
+            throw new BadRequestException("Enter the UPI reference, or how the client paid");
         }
         LocalDate today = clock.today(tenantId);
         // The seller is whoever the lead belongs to, even if the owner typed it in.
         paymentRepository.save(new LeadPayment(
                 tenantId, leadId, amount, today, terms,
-                lead.getAssignedMembershipId(), lead.getStatus().getId()));
+                lead.getAssignedMembershipId(), lead.getStatus().getId(), reference));
         LeadActivity activity = LeadActivity.payment(tenantId, leadId, amount);
         activity.describe(request.note());
         activityRepository.save(activity);
@@ -659,6 +667,29 @@ public class LeadService {
     @Transactional(readOnly = true)
     public WorkLead requireForWork(UUID userId, UUID tenantId, UUID leadId) {
         return workLead(requireWorkable(userId, tenantId, leadId));
+    }
+
+    /** The latest payment on a lead, as its seller may see it. */
+    public record PaymentState(
+            PaymentStatus status,
+            BigDecimal amount,
+            String planName,
+            String reference,
+            Instant at,
+            String rejectReason) {}
+
+    @Transactional(readOnly = true)
+    public Optional<PaymentState> latestPayment(UUID userId, UUID tenantId, UUID leadId) {
+        requireWorkable(userId, tenantId, leadId);
+        return paymentRepository.findAllByLeadId(leadId).stream()
+                .max(Comparator.comparing(LeadPayment::getCreatedAt))
+                .map(payment -> new PaymentState(
+                        payment.getStatus(),
+                        payment.getAmount(),
+                        payment.getTerms() == null ? null : payment.getTerms().planName(),
+                        payment.getReference(),
+                        payment.getCreatedAt(),
+                        payment.getRejectReason()));
     }
 
     /** Which of these leads are assigned to this person. */

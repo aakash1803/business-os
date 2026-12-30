@@ -51,6 +51,13 @@ public class LeadPayment extends BaseEntity {
     @Column(name = "reject_reason", length = 500)
     private String rejectReason;
 
+    /** The UPI reference, or however else the client paid. */
+    @Column(name = "reference", updatable = false, length = 100)
+    private String reference;
+
+    @Column(name = "decided_by")
+    private UUID decidedBy;
+
     protected LeadPayment() {}
 
     LeadPayment(
@@ -60,7 +67,8 @@ public class LeadPayment extends BaseEntity {
             LocalDate paidOn,
             SaleTerms terms,
             UUID sellerMembershipId,
-            UUID previousStatusId) {
+            UUID previousStatusId,
+            String reference) {
         this.tenantId = tenantId;
         this.leadId = leadId;
         this.amount = amount;
@@ -68,15 +76,18 @@ public class LeadPayment extends BaseEntity {
         this.terms = terms;
         this.sellerMembershipId = sellerMembershipId;
         this.previousStatusId = previousStatusId;
+        this.reference = reference;
         this.status = PaymentStatus.REPORTED;
     }
 
-    public void confirm(Instant at) {
+    public void confirm(Instant at, UUID by) {
+        decidedBy = by;
         status = PaymentStatus.CONFIRMED;
         decidedAt = at;
     }
 
-    public void reject(Instant at, String reason) {
+    public void reject(Instant at, UUID by, String reason) {
+        decidedBy = by;
         status = PaymentStatus.REJECTED;
         decidedAt = at;
         rejectReason = reason;
@@ -112,6 +123,14 @@ public class LeadPayment extends BaseEntity {
 
     public UUID getLeadId() {
         return leadId;
+    }
+
+    public String getReference() {
+        return reference;
+    }
+
+    public UUID getDecidedBy() {
+        return decidedBy;
     }
 
     public BigDecimal getAmount() {

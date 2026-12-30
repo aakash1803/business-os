@@ -9,6 +9,7 @@ import com.businessos.lead.LeadPayment;
 import com.businessos.lead.LeadPaymentRepository;
 import com.businessos.lead.LeadRepository;
 import com.businessos.lead.LeadService;
+import com.businessos.lead.PaymentConfirmed;
 import com.businessos.lead.PaymentStatus;
 import com.businessos.lead.SaleTerms;
 import com.businessos.lead.ServiceType;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,9 +51,7 @@ public class SalesService {
     private final PlanCatalogue catalogue;
     private final OfferingRepository offerings;
     private final MoneySettingsRepository settings;
-    private final JobRepository jobs;
-    private final JobStepRepository steps;
-    private final IncentiveRepository incentives;
+    private final ApplicationEventPublisher events;
 
     public SalesService(
             TenantService tenantService,
@@ -65,9 +65,7 @@ public class SalesService {
             PlanCatalogue catalogue,
             OfferingRepository offerings,
             MoneySettingsRepository settings,
-            JobRepository jobs,
-            JobStepRepository steps,
-            IncentiveRepository incentives) {
+            ApplicationEventPublisher events) {
         this.tenantService = tenantService;
         this.tenantRepository = tenantRepository;
         this.memberships = memberships;
@@ -79,9 +77,7 @@ public class SalesService {
         this.catalogue = catalogue;
         this.offerings = offerings;
         this.settings = settings;
-        this.jobs = jobs;
-        this.steps = steps;
-        this.incentives = incentives;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -252,44 +248,17 @@ public class SalesService {
             return;
         }
         requireReported(payment);
-        payment.confirm(Instant.now());
-        SaleTerms terms = payment.getTerms();
-        if (terms == null) {
-            return;
-        }
-        BigDecimal earned = terms.incentive();
-        boolean staff = payment.getSellerMembershipId() != null
-                && memberships.findByIdAndTenantId(payment.getSellerMembershipId(), tenantId)
-                        .filter(member -> member.getRole() != TenantRole.OWNER)
-                        .isPresent();
-        if (staff && earned.signum() > 0) {
-            incentives.save(new Incentive(
-                    tenantId, payment.getSellerMembershipId(), paymentId, earned,
-                    payment.getPaidOn()));
-        }
-        openDelivery(tenantId, payment, terms);
+        payment.confirm(Instant.now(), userId);
+        // Delivery and incentives follow from this in the same transaction.
+        events.publishEvent(new PaymentConfirmed(
+                tenantId,
+                paymentId,
+                payment.getLeadId(),
+                payment.getSellerMembershipId(),
+                payment.getPaidOn(),
+                payment.getTerms()));
     }
 
-    /** Carries on the job that made the sample, if there is one. */
-    private void openDelivery(UUID tenantId, LeadPayment payment, SaleTerms terms) {
-        Job sample = jobs.findByLeadIdAndPaymentIdIsNull(payment.getLeadId()).orElse(null);
-        Job job = sample != null
-                ? sample
-                : jobs.save(new Job(tenantId, payment.getLeadId(), terms.planName()));
-        job.paidBy(payment.getId(), terms.planName());
-        // A plan with no services still has to be delivered.
-        List<SaleTerms.Step> sold = terms.steps().isEmpty()
-                ? List.of(new SaleTerms.Step("Deliver to the client", null, null, null, false))
-                : terms.steps();
-        // The sample's own steps are already there, finished or not.
-        List<SaleTerms.Step> wanted = sample == null
-                ? sold
-                : sold.stream().filter(step -> !step.beforePayment()).toList();
-        int next = steps.findAllByJobIdOrderByPosition(job.getId()).size();
-        for (SaleTerms.Step step : wanted) {
-            steps.save(new JobStep(tenantId, job.getId(), next++, step));
-        }
-    }
     public void reject(UUID userId, UUID tenantId, UUID paymentId, String reason) {
         requireOwner(userId, tenantId);
         lock(tenantId);
@@ -300,6 +269,7 @@ public class SalesService {
         requireReported(payment);
         payment.reject(
                 Instant.now(),
+                userId,
                 reason == null || reason.isBlank() ? null : requireText(reason, 500, "a reason"));
         leadService.reopenAfterRejection(payment);
     }
@@ -329,7 +299,12 @@ public class SalesService {
                             payment.getPaidOn(),
                             payment.getCreatedAt(),
                             payment.getStatus(),
-                            payment.getRejectReason());
+                            payment.getRejectReason(),
+                            terms == null ? null : terms.price(),
+                            payment.getReference(),
+                            users.get(payment.getCreatedBy()),
+                            users.get(payment.getDecidedBy()),
+                            payment.getDecidedAt());
                 })
                 .toList();
     }

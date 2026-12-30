@@ -204,6 +204,15 @@ function PaymentTable({
               <td className={TABLE.td}>{payment.seller ?? '—'}</td>
               <td className={`${TABLE.td} text-right font-semibold tabular-nums`}>
                 {formatRupees(payment.amount)}
+                {payment.planPrice != null && payment.planPrice !== payment.amount && (
+                  <span className="block text-xs font-medium text-amber-700">
+                    plan is {formatRupees(payment.planPrice)}
+                  </span>
+                )}
+                <span className="block text-xs font-normal text-muted-foreground">
+                  {payment.reference ?? 'no reference'}
+                  {payment.recordedBy && ` · recorded by ${payment.recordedBy}`}
+                </span>
               </td>
               <td className={`${TABLE.td} text-right`}>{children(payment)}</td>
             </tr>
@@ -283,6 +292,11 @@ function Payments({ tenantId, userSub, busy, run }: PartProps) {
                     >
                       {payment.status === 'CONFIRMED' ? 'Confirmed' : 'Rejected'}
                     </Badge>
+                    {payment.decidedBy && payment.decidedAt && (
+                      <span className="block text-xs text-muted-foreground">
+                        {payment.decidedBy}, {shortDay(payment.decidedAt.slice(0, 10))}
+                      </span>
+                    )}
                     {payment.rejectReason && (
                       <span className="block text-xs text-muted-foreground">
                         {payment.rejectReason}

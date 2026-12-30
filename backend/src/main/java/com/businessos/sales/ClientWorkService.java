@@ -57,10 +57,12 @@ public class ClientWorkService {
         LeadService.WorkLead lead = leadService.requireForWork(userId, tenantId, leadId);
         Job job = current(tenantId, leadId);
         boolean open = lead.category() == StatusCategory.OPEN;
+        LeadService.PaymentState payment =
+                leadService.latestPayment(userId, tenantId, leadId).orElse(null);
         if (job == null) {
             return new ClientWorkViews.Work(
                     leadId, lead.name(), lead.phone(), false, open, false, null,
-                    DEFAULT_LANGUAGE, List.of());
+                    DEFAULT_LANGUAGE, List.of(), open, payment);
         }
         List<JobStep> all = steps.findAllByJobIdOrderByPosition(job.getId());
         Map<UUID, List<StepVersion>> byStep = versions
@@ -101,7 +103,9 @@ public class ClientWorkService {
                                                 names.get(version.getCreatedBy()),
                                                 version.getApprovedAt() != null))
                                         .toList()))
-                        .toList());
+                        .toList(),
+                open,
+                payment);
     }
 
     /** Starting twice changes nothing. */

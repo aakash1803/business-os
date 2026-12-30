@@ -67,6 +67,11 @@ export interface Payment {
   at: string;
   status: 'REPORTED' | 'CONFIRMED' | 'REJECTED';
   rejectReason: string | null;
+  planPrice: number | null;
+  reference: string | null;
+  recordedBy: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
 }
 
 export interface Job {

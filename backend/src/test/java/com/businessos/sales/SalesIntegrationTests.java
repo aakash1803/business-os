@@ -81,10 +81,10 @@ class SalesIntegrationTests {
 
         UUID lead = callingLead(b, "9876500010");
         assertThatThrownBy(() -> leadService.recordPayment(
-                b.employee, b.tenant, lead, new RecordPaymentRequest(BigDecimal.ONE, null, null)))
+                b.employee, b.tenant, lead, new RecordPaymentRequest(BigDecimal.ONE, null, null, "UPI-TEST")))
                 .isInstanceOf(BadRequestException.class);
         leadService.recordPayment(
-                b.employee, b.tenant, lead, new RecordPaymentRequest(null, plan, null));
+                b.employee, b.tenant, lead, new RecordPaymentRequest(null, plan, null, "UPI-TEST"));
         UUID payment = sales.payments(b.owner, b.tenant).waiting().get(0).id();
 
         sales.confirm(b.owner, b.tenant, payment);
@@ -169,7 +169,7 @@ class SalesIntegrationTests {
         String before = leadService.get(b.owner, b.tenant, lead).status().name();
         leadService.recordPayment(
                 b.employee, b.tenant, lead,
-                new RecordPaymentRequest(new BigDecimal("500"), null, null));
+                new RecordPaymentRequest(new BigDecimal("500"), null, null, "UPI-TEST"));
         UUID payment = sales.payments(b.owner, b.tenant).waiting().get(0).id();
 
         sales.reject(b.owner, b.tenant, payment, "Money not received");
@@ -228,7 +228,7 @@ class SalesIntegrationTests {
                 .satisfies(version -> assertThat(version.approved()).isTrue());
 
         leadService.recordPayment(
-                b.employee, b.tenant, lead, new RecordPaymentRequest(null, plan, null));
+                b.employee, b.tenant, lead, new RecordPaymentRequest(null, plan, null, "UPI-TEST"));
         sales.confirm(b.owner, b.tenant, sales.payments(b.owner, b.tenant).waiting().get(0).id());
         entityManager.flush();
 
@@ -286,7 +286,7 @@ class SalesIntegrationTests {
         sales.saveBreakdown(b.owner, b.tenant, plan, List.of(clip), List.of());
         leadService.recordPayment(
                 b.employee, b.tenant, callingLead(b, "9876500012"),
-                new RecordPaymentRequest(null, plan, null));
+                new RecordPaymentRequest(null, plan, null, "UPI-TEST"));
         sales.confirm(b.owner, b.tenant,
                 sales.payments(b.owner, b.tenant).waiting().get(0).id());
         entityManager.flush();

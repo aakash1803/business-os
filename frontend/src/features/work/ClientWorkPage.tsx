@@ -6,6 +6,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
+import { leadKeys } from '@/features/leads/lead-api';
+import { PaymentReceived } from '@/features/leads/PaymentReceived';
+import { formatRupees } from '@/features/leads/revenue-api';
 import { localToday } from '@/features/tasks/task-api';
 import {
   addVersion,
@@ -121,9 +124,13 @@ function WorkView({
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">{work.name}</h1>
             <span className="text-muted-foreground">{work.phone}</span>
-            {work.started && (
-              <Badge variant="secondary">{work.paid ? 'Paid' : 'Not paid yet'}</Badge>
-            )}
+            <Badge variant="secondary">
+              {work.payment?.status === 'REPORTED'
+                ? 'Waiting for verification'
+                : work.payment?.status === 'CONFIRMED'
+                  ? 'Paid'
+                  : 'Not paid yet'}
+            </Badge>
           </div>
           {work.canStart && (
             <Button
@@ -146,9 +153,71 @@ function WorkView({
               run={change.mutate}
             />
           )}
+          <Payment
+            tenantId={tenantId}
+            work={work}
+            userSub={userSub}
+            onPaid={() =>
+              Promise.all([
+                queryClient.invalidateQueries({ queryKey: workKeys.all(userSub, tenantId) }),
+                queryClient.invalidateQueries({ queryKey: leadKeys.all(userSub, tenantId) }),
+              ])
+            }
+          />
         </>
       )}
     </div>
+  );
+}
+
+/** The client's money: what was recorded, and the form to record it. */
+function Payment({
+  tenantId,
+  work,
+  userSub,
+  onPaid,
+}: {
+  tenantId: string;
+  work: ClientWork;
+  userSub: string | undefined;
+  onPaid: () => Promise<unknown>;
+}) {
+  const { payment } = work;
+  if (!payment && !work.canPay) {
+    return null;
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">Payment</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {payment && (
+          <p className="text-sm">
+            <strong>{formatRupees(payment.amount)}</strong>
+            {payment.planName && ` for ${payment.planName}`}
+            {payment.reference && ` · ${payment.reference}`} · {when(payment.at)}
+            <span className="block text-muted-foreground">
+              {payment.status === 'REPORTED'
+                ? 'Waiting for the owner to verify it. The paid work opens after that.'
+                : payment.status === 'CONFIRMED'
+                  ? 'Verified by the owner.'
+                  : `Rejected${payment.rejectReason ? `: ${payment.rejectReason}` : ''}.`}
+            </span>
+          </p>
+        )}
+        {work.canPay && (
+          <div className="max-w-sm">
+            <PaymentReceived
+              tenantId={tenantId}
+              leadId={work.leadId}
+              userSub={userSub}
+              onPaid={onPaid}
+            />
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

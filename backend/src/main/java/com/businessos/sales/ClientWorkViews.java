@@ -1,5 +1,6 @@
 package com.businessos.sales;
 
+import com.businessos.lead.LeadService;
 import com.businessos.lead.ServiceType;
 import java.time.Instant;
 import java.util.List;
@@ -20,7 +21,9 @@ public final class ClientWorkViews {
             boolean paid,
             String businessDetails,
             String language,
-            List<Step> steps) {}
+            List<Step> steps,
+            boolean canPay,
+            LeadService.PaymentState payment) {}
 
     /** {@code editable} is true for sample steps of work that is not paid for yet. */
     public record Step(

@@ -55,7 +55,13 @@ public final class SalesViews {
             LocalDate paidOn,
             Instant at,
             PaymentStatus status,
-            String rejectReason) {}
+            String rejectReason,
+            /* What the plan costs, to compare with what was received. */
+            BigDecimal planPrice,
+            String reference,
+            String recordedBy,
+            String decidedBy,
+            Instant decidedAt) {}
 
     public record Payments(List<Payment> waiting, List<Payment> decided) {}
 

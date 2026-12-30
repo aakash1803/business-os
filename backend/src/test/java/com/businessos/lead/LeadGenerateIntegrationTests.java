@@ -130,9 +130,9 @@ class LeadGenerateIntegrationTests {
                         + java.time.LocalDate.now().plusDays(3) + "\"}", 200);
         send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":0}", 400);
         send(b, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":10}", 404);
-        assertThat(send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":1500.50}", 200)
+        assertThat(send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":1500.50,\"reference\":\"UPI-1\"}", 200)
                 .get("status").get("name").asText()).isEqualTo("Converted");
-        send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":1500.50}", 409);
+        send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":1500.50,\"reference\":\"UPI-1\"}", 409);
         send(a, get(LEADS + "/revenue", tenantId), null, 403);
         // Nothing counts until the owner confirms it.
         assertThat(send(owner, get(LEADS + "/revenue", tenantId), null, 200)

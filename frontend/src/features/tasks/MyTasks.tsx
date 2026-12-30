@@ -64,9 +64,9 @@ export function MyTasks({
         <p className="text-sm text-muted-foreground">No tasks were given for this day.</p>
       )}
       <ul className="grid gap-3 xl:grid-cols-2">
-        {query.data?.tasks.map((task) => (
+        {query.data?.tasks.map((task, index) => (
           <li key={task.id}>
-            <TaskSummary task={task}>
+            <TaskSummary task={task} number={index + 1}>
               {task.status !== 'CANCELLED' && (
                 <Controls
                   tenantId={tenantId}

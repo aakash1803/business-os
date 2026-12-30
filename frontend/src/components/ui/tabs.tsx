@@ -13,7 +13,7 @@ export function Tabs({
   onSelect: (id: string) => void;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b">
+    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto overflow-y-hidden border-b">
       {tabs.map((tab) => (
         <button
           key={tab.id}

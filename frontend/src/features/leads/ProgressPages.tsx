@@ -11,7 +11,10 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
-import { PageHero } from '@/components/layout/PageHero';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { DayInput } from '@/components/ui/day-input';
+import { DayTasks } from '@/features/tasks/DayTasks';
+import { teamTasksQueryOptions } from '@/features/tasks/task-api';
 import { Badge } from '@/components/ui/badge';
 import { StatTile } from '@/components/ui/stat-tile';
 import { Button } from '@/components/ui/button';
@@ -121,12 +124,11 @@ export function DateInput({
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
       </Button>
-      <input
-        type="date"
+      <DayInput
         aria-label="Date"
         value={value}
         max={max}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={onChange}
         className="h-9 rounded-md border border-input bg-background px-3 text-sm"
       />
       <Button
@@ -150,6 +152,10 @@ function TeamView({ tenantId, userSub }: { tenantId: string; userSub: string | u
     refetchInterval: REFRESH_MS,
   });
   const data = query.data;
+  const dayTasks = useQuery({
+    ...teamTasksQueryOptions(userSub, tenantId, date),
+    refetchInterval: REFRESH_MS,
+  }).data;
   const rows = data?.employees;
   const clock = (value: string | null) =>
     value && data ? formatClockTime(value, data.timezone) : '—';
@@ -159,11 +165,11 @@ function TeamView({ tenantId, userSub }: { tenantId: string; userSub: string | u
 
   return (
     <div className="space-y-6">
-      <PageHero
+      <PageHeader
         title="Team progress"
-        subtitle="Calls as recorded by employees. Tap a name to see their list."
+        subtitle="Each person's tasks and calls. Tap a name to see their calling list."
         action={
-          <div className="self-start rounded-xl bg-card p-1.5 text-foreground sm:self-auto">
+          <div className="self-start rounded-xl bg-card p-1.5">
             <DateInput value={date || data?.date || ''} max={data?.today} onChange={setDate} />
           </div>
         }
@@ -231,10 +237,17 @@ function TeamView({ tenantId, userSub }: { tenantId: string; userSub: string | u
                       </p>
                     </div>
                   </div>
+                  {dayTasks && (
+                    <DayTasks
+                      tasks={
+                        dayTasks.find((day) => day.membershipId === row.membershipId)?.tasks ?? []
+                      }
+                    />
+                  )}
                   <div className="space-y-1.5">
                     <p className="text-sm">
                       <span className="font-semibold">
-                        {row.done} of {row.assigned}
+                        Calls {row.done} of {row.assigned}
                       </span>{' '}
                       done · {row.pending} pending
                     </p>

@@ -111,6 +111,15 @@ public class TaskController {
         return service.employees(userId(principal), tenantId);
     }
 
+    @GetMapping("/tasks/team")
+    public List<TaskViews.MemberDay> team(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate date) {
+        return service.team(userId(principal), tenantId, date);
+    }
+
     @GetMapping("/tasks")
     public TaskViews.Day forEmployee(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,

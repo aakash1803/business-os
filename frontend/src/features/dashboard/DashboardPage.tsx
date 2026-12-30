@@ -3,7 +3,6 @@ import { ArrowLeftRight } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { DashboardHero } from '@/features/dashboard/DashboardHero';
 import { EmployeeDashboard } from '@/features/dashboard/EmployeeDashboard';
 import { OwnerDashboard } from '@/features/dashboard/OwnerDashboard';
 import { featureFlags } from '@/lib/features';
@@ -12,8 +11,6 @@ import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
   can,
   findWorkspaceByTenantId,
-  formatBusinessType,
-  formatTenantRole,
   retryWorkspaceQuery,
 } from '@/features/workspaces/workspace-state';
 import {
@@ -74,31 +71,14 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <DashboardHero
-        businessName={workspace.name}
-        personName={user?.name}
-        tags={[
-          // "Other" says nothing about the business.
-          ...(workspace.businessType === 'OTHER'
-            ? []
-            : [formatBusinessType(workspace.businessType)]),
-          formatTenantRole(workspace.role),
-        ]}
-        action={
-          workspaces.length > 1 && (
-            <Link
-              to="/workspaces"
-              className={cn(
-                buttonVariants({ variant: 'outline', size: 'sm' }),
-                'self-start border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white sm:self-auto',
-              )}
-            >
-              <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
-              Switch workspace
-            </Link>
-          )
-        }
-      />
+      {workspaces.length > 1 && (
+        <div className="flex justify-end">
+          <Link to="/workspaces" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
+            <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+            Switch workspace
+          </Link>
+        </div>
+      )}
 
       {featureFlags.leads &&
         (workspace.role === 'OWNER' ||

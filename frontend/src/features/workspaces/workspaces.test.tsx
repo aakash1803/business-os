@@ -529,15 +529,13 @@ describe('workspace UI states', () => {
     const singleClient = createQueryClientWithData([WORKSPACE_ONE]);
     const singleHtml = renderProtectedView(`/workspaces/${WORKSPACE_ONE.tenantId}`, singleClient);
 
-    assert.match(singleHtml, /Glow Studio/);
+    // The business is named in the app bar, not on the page.
     assert.match(singleHtml, new RegExp(WORKSPACE_ONE.tenantId));
-    assert.match(singleHtml, /Salon/);
-    assert.match(singleHtml, /Owner/);
     assert.doesNotMatch(singleHtml, /Switch workspace/);
 
     const multiClient = createQueryClientWithData([WORKSPACE_ONE, WORKSPACE_TWO]);
     const multiTenantHtml = renderProtectedView(`/workspaces/${WORKSPACE_TWO.tenantId}`, multiClient);
-    assert.match(multiTenantHtml, /Daily Dabba/);
+    assert.match(multiTenantHtml, new RegExp(WORKSPACE_TWO.tenantId));
     assert.match(multiTenantHtml, /Switch workspace/);
     assert.match(multiTenantHtml, /href="\/workspaces"/);
 
@@ -735,7 +733,6 @@ describe('business onboarding flow', () => {
       `/workspaces/${createdWorkspace.tenantId}`,
       client,
     );
-    assert.match(dashboardHtml, /Urban Salon/);
     assert.match(dashboardHtml, new RegExp(createdWorkspace.tenantId));
   });
 

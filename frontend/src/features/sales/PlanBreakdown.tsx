@@ -12,6 +12,7 @@ import {
   setupQueryOptions,
   type CostLine,
   type SalePlan,
+  type Service,
   type Setup,
 } from '@/features/sales/sales-api';
 import { formatRupees } from '@/features/leads/revenue-api';
@@ -94,6 +95,29 @@ function Gst({
   );
 }
 
+/** A service's name, opening to what the employee gets for it. */
+function ServiceDetails({ service, note }: { service?: Service; note?: string }) {
+  if (!service) {
+    return null;
+  }
+  return (
+    <details>
+      <summary className="cursor-pointer">
+        {service.name}
+        {note && <span className="text-muted-foreground"> · {note}</span>}
+      </summary>
+      <div className="space-y-1 py-2 text-muted-foreground">
+        <p>{service.instructions ?? 'No instructions.'}</p>
+        {service.prompt && (
+          <p className="whitespace-pre-wrap rounded-md bg-background p-2 text-xs">
+            {service.prompt}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
+
 /** What one plan delivers and where its price goes. */
 export function PlanBreakdown({
   tenantId,
@@ -169,13 +193,14 @@ function Breakdown({
         <ol className="space-y-1.5 text-sm">
           {samples.map((service) => (
             <li key={service.id} className="rounded-md bg-muted px-3 py-2">
-              {service.name}
-              <span className="text-muted-foreground"> · before payment, in every plan</span>
+              <ServiceDetails service={service} note="before payment, in every plan" />
             </li>
           ))}
           {serviceIds.map((id, index) => (
             <li key={id} className="flex items-center gap-2 rounded-md border px-3 py-1.5">
-              <span className="min-w-0 flex-1">{byId.get(id)?.name}</span>
+              <span className="min-w-0 flex-1">
+                <ServiceDetails service={byId.get(id)} />
+              </span>
               <Button
                 type="button"
                 size="sm"

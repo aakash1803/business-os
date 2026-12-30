@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { shortDay } from '@/components/ui/data-table';
+import { DayInput } from '@/components/ui/day-input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { OwnerOnly } from '@/features/leads/ProgressPages';
 import { assignStep, jobsQueryOptions, salesKeys } from '@/features/sales/sales-api';
@@ -36,8 +38,20 @@ export function AssignPage() {
 function AssignView({ tenantId, userSub }: { tenantId: string; userSub: string | undefined }) {
   const queryClient = useQueryClient();
   const employees = useQuery(taskEmployeesQueryOptions(userSub, tenantId));
-  const [chosen, setChosen] = useState('');
-  const [date, setDate] = useState(localToday);
+  // The employee and day are kept in the address, so a reload stays on them.
+  const [params, setParams] = useSearchParams();
+  const chosen = params.get('employee') ?? '';
+  const date = params.get('date') || localToday();
+  const show = (name: 'employee' | 'date', value: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set(name, value);
+        else next.delete(name);
+        return next;
+      },
+      { replace: true },
+    );
   const membershipId = chosen || employees.data?.[0]?.membershipId || '';
   const day = useQuery({
     ...employeeTasksQueryOptions(userSub, tenantId, membershipId, date),
@@ -54,6 +68,8 @@ function AssignView({ tenantId, userSub }: { tenantId: string; userSub: string |
     onSettled: refresh,
   });
   const past = date < localToday();
+  // A moved task leaves this day's list, so say where it went.
+  const [moved, setMoved] = useState<{ title: string; to: string } | null>(null);
   // Only tasks of the chosen day can change places.
   const ofDay = day.data?.tasks.filter((task) => task.date === date) ?? [];
   const failed = change.error ?? copy.error ?? day.error ?? employees.error;
@@ -83,7 +99,8 @@ function AssignView({ tenantId, userSub }: { tenantId: string; userSub: string |
               aria-label="Employee"
               value={membershipId}
               onChange={(event) => {
-                setChosen(event.target.value);
+                show('employee', event.target.value);
+                setMoved(null);
                 copy.reset();
               }}
               className={INPUT}
@@ -94,12 +111,12 @@ function AssignView({ tenantId, userSub }: { tenantId: string; userSub: string |
                 </option>
               ))}
             </select>
-            <input
-              type="date"
+            <DayInput
               aria-label="Day"
               value={date}
-              onChange={(event) => {
-                setDate(event.target.value);
+              onChange={(day) => {
+                show('date', day);
+                setMoved(null);
                 copy.reset();
               }}
               className={INPUT}
@@ -124,14 +141,29 @@ function AssignView({ tenantId, userSub }: { tenantId: string; userSub: string |
               {getErrorMessage(failed, 'Unable to change the tasks.')}
             </p>
           )}
+          {moved && (
+            <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+              “{moved.title}” moved to {shortDay(moved.to)}.{' '}
+              <button
+                type="button"
+                className="font-medium underline underline-offset-4"
+                onClick={() => {
+                  show('date', moved.to);
+                  setMoved(null);
+                }}
+              >
+                Show that day
+              </button>
+            </p>
+          )}
           <div className="grid items-start gap-4 xl:grid-cols-[2fr_1fr]">
             <ul className="space-y-3">
               {day.data?.tasks.length === 0 && (
                 <li className="text-sm text-muted-foreground">Nothing for this day yet.</li>
               )}
-              {day.data?.tasks.map((task) => (
+              {day.data?.tasks.map((task, index) => (
                 <li key={task.id}>
-                  <TaskSummary task={task}>
+                  <TaskSummary task={task} number={index + 1}>
                     {task.status === 'PENDING' && (
                       <Manage
                         tenantId={tenantId}
@@ -140,6 +172,7 @@ function AssignView({ tenantId, userSub }: { tenantId: string; userSub: string |
                         last={ofDay.at(-1)?.id === task.id || task.date !== date}
                         busy={change.isPending}
                         run={change.mutate}
+                        onMoved={(to) => setMoved({ title: task.title, to })}
                       />
                     )}
                   </TaskSummary>
@@ -170,6 +203,7 @@ function Manage({
   last,
   busy,
   run,
+  onMoved,
 }: {
   tenantId: string;
   task: Task;
@@ -177,7 +211,10 @@ function Manage({
   last: boolean;
   busy: boolean;
   run: (action: () => Promise<unknown>) => void;
+  onMoved: (to: string) => void;
 }) {
+  // Null until "Move" is pressed.
+  const [to, setTo] = useState<string | null>(null);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button
@@ -200,23 +237,38 @@ function Manage({
       >
         <ArrowDown className="h-4 w-4" aria-hidden="true" />
       </Button>
-      {task.kind === 'GENERAL' && (
-        <label className="flex items-center gap-1.5 text-xs">
-          Move to
-          <input
-            type="date"
-            min={localToday()}
-            disabled={busy}
-            onChange={(event) => {
-              const to = event.target.value;
-              if (to && to >= localToday() && to !== task.date) {
-                run(() => rescheduleTask(tenantId, task.id, to));
+      {task.kind === 'GENERAL' &&
+        (to === null ? (
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setTo('')}>
+            Move
+          </Button>
+        ) : (
+          <span className="flex items-center gap-2">
+            <DayInput
+              aria-label={`New day for ${task.title}`}
+              min={localToday()}
+              value={to}
+              onChange={setTo}
+              className={INPUT}
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy || to < localToday() || to === task.date}
+              onClick={() =>
+                run(async () => {
+                  await rescheduleTask(tenantId, task.id, to);
+                  onMoved(to);
+                })
               }
-            }}
-            className={INPUT}
-          />
-        </label>
-      )}
+            >
+              Save
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setTo(null)}>
+              Close
+            </Button>
+          </span>
+        ))}
       <Button
         type="button"
         size="sm"

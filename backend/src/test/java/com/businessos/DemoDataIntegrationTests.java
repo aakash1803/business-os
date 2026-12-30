@@ -84,6 +84,11 @@ class DemoDataIntegrationTests {
                 "SELECT COUNT(*) FROM membership_role m JOIN tenant_role r ON r.id = m.role_id"
                         + " WHERE r.name = 'Manager'", Integer.class)).isEqualTo(2);
 
+        // Team progress shows each person's whole day, not only the calling.
+        assertThat(tasks.team(owner, tenant, null))
+                .hasSize(12)
+                .allSatisfy(person -> assertThat(person.tasks()).hasSizeBetween(6, 12));
+
         // Every screen can read what the script wrote.
         assertThat(sales.payments(owner, tenant).waiting()).hasSize(3);
         assertThat(sales.setup(owner, tenant).services()).hasSize(6);

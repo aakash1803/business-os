@@ -68,6 +68,11 @@ const one = (tenantId: string, id: string) => `${base(tenantId)}/tasks/${encodeU
 const send = <T = void>(path: string, method: string, body?: unknown) =>
   apiFetch<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
 
+export interface MemberDay {
+  membershipId: string;
+  tasks: Pick<Task, 'id' | 'kind' | 'title' | 'status' | 'overdue' | 'total' | 'done'>[];
+}
+
 export const taskKeys = {
   all: (userSub: string | null | undefined, tenantId: string) =>
     ['tasks', userSub ?? null, tenantId] as const,
@@ -157,3 +162,15 @@ export function planMessageUrl(link: string, phone?: string): string {
 
 /** Today on this computer, as yyyy-mm-dd. The server checks against the business's own date. */
 export const localToday = () => new Date().toLocaleDateString('en-CA');
+
+/** Everyone's tasks on a day; an empty date means today. */
+export const teamTasksQueryOptions = (
+  userSub: string | null | undefined,
+  tenantId: string,
+  date: string,
+) =>
+  query<MemberDay[]>(
+    userSub,
+    [...taskKeys.all(userSub, tenantId), 'team', date],
+    `/api/tenants/${encodeURIComponent(tenantId)}/tasks/team${date ? `?date=${encodeURIComponent(date)}` : ''}`,
+  );

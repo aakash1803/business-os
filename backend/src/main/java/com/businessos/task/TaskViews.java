@@ -42,5 +42,17 @@ public final class TaskViews {
 
     public record Event(TaskEventType type, String text, String by, Instant at) {}
 
+    /** Everyone's tasks on one day, without their details. */
+    public record MemberDay(UUID membershipId, List<Item> tasks) {}
+
+    public record Item(
+            UUID id,
+            WorkKind kind,
+            String title,
+            TaskStatus status,
+            boolean overdue,
+            int total,
+            int done) {}
+
     public record Created(UUID taskId, int added, int skipped) {}
 }

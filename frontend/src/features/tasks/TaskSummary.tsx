@@ -15,12 +15,24 @@ const HISTORY: Record<string, string> = {
 };
 
 /** A task as both the person giving it and the person doing it see it. */
-export function TaskSummary({ task, children }: { task: Task; children?: ReactNode }) {
+export function TaskSummary({
+  task,
+  number,
+  children,
+}: {
+  task: Task;
+  /** Its place in the day's list. */
+  number?: number;
+  children?: ReactNode;
+}) {
   return (
     <Card className={task.status === 'CANCELLED' ? 'opacity-60' : undefined}>
       <CardContent className="space-y-3 pt-6">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-base font-semibold">{task.title}</h3>
+          <h3 className="text-base font-semibold">
+            {number != null && `${number}. `}
+            {task.title}
+          </h3>
           {task.status === 'DONE' && <Badge className="bg-green-100 text-green-800">Done</Badge>}
           {task.status === 'CANCELLED' && <Badge variant="outline">Cancelled</Badge>}
           {task.overdue && (

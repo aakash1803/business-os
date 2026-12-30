@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { IndianRupee, Receipt, TrendingUp } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { PageHero } from '@/components/layout/PageHero';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { StatTile } from '@/components/ui/stat-tile';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatClockTime } from '@/features/attendance/attendance-api';
@@ -28,11 +28,11 @@ function RevenueView({ tenantId, userSub }: { tenantId: string; userSub: string 
 
   return (
     <div className="space-y-6">
-      <PageHero
+      <PageHeader
         title="Revenue"
         subtitle="What clients have paid, once you have confirmed it."
         action={
-          <div className="self-start rounded-xl bg-card p-1.5 text-foreground sm:self-auto">
+          <div className="self-start rounded-xl bg-card p-1.5">
             <DateInput
               value={date || data?.date || ''}
               max={data?.today}

@@ -20,6 +20,7 @@ import { ClientWorkPage } from '@/features/work/ClientWorkPage';
 import { TodayPage } from '@/features/leads/TodayPage';
 import { LeadsPage } from '@/features/leads/LeadsPage';
 import { BillingPage } from '@/features/paypage/BillingPage';
+import { PaymentAccountsPage } from '@/features/paypage/PaymentAccountsPage';
 import { PublicPayPage } from '@/features/paypage/PublicPayPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
@@ -87,6 +88,7 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/history" element={featureFlags.leads ? <MyHistoryPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/revenue" element={featureFlags.leads ? <RevenuePage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/billing" element={<BillingPage />} />
+            <Route path="/workspaces/:tenantId/payment-accounts" element={<PaymentAccountsPage />} />
             <Route path="/workspaces/:tenantId/profile" element={<ProfilePage />} />
             <Route path="/workspaces/:tenantId/team" element={<TeamPage />} />
             <Route path="/workspaces/:tenantId/roles" element={<RolesPage />} />

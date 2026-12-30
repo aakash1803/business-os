@@ -8,6 +8,7 @@ import {
   ChartColumn,
   CreditCard,
   IndianRupee,
+  Landmark,
   Layers,
   LayoutDashboard,
   ListChecks,
@@ -184,6 +185,16 @@ export function AppLayout() {
               },
               ]
             : []),
+          ...(activeWorkspace.role === 'OWNER'
+            ? [
+              {
+                label: 'Payment accounts',
+                to: `/workspaces/${activeWorkspace.tenantId}/payment-accounts`,
+                icon: Landmark,
+                end: true,
+              },
+              ]
+            : []),
           {
             label: 'Billing',
             to: `/workspaces/${activeWorkspace.tenantId}/billing`,
@@ -250,7 +261,7 @@ export function AppLayout() {
     ['Overview', ['Dashboard']],
     ['My work', ["Today's Tasks", 'Training', 'My Attendance']],
     ['Daily work', ['Leads', 'Assign tasks', 'Sales', 'Customers', 'Catalogue']],
-    ['Money', ['Revenue', 'Profit', 'Incentives', 'Billing']],
+    ['Money', ['Revenue', 'Profit', 'Incentives', 'Billing', 'Payment accounts']],
     ['Team', ['Team', 'Team Progress', 'Attendance']],
   ];
   const listed = GROUPS.flatMap(([, labels]) => labels);

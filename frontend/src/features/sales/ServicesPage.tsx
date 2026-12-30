@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs } from '@/components/ui/tabs';
@@ -40,7 +40,10 @@ function ServicesView({ tenantId, userSub }: { tenantId: string; userSub: string
   const queryClient = useQueryClient();
   const query = useQuery(setupQueryOptions(userSub, tenantId));
   const data = query.data;
-  const [selected, setSelected] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const selected = params.get('service');
+  const setSelected = (id: string | null) =>
+    setParams(id ? { service: id } : {}, { replace: true });
   // A new key after saving a new service empties the form.
   const [added, setAdded] = useState(0);
   const change = useMutation({

@@ -1,33 +1,28 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, ExternalLink } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { useParams } from 'react-router-dom';
-import { PageHero } from '@/components/layout/PageHero';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Button } from '@/components/ui/button';
+import { TABLE } from '@/components/ui/data-table';
 import { Tabs } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import { formatRupees } from '@/features/leads/revenue-api';
 import {
   myPayLinkQueryOptions,
-  payKeys,
   payLink,
-  payPageSettingsQueryOptions,
-  savePayPage,
-  type Account,
-  type PayPageSettings,
   type Plan,
 } from '@/features/paypage/paypage-api';
+import { CopyLink } from '@/features/paypage/CopyLink';
+import { usePaySettings, type Save } from '@/features/paypage/use-pay-settings';
 import { GstSetting, PlanBreakdown } from '@/features/sales/PlanBreakdown';
-import { salesKeys } from '@/features/sales/sales-api';
 import { getErrorMessage } from '@/lib/errors';
 import { featureFlags } from '@/lib/features';
 
 const INPUT = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 
-type Save = (path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown) => Promise<boolean>;
-
-/** The owner sets up accounts and plans; an employee copies their link. */
+/** The owner sets up plans; an employee copies their link. */
 export function BillingPage() {
   const { tenantId } = useParams<{ tenantId: string }>();
 
@@ -48,39 +43,13 @@ export function BillingPage() {
   );
 }
 
-function CopyLink({ token }: { token: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex flex-wrap gap-2">
-      <Button
-        type="button"
-        onClick={() =>
-          void navigator.clipboard.writeText(payLink(token)).then(() => setCopied(true))
-        }
-      >
-        <Copy className="h-4 w-4" aria-hidden="true" />
-        {copied ? 'Copied' : 'Copy link'}
-      </Button>
-      <a
-        href={payLink(token)}
-        target="_blank"
-        rel="noreferrer"
-        className={buttonVariants({ variant: 'outline' })}
-      >
-        <ExternalLink className="h-4 w-4" aria-hidden="true" />
-        Preview
-      </a>
-    </div>
-  );
-}
-
 function MyLink({ tenantId, userSub }: { tenantId: string; userSub: string | undefined }) {
   const query = useQuery(myPayLinkQueryOptions(userSub, tenantId));
   const token = query.data?.token;
 
   return (
     <div className="space-y-6">
-      <PageHero title="Billing" subtitle="Send this link to a customer who is ready to pay." />
+      <PageHeader title="Billing" subtitle="Send this link to a customer who is ready to pay." />
       <Card>
         <CardContent className="space-y-3 p-6">
           {query.isError ? (
@@ -113,66 +82,108 @@ function MyLink({ tenantId, userSub }: { tenantId: string; userSub: string | und
   );
 }
 
-function OwnerBilling({ tenantId, userSub }: { tenantId: string; userSub: string | undefined }) {
-  const queryClient = useQueryClient();
-  const query = useQuery(payPageSettingsQueryOptions(userSub, tenantId));
-  const data = query.data;
+const NEW_PLAN = 'new';
 
-  const change = useMutation({
-    mutationFn: (args: Parameters<Save>) => savePayPage(tenantId, ...args),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: payKeys.all(userSub, tenantId) }),
-        queryClient.invalidateQueries({ queryKey: salesKeys.all(userSub, tenantId) }),
-      ]),
-  });
-  const save: Save = (...args) =>
-    change.mutateAsync(args).then(
-      () => true,
-      () => false,
-    );
+/** A table of plans; one plan opens on its own, and the address remembers which. */
+function OwnerBilling({ tenantId, userSub }: { tenantId: string; userSub: string | undefined }) {
+  const [params, setParams] = useSearchParams();
+  const { data, error, busy, save } = usePaySettings(tenantId, userSub);
+  const open = params.get('plan');
+  const tab = params.get('tab') === 'details' ? 'details' : 'services';
+  const plan = data?.plans.find((candidate) => candidate.id === open) ?? null;
+  const adding = open === NEW_PLAN;
+  const list = () => setParams({});
 
   return (
-    <div className="space-y-6">
-      <PageHero
-        title="Billing"
-        subtitle="Add your UPI accounts and plans, then give each employee an account."
-      />
-      {(query.isError || change.isError) && (
+    <div className="mx-auto max-w-4xl space-y-4">
+      {error != null && (
         <p role="alert" className="text-sm text-destructive">
-          {getErrorMessage(query.error ?? change.error, 'Something went wrong.')}
+          {getErrorMessage(error, 'Something went wrong.')}
         </p>
       )}
-      {data && (
+      {!data ? null : plan || adding ? (
         <>
-          <Plans
-            tenantId={tenantId}
-            userSub={userSub}
-            plans={data.plans}
-            save={save}
-            busy={change.isPending}
+          <Button type="button" size="sm" variant="ghost" onClick={list}>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            All plans
+          </Button>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {plan ? `${plan.name || 'Plan'} · ${formatRupees(plan.amount)}` : 'New plan'}
+          </h1>
+          {plan && featureFlags.leads && (
+            <Tabs
+              label="Plan"
+              selected={tab}
+              onSelect={(id) => setParams({ plan: plan.id, tab: id }, { replace: true })}
+              tabs={[
+                { id: 'services', label: 'Services and costs' },
+                { id: 'details', label: 'Name and price' },
+              ]}
+            />
+          )}
+          {plan && featureFlags.leads && tab === 'services' ? (
+            <PlanBreakdown key={plan.id} tenantId={tenantId} userSub={userSub} planId={plan.id} />
+          ) : (
+            <PlanForm
+              key={plan?.id ?? NEW_PLAN}
+              plan={plan}
+              save={save}
+              busy={busy}
+              onAdded={list}
+              onRemoved={list}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <PageHeader
+            title="Billing"
+            subtitle="The plans you sell."
+            action={
+              <Button type="button" onClick={() => setParams({ plan: NEW_PLAN })}>
+                Add plan
+              </Button>
+            }
           />
-          <div className="grid items-start gap-6 xl:grid-cols-2">
-            <Accounts accounts={data.accounts} save={save} busy={change.isPending} />
-            <Employees data={data} save={save} busy={change.isPending} />
-          </div>
-          <Section title="Recent account changes" note="Check this if money is not arriving.">
-            {data.changes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No changes yet.</p>
-            ) : (
-              <ul className="divide-y text-sm">
-                {data.changes.map((entry, i) => (
-                  <li key={`${entry.at}-${i}`} className="py-2">
-                    <span className="block">{entry.description}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {new Date(entry.at).toLocaleString('en-IN')}
-                      {entry.by && ` · by ${entry.by}`}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
+          {data.plans.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No plans yet.</p>
+          ) : (
+            <div className={TABLE.wrap}>
+              <table className={TABLE.table}>
+                <thead className={TABLE.head}>
+                  <tr>
+                    <th className={TABLE.th}>Plan</th>
+                    <th className={`${TABLE.th} text-right`}>Price</th>
+                    <th className={`${TABLE.th} text-right`}>
+                      <span className="sr-only">Open</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.plans.map((each) => (
+                    <tr key={each.id} className={TABLE.row}>
+                      <td className={`${TABLE.td} font-semibold`}>{each.name || 'Plan'}</td>
+                      <td className={`${TABLE.td} text-right tabular-nums`}>
+                        {formatRupees(each.amount)}
+                      </td>
+                      <td className={`${TABLE.td} text-right`}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          aria-label={`View ${each.name || 'plan'}`}
+                          onClick={() => setParams({ plan: each.id })}
+                        >
+                          View
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {featureFlags.leads && <GstSetting tenantId={tenantId} userSub={userSub} />}
         </>
       )}
     </div>
@@ -188,73 +199,6 @@ function Section({ title, note, children }: { title: string; note: string; child
       </CardHeader>
       <CardContent className="space-y-4">{children}</CardContent>
     </Card>
-  );
-}
-
-function RowActions({ onEdit, onRemove }: { onEdit: () => void; onRemove: () => void }) {
-  return (
-    <span className="flex shrink-0 gap-2">
-      <Button type="button" size="sm" variant="outline" onClick={onEdit}>
-        Edit
-      </Button>
-      <Button type="button" size="sm" variant="ghost" onClick={onRemove}>
-        Remove
-      </Button>
-    </span>
-  );
-}
-
-const NEW_PLAN = 'new';
-
-/** One tab per plan: what the customer sees, then what it delivers and costs. */
-function Plans({
-  tenantId,
-  userSub,
-  plans,
-  save,
-  busy,
-}: {
-  tenantId: string;
-  userSub: string | undefined;
-  plans: Plan[];
-  save: Save;
-  busy: boolean;
-}) {
-  const [selected, setSelected] = useState<string | null>(null);
-  // A new key after adding a plan empties the form.
-  const [added, setAdded] = useState(0);
-  const current = selected ?? plans[0]?.id ?? NEW_PLAN;
-  const plan = plans.find((candidate) => candidate.id === current) ?? null;
-
-  return (
-    <div className="space-y-4">
-      {featureFlags.leads && <GstSetting tenantId={tenantId} userSub={userSub} />}
-      <Tabs
-        label="Plans"
-        selected={plan?.id ?? NEW_PLAN}
-        onSelect={setSelected}
-        tabs={[
-          ...plans.map((each) => ({
-            id: each.id,
-            label: [each.name, formatRupees(each.amount)].filter(Boolean).join(' · '),
-          })),
-          { id: NEW_PLAN, label: '+ Add plan' },
-        ]}
-      />
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <PlanForm
-          key={plan?.id ?? `${NEW_PLAN}-${added}`}
-          plan={plan}
-          save={save}
-          busy={busy}
-          onAdded={() => setAdded((count) => count + 1)}
-          onRemoved={() => setSelected(null)}
-        />
-        {plan && featureFlags.leads && (
-          <PlanBreakdown key={plan.id} tenantId={tenantId} userSub={userSub} planId={plan.id} />
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -353,110 +297,6 @@ function PlanForm({
           )}
         </div>
       </form>
-    </Section>
-  );
-}
-function Accounts({ accounts, save, busy }: { accounts: Account[]; save: Save; busy: boolean }) {
-  const empty = { id: '', label: '', payeeName: '', upiId: '' };
-  const [form, setForm] = useState(empty);
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const { id, ...body } = form;
-    // A wrong or swapped ID sends money to someone else, so it is read back.
-    if (!window.confirm(`Money for "${body.label}" will go to ${body.upiId}. Is that right?`)) {
-      return;
-    }
-    if (await save(id ? `/accounts/${id}` : '/accounts', id ? 'PUT' : 'POST', body)) {
-      setForm(empty);
-    }
-  }
-
-  const field = (key: 'label' | 'payeeName' | 'upiId', placeholder: string) => (
-    <input
-      aria-label={placeholder}
-      placeholder={placeholder}
-      required
-      value={form[key]}
-      onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-      className={INPUT}
-    />
-  );
-
-  return (
-    <Section title="Accounts" note="Where the money goes. Only you can change these.">
-      <ul className="divide-y">
-        {accounts.map((account) => (
-          <li key={account.id} className="flex items-center justify-between gap-3 py-3">
-            <span className="min-w-0 text-sm">
-              <span className="block font-semibold">{account.label}</span>
-              <span className="block truncate text-muted-foreground">
-                {account.payeeName} · {account.upiId}
-              </span>
-            </span>
-            <RowActions
-              onEdit={() => setForm(account)}
-              onRemove={() => {
-                if (window.confirm(`Remove ${account.label}?`)) {
-                  void save(`/accounts/${account.id}`, 'DELETE');
-                }
-              }}
-            />
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={(event) => void submit(event)} className="space-y-3">
-        {field('label', 'Account name, for you')}
-        {field('payeeName', 'Payee name, as the customer should see it')}
-        {field('upiId', 'UPI ID, such as name@bank')}
-        <div className="flex gap-2">
-          <Button type="submit" disabled={busy}>
-            {form.id ? 'Save account' : 'Add account'}
-          </Button>
-          {form.id && (
-            <Button type="button" variant="ghost" onClick={() => setForm(empty)}>
-              Cancel
-            </Button>
-          )}
-        </div>
-      </form>
-    </Section>
-  );
-}
-
-function Employees({ data, save, busy }: { data: PayPageSettings; save: Save; busy: boolean }) {
-  return (
-    <Section title="Employees" note="Each employee's link collects into the account you pick.">
-      {data.employees.length === 0 && (
-        <p className="text-sm text-muted-foreground">No employees yet.</p>
-      )}
-      <ul className="divide-y">
-        {data.employees.map((person) => (
-          <li key={person.membershipId} className="space-y-2 py-3 text-sm">
-            <label className="flex items-center justify-between gap-3">
-              <span className="font-semibold">{person.name}</span>
-              <select
-                value={person.accountId ?? ''}
-                disabled={busy}
-                onChange={(e) =>
-                  void save(`/employees/${person.membershipId}`, 'PUT', {
-                    accountId: e.target.value || null,
-                  })
-                }
-                className={`${INPUT} max-w-48`}
-              >
-                <option value="">No account</option>
-                {data.accounts.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {account.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {person.token && <CopyLink token={person.token} />}
-          </li>
-        ))}
-      </ul>
     </Section>
   );
 }

@@ -158,6 +158,25 @@ public class TaskService {
         return day(tenantId, membershipId, date == null ? today : date, today);
     }
 
+    /** What each employee had to do on a day, for whoever follows the team's progress. */
+    @Transactional(readOnly = true)
+    public List<TaskViews.MemberDay> team(UUID userId, UUID tenantId, LocalDate requested) {
+        tenantService.requirePermission(userId, tenantId, Permission.LEADS_VIEW_ALL);
+        LocalDate today = clock.today(tenantId);
+        LocalDate date = requested == null ? today : requested;
+        return memberships.findAllWithUserByTenantId(tenantId).stream()
+                .filter(TaskService::canTakeTasks)
+                .map(member -> new TaskViews.MemberDay(
+                        member.getId(),
+                        day(tenantId, member.getId(), date, today).tasks().stream()
+                                .filter(task -> task.status() != TaskStatus.CANCELLED)
+                                .map(task -> new TaskViews.Item(
+                                        task.id(), task.kind(), task.title(), task.status(),
+                                        task.overdue(), task.total(), task.done()))
+                                .toList()))
+                .toList();
+    }
+
     public TaskViews.Created create(
             UUID userId, UUID tenantId, TaskController.NewTask request) {
         requireAssign(userId, tenantId);

@@ -6,8 +6,13 @@ import com.businessos.lead.SaleTermsSource;
 import com.businessos.paypage.BillingPlan;
 import com.businessos.paypage.BillingPlanRepository;
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
@@ -42,20 +47,34 @@ public class PlanCatalogue implements SaleTermsSource {
     }
 
     SaleTerms terms(UUID tenantId, BillingPlan plan) {
-        Offering offering = plan.getServiceId() == null
-                ? null
-                : offerings.findByIdAndTenantId(plan.getServiceId(), tenantId).orElse(null);
+        List<Offering> all = offerings.findAllByTenantIdOrderByName(tenantId);
+        Map<UUID, Offering> byId = all.stream()
+                .collect(Collectors.toMap(Offering::getId, Function.identity()));
+        // The sample everyone gets comes first, then what this plan adds.
+        List<SaleTerms.Step> steps = Stream.concat(
+                        all.stream()
+                                .filter(Offering::isBeforePayment)
+                                .sorted(Comparator.comparing(Offering::getType)),
+                        plan.getServiceIds().stream()
+                                .map(byId::get)
+                                .filter(offering -> offering != null && !offering.isBeforePayment()))
+                .map(offering -> new SaleTerms.Step(
+                        offering.getName(),
+                        offering.getInstructions(),
+                        offering.getType(),
+                        offering.getPrompt(),
+                        offering.isBeforePayment()))
+                .toList();
         String planName = plan.getName() == null ? "Plan " + plan.getAmount() : plan.getName();
         return new SaleTerms(
                 plan.getId(),
                 planName,
-                offering == null ? null : offering.getName(),
+                null,
                 plan.getAmount(),
                 gstPercent(tenantId),
                 List.copyOf(plan.getCostLines()),
-                offering == null ? List.of() : List.copyOf(offering.getSteps()));
+                steps);
     }
-
     BigDecimal gstPercent(UUID tenantId) {
         return settings.findByTenantId(tenantId)
                 .map(MoneySettings::getGstPercent)

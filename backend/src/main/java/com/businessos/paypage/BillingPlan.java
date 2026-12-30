@@ -2,7 +2,11 @@ package com.businessos.paypage;
 
 import com.businessos.common.BaseEntity;
 import com.businessos.lead.SaleTerms;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.util.ArrayList;
@@ -31,8 +35,12 @@ public class BillingPlan extends BaseEntity {
     @Column(name = "button_label")
     private String buttonLabel;
 
-    @Column(name = "service_id")
-    private UUID serviceId;
+    /** The paid services, in the order they are done. */
+    @ElementCollection
+    @CollectionTable(name = "plan_service", joinColumns = @JoinColumn(name = "plan_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "service_id", nullable = false)
+    private List<UUID> serviceIds = new ArrayList<>();
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "cost_lines", nullable = false)
@@ -51,13 +59,14 @@ public class BillingPlan extends BaseEntity {
         this.buttonLabel = buttonLabel;
     }
 
-    public void sellAs(UUID service, List<SaleTerms.CostLine> lines) {
-        serviceId = service;
+    public void sellAs(List<UUID> services, List<SaleTerms.CostLine> lines) {
+        serviceIds.clear();
+        serviceIds.addAll(services);
         costLines = lines;
     }
 
-    public UUID getServiceId() {
-        return serviceId;
+    public List<UUID> getServiceIds() {
+        return serviceIds;
     }
 
     public List<SaleTerms.CostLine> getCostLines() {

@@ -20,9 +20,17 @@ public record SaleTerms(
         PERCENT
     }
 
-    /** {@code incentive} marks the line paid to the seller; {@code visible} shows it to employees. */
+    /**
+     * {@code incentive} marks the line paid to the seller, {@code adBudget} the money to spend on
+     * the client's advertising; {@code visible} shows it to employees.
+     */
     public record CostLine(
-            String name, CostKind kind, BigDecimal value, boolean visible, boolean incentive) {
+            String name,
+            CostKind kind,
+            BigDecimal value,
+            boolean visible,
+            boolean incentive,
+            boolean adBudget) {
 
         /** What this line comes to on a sale at this price. */
         public BigDecimal of(BigDecimal price) {
@@ -32,7 +40,13 @@ public record SaleTerms(
         }
     }
 
-    public record Step(String title, String details) {}
+    /** One service of the sale. Sales made before services had a type have none. */
+    public record Step(
+            String title,
+            String details,
+            ServiceType type,
+            String prompt,
+            boolean beforePayment) {}
 
     public BigDecimal incentive() {
         return costLines.stream()

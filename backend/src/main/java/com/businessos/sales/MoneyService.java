@@ -181,7 +181,7 @@ public class MoneyService {
         Map<UUID, String> names = names(tenantId);
 
         Sum totals = new Sum();
-        Map<String, Sum> byService = new LinkedHashMap<>();
+        Map<String, Sum> byPlan = new LinkedHashMap<>();
         Map<String, Sum> byEmployee = new LinkedHashMap<>();
         for (LeadPayment payment : sold) {
             SaleTerms terms = payment.getTerms();
@@ -200,15 +200,13 @@ public class MoneyService {
                 }
             }
             BigDecimal incentive = bySale.getOrDefault(payment.getId(), BigDecimal.ZERO);
-            String service = terms == null || terms.serviceName() == null
-                    ? "No service"
-                    : terms.serviceName();
+            String planName = terms == null ? "No plan" : terms.planName();
             String seller = payment.getSellerMembershipId() == null
                     ? "Owner or unassigned"
                     : names.get(payment.getSellerMembershipId());
             for (Sum sum : List.of(
                     totals,
-                    byService.computeIfAbsent(service, key -> new Sum()),
+                    byPlan.computeIfAbsent(planName, key -> new Sum()),
                     byEmployee.computeIfAbsent(seller, key -> new Sum()))) {
                 sum.add(payment.getAmount(), gst, costs, incentive);
             }
@@ -225,7 +223,7 @@ public class MoneyService {
                 taskIncentives,
                 totals.totals().profit().subtract(taskIncentives),
                 (int) sold.stream().filter(payment -> payment.getTerms() == null).count(),
-                rows(byService),
+                rows(byPlan),
                 rows(byEmployee));
     }
 

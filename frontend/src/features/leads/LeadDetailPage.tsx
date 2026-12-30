@@ -339,7 +339,7 @@ function CallForm({
                     <option value="">Choose...</option>
                     {onSale.map((option) => (
                       <option key={option.planId} value={option.planId}>
-                        {[option.serviceName, option.name].filter(Boolean).join(' - ')} ·{' '}
+                        {option.name} ·{' '}
                         {formatRupees(option.price)}
                       </option>
                     ))}

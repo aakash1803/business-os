@@ -2,6 +2,7 @@ package com.businessos.sales;
 
 import com.businessos.auth.AuthenticatedUserPrincipal;
 import com.businessos.lead.SaleTerms;
+import com.businessos.lead.ServiceType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -36,9 +37,15 @@ public class SalesController {
 
     public record GstRequest(@NotNull BigDecimal percent) {}
 
-    public record ServiceRequest(String name, @NotNull List<SaleTerms.Step> steps) {}
+    public record ServiceRequest(
+            String name,
+            @NotNull ServiceType type,
+            String prompt,
+            String instructions,
+            boolean beforePayment) {}
 
-    public record BreakdownRequest(UUID serviceId, @NotNull List<SaleTerms.CostLine> costLines) {}
+    public record BreakdownRequest(
+            @NotNull List<UUID> serviceIds, @NotNull List<SaleTerms.CostLine> costLines) {}
 
     public record RejectRequest(String reason) {}
 
@@ -66,7 +73,7 @@ public class SalesController {
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable UUID tenantId,
             @Valid @RequestBody ServiceRequest request) {
-        sales.saveService(userId(principal), tenantId, null, request.name(), request.steps());
+        sales.saveService(userId(principal), tenantId, null, request);
     }
 
     @PutMapping("/services/{serviceId}")
@@ -76,7 +83,7 @@ public class SalesController {
             @PathVariable UUID tenantId,
             @PathVariable UUID serviceId,
             @Valid @RequestBody ServiceRequest request) {
-        sales.saveService(userId(principal), tenantId, serviceId, request.name(), request.steps());
+        sales.saveService(userId(principal), tenantId, serviceId, request);
     }
 
     @DeleteMapping("/services/{serviceId}")
@@ -96,7 +103,7 @@ public class SalesController {
             @PathVariable UUID planId,
             @Valid @RequestBody BreakdownRequest request) {
         sales.saveBreakdown(
-                userId(principal), tenantId, planId, request.serviceId(), request.costLines());
+                userId(principal), tenantId, planId, request.serviceIds(), request.costLines());
     }
 
     @GetMapping("/on-sale")

@@ -8,24 +8,35 @@ export interface CostLine {
   value: number;
   visible: boolean;
   incentive: boolean;
+  adBudget: boolean;
 }
 
-export interface Step {
-  title: string;
-  details: string | null;
-}
+/** In the order the work is done. */
+export const SERVICE_TYPES = [
+  'TEXT',
+  'IMAGE',
+  'VIDEO',
+  'WEBSITE',
+  'AD_CAMPAIGN',
+  'GENERAL',
+] as const;
+
+export type ServiceType = (typeof SERVICE_TYPES)[number];
 
 export interface Service {
   id: string;
   name: string;
-  steps: Step[];
+  type: ServiceType;
+  prompt: string | null;
+  instructions: string | null;
+  beforePayment: boolean;
 }
 
 export interface SalePlan {
   id: string;
   name: string | null;
   price: number;
-  serviceId: string | null;
+  serviceIds: string[];
   costLines: CostLine[];
 }
 
@@ -38,7 +49,6 @@ export interface Setup {
 export interface OnSale {
   planId: string;
   name: string;
-  serviceName: string | null;
   price: number;
   incentive: number;
   costs: { name: string; amount: number }[];
@@ -119,7 +129,7 @@ export const deleteService = (tenantId: string, id: string) =>
 export const saveBreakdown = (
   tenantId: string,
   planId: string,
-  breakdown: { serviceId: string | null; costLines: CostLine[] },
+  breakdown: { serviceIds: string[]; costLines: CostLine[] },
 ) => send(`${base(tenantId)}/plans/${encodeURIComponent(planId)}`, 'PUT', breakdown);
 export const confirmPayment = (tenantId: string, id: string) =>
   send(`${base(tenantId)}/payments/${encodeURIComponent(id)}/confirm`, 'POST');

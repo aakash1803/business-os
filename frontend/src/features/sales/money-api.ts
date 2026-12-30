@@ -41,7 +41,7 @@ export interface Profit {
   taskIncentives: number;
   net: number;
   withoutPlan: number;
-  byService: { name: string; totals: Totals }[];
+  byPlan: { name: string; totals: Totals }[];
   byEmployee: { name: string; totals: Totals }[];
 }
 

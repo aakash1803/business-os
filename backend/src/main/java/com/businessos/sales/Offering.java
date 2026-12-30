@@ -1,16 +1,15 @@
 package com.businessos.sales;
 
 import com.businessos.common.TenantBaseEntity;
-import com.businessos.lead.SaleTerms;
+import com.businessos.lead.ServiceType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
-import java.util.List;
 import java.util.UUID;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
-/** A service the business sells, with the steps that deliver it. */
+/** One piece of work the business sells, such as writing the advert text. */
 @Entity
 @Table(name = "service")
 public class Offering extends TenantBaseEntity {
@@ -18,9 +17,20 @@ public class Offering extends TenantBaseEntity {
     @Column(name = "name", nullable = false, length = 100)
     private String name;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "steps", nullable = false)
-    private List<SaleTerms.Step> steps;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "type", nullable = false, length = 20)
+    private ServiceType type;
+
+    /** What the employee copies into an AI tool. */
+    @Column(name = "prompt", length = 4000)
+    private String prompt;
+
+    @Column(name = "instructions", length = 1000)
+    private String instructions;
+
+    /** Part of the sample every client gets, whichever plan they later buy. */
+    @Column(name = "before_payment", nullable = false)
+    private boolean beforePayment;
 
     protected Offering() {}
 
@@ -28,16 +38,36 @@ public class Offering extends TenantBaseEntity {
         setTenantId(tenantId);
     }
 
-    void change(String newName, List<SaleTerms.Step> newSteps) {
+    void change(
+            String newName,
+            ServiceType newType,
+            String newPrompt,
+            String newInstructions,
+            boolean sample) {
         name = newName;
-        steps = newSteps;
+        type = newType;
+        prompt = newPrompt;
+        instructions = newInstructions;
+        beforePayment = sample;
     }
 
     public String getName() {
         return name;
     }
 
-    public List<SaleTerms.Step> getSteps() {
-        return steps;
+    public ServiceType getType() {
+        return type;
+    }
+
+    public String getPrompt() {
+        return prompt;
+    }
+
+    public String getInstructions() {
+        return instructions;
+    }
+
+    public boolean isBeforePayment() {
+        return beforePayment;
     }
 }

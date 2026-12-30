@@ -164,9 +164,9 @@ export function OwnerDashboard({
           </Panel>
         )}
         {data?.money && (
-          <Panel title="Revenue by service">
+          <Panel title="Revenue by plan">
             <Donut
-              parts={data.money.byService.map((share) => ({
+              parts={data.money.byPlan.map((share) => ({
                 name: share.name,
                 value: share.amount,
               }))}

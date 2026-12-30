@@ -6,7 +6,7 @@ export interface Dashboard {
   today: string;
   money: {
     days: { date: string; amount: number; sales: number }[];
-    byService: { name: string; amount: number }[];
+    byPlan: { name: string; amount: number }[];
   } | null;
   leads: {
     stages: { name: string; category: string; count: number }[];

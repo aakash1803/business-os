@@ -219,34 +219,50 @@ WHERE (a.created_at AT TIME ZONE 'Asia/Kolkata')::date >= c.today - 14;
 -- Services, plans and money settings -----------------------------------------------------------
 
 CREATE TEMP TABLE svc AS
-SELECT v.n, gen_random_uuid() AS id, v.name, v.steps::jsonb AS steps
+SELECT gen_random_uuid() AS id, v.*
 FROM (VALUES
-    (1, 'Advertising', '[{"title":"Design the creative","details":"One image and two lines of text"},{"title":"Run the campaign","details":"Target the client''s city"},{"title":"Send the report","details":null}]'),
-    (2, 'Social media', '[{"title":"Collect photos","details":null},{"title":"Publish the posts","details":"Three posts a week"},{"title":"Share the monthly summary","details":null}]'),
-    (3, 'News coverage', '[{"title":"Write the story","details":"300 words"},{"title":"Publish on the portal","details":null},{"title":"Send the link to the client","details":null}]')
-) AS v(n, name, steps);
+    (1, 'Advert text', 'TEXT', true, 'Ask for the business details and card. Get the client''s approval.',
+        'Write advertisement points in {language} for this business:' || E'\n' || '{business_details}'),
+    (2, 'Advert image', 'IMAGE', true, 'Use the approved text and the client''s logo.',
+        'Design a square advertisement image with this text:' || E'\n' || '{approved_text}'),
+    (3, 'Advert video', 'VIDEO', false, 'Ten seconds, from the approved image.',
+        'Make a short advertisement video from the attached image and this text:' || E'\n' || '{approved_text}'),
+    (4, 'Website link', 'WEBSITE', false, 'Add the client''s website address.', NULL),
+    (5, 'Social media campaign', 'AD_CAMPAIGN', false, 'Run the advert with the plan''s budget and note the results.', NULL),
+    (6, 'News story', 'GENERAL', false, '300 words, then publish on the portal.', NULL)
+) AS v(n, name, type, before_payment, instructions, prompt);
 
-INSERT INTO service (id, tenant_id, name, steps, created_at, created_by, updated_at, updated_by)
-SELECT s.id, c.tenant, s.name, s.steps, now(), c.owner, now(), c.owner FROM svc s, ctx c;
+INSERT INTO service (id, tenant_id, name, type, before_payment, instructions, prompt, created_at, created_by, updated_at, updated_by)
+SELECT s.id, c.tenant, s.name, s.type, s.before_payment, s.instructions, s.prompt, now(), c.owner, now(), c.owner
+FROM svc s, ctx c;
 
 CREATE TEMP TABLE pln AS
-SELECT v.n, gen_random_uuid() AS id, v.name, v.price::numeric(12, 2) AS price, s.id AS service_id, s.name AS service_name, s.steps,
+SELECT v.n, gen_random_uuid() AS id, v.name, v.price::numeric(12, 2) AS price, v.services,
        jsonb_build_array(
-           jsonb_build_object('name', v.cost_name, 'kind', 'AMOUNT', 'value', round(v.price * 0.30), 'visible', true, 'incentive', false),
-           jsonb_build_object('name', 'Incentive', 'kind', 'PERCENT', 'value', 10, 'visible', true, 'incentive', true),
-           jsonb_build_object('name', 'Office costs', 'kind', 'PERCENT', 'value', 20, 'visible', false, 'incentive', false)) AS cost_lines
+           jsonb_build_object('name', 'Ad budget', 'kind', 'AMOUNT', 'value', round(v.price * 0.30), 'visible', true, 'incentive', false, 'adBudget', true),
+           jsonb_build_object('name', 'Incentive', 'kind', 'PERCENT', 'value', 10, 'visible', true, 'incentive', true, 'adBudget', false),
+           jsonb_build_object('name', 'Office costs', 'kind', 'PERCENT', 'value', 20, 'visible', false, 'incentive', false, 'adBudget', false)) AS cost_lines,
+       -- What a payment keeps: the sample services, then the plan's own, in order.
+       (SELECT jsonb_agg(jsonb_build_object('title', s.name, 'details', s.instructions, 'type', s.type,
+                                            'prompt', s.prompt, 'beforePayment', s.before_payment) ORDER BY s.n)
+        FROM svc s WHERE s.before_payment OR s.n = ANY (v.services)) AS steps
 FROM (VALUES
-    (1, 'Starter', 1999, 1, 'Ad spend'), (2, 'Growth', 4999, 1, 'Ad spend'),
-    (3, 'Monthly', 2999, 2, 'Boosted posts'), (4, 'Premium', 7999, 2, 'Boosted posts'),
-    (5, 'Local story', 1499, 3, 'Writer'), (6, 'City feature', 3999, 3, 'Writer')
-) AS v(n, name, price, service_n, cost_name)
-JOIN svc s ON s.n = v.service_n;
+    (1, 'Starter', 1999, ARRAY[5]),
+    (2, 'Intermediate', 4999, ARRAY[3, 5]),
+    (3, 'Business', 7999, ARRAY[3, 4, 5]),
+    (4, 'Premium', 11999, ARRAY[3, 4, 5, 6])
+) AS v(n, name, price, services);
 
-INSERT INTO billing_plan (id, tenant_id, name, amount, features, button_label, service_id, cost_lines, created_at, created_by, updated_at, updated_by)
-SELECT p.id, c.tenant, p.name, p.price, p.service_name || E'\nSupport on WhatsApp', 'Pay now', p.service_id, p.cost_lines,
+INSERT INTO billing_plan (id, tenant_id, name, amount, features, button_label, cost_lines, created_at, created_by, updated_at, updated_by)
+SELECT p.id, c.tenant, p.name, p.price, E'Advert text and image\nSupport on WhatsApp', 'Pay now', p.cost_lines,
        now() + make_interval(secs => p.n), c.owner, now(), c.owner
 FROM pln p, ctx c;
 
+INSERT INTO plan_service (plan_id, service_id, position)
+SELECT p.id, s.id, x.position - 1
+FROM pln p
+CROSS JOIN LATERAL unnest(p.services) WITH ORDINALITY AS x(n, position)
+JOIN svc s ON s.n = x.n;
 INSERT INTO money_settings (id, tenant_id, gst_percent, created_at, created_by, updated_at, updated_by)
 SELECT gen_random_uuid(), tenant, 18, now(), owner, now(), owner FROM ctx;
 
@@ -264,11 +280,11 @@ SELECT p.i, gen_random_uuid() AS id, p.lead_id, s.mid AS seller_mid, s.uid AS se
        LEAST(((c.today - d.back) + time '11:00' + make_interval(mins => (p.i * 41) % 420)) AT TIME ZONE 'Asia/Kolkata',
              now() - make_interval(mins => p.i)) AS at,
        CASE WHEN p.i <= 3 THEN 'REPORTED' WHEN p.i IN (12, 13) THEN 'REJECTED' ELSE 'CONFIRMED' END AS status,
-       jsonb_build_object('planId', pl.id, 'planName', pl.name, 'serviceName', pl.service_name, 'price', pl.price,
+       jsonb_build_object('planId', pl.id, 'planName', pl.name, 'price', pl.price,
                           'gstPercent', 18, 'costLines', pl.cost_lines, 'steps', pl.steps) AS terms
 FROM person p
 JOIN staff s ON s.n = p.caller_n
-JOIN pln pl ON pl.n = 1 + (p.i * 5) % 6
+JOIN pln pl ON pl.n = 1 + (p.i * 7) % 4
 CROSS JOIN ctx c
 CROSS JOIN LATERAL (SELECT CASE WHEN p.i <= 3 THEN 0 ELSE floor(60 * power((p.i - 1) / 125.0, 1.4))::int END AS back) d
 WHERE p.i <= 125;
@@ -346,7 +362,7 @@ SELECT v.* FROM (VALUES
 ) AS v(job_no, step_no, staff_n, state);
 
 INSERT INTO job (id, tenant_id, payment_id, title, actual_costs, created_at, created_by, updated_at, updated_by)
-SELECT gen_random_uuid(), c.tenant, x.id, (x.terms ->> 'serviceName') || ' - ' || (x.terms ->> 'planName'), '{}', x.at, c.owner, x.at, c.owner
+SELECT gen_random_uuid(), c.tenant, x.id, x.terms ->> 'planName', '{}', x.at, c.owner, x.at, c.owner
 FROM sale x, ctx c WHERE x.i BETWEEN 4 AND 11;
 
 INSERT INTO job_step (id, tenant_id, job_id, position, title, details, created_at, created_by, updated_at, updated_by)

@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { PageHero } from '@/components/layout/PageHero';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Tabs } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import { formatRupees } from '@/features/leads/revenue-api';
@@ -17,7 +18,10 @@ import {
   type PayPageSettings,
   type Plan,
 } from '@/features/paypage/paypage-api';
+import { GstSetting, PlanBreakdown } from '@/features/sales/PlanBreakdown';
+import { salesKeys } from '@/features/sales/sales-api';
 import { getErrorMessage } from '@/lib/errors';
+import { featureFlags } from '@/lib/features';
 
 const INPUT = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 
@@ -116,7 +120,11 @@ function OwnerBilling({ tenantId, userSub }: { tenantId: string; userSub: string
 
   const change = useMutation({
     mutationFn: (args: Parameters<Save>) => savePayPage(tenantId, ...args),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: payKeys.all(userSub, tenantId) }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: payKeys.all(userSub, tenantId) }),
+        queryClient.invalidateQueries({ queryKey: salesKeys.all(userSub, tenantId) }),
+      ]),
   });
   const save: Save = (...args) =>
     change.mutateAsync(args).then(
@@ -137,7 +145,13 @@ function OwnerBilling({ tenantId, userSub }: { tenantId: string; userSub: string
       )}
       {data && (
         <>
-          <Plans plans={data.plans} save={save} busy={change.isPending} />
+          <Plans
+            tenantId={tenantId}
+            userSub={userSub}
+            plans={data.plans}
+            save={save}
+            busy={change.isPending}
+          />
           <div className="grid items-start gap-6 xl:grid-cols-2">
             <Accounts accounts={data.accounts} save={save} busy={change.isPending} />
             <Employees data={data} save={save} busy={change.isPending} />
@@ -190,61 +204,96 @@ function RowActions({ onEdit, onRemove }: { onEdit: () => void; onRemove: () => 
   );
 }
 
-function Plans({ plans, save, busy }: { plans: Plan[]; save: Save; busy: boolean }) {
-  const empty = { id: '', name: '', amount: '', features: '', buttonLabel: '' };
-  const [form, setForm] = useState(empty);
+const NEW_PLAN = 'new';
+
+/** One tab per plan: what the customer sees, then what it delivers and costs. */
+function Plans({
+  tenantId,
+  userSub,
+  plans,
+  save,
+  busy,
+}: {
+  tenantId: string;
+  userSub: string | undefined;
+  plans: Plan[];
+  save: Save;
+  busy: boolean;
+}) {
+  const [selected, setSelected] = useState<string | null>(null);
+  // A new key after adding a plan empties the form.
+  const [added, setAdded] = useState(0);
+  const current = selected ?? plans[0]?.id ?? NEW_PLAN;
+  const plan = plans.find((candidate) => candidate.id === current) ?? null;
+
+  return (
+    <div className="space-y-4">
+      {featureFlags.leads && <GstSetting tenantId={tenantId} userSub={userSub} />}
+      <Tabs
+        label="Plans"
+        selected={plan?.id ?? NEW_PLAN}
+        onSelect={setSelected}
+        tabs={[
+          ...plans.map((each) => ({
+            id: each.id,
+            label: [each.name, formatRupees(each.amount)].filter(Boolean).join(' · '),
+          })),
+          { id: NEW_PLAN, label: '+ Add plan' },
+        ]}
+      />
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <PlanForm
+          key={plan?.id ?? `${NEW_PLAN}-${added}`}
+          plan={plan}
+          save={save}
+          busy={busy}
+          onAdded={() => setAdded((count) => count + 1)}
+          onRemoved={() => setSelected(null)}
+        />
+        {plan && featureFlags.leads && (
+          <PlanBreakdown key={plan.id} tenantId={tenantId} userSub={userSub} planId={plan.id} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PlanForm({
+  plan,
+  save,
+  busy,
+  onAdded,
+  onRemoved,
+}: {
+  plan: Plan | null;
+  save: Save;
+  busy: boolean;
+  onAdded: () => void;
+  onRemoved: () => void;
+}) {
+  const [form, setForm] = useState({
+    name: plan?.name ?? '',
+    amount: plan ? String(plan.amount) : '',
+    features: plan?.features.join('\n') ?? '',
+    buttonLabel: plan?.buttonLabel ?? '',
+  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const saved = await save(
-      form.id ? `/plans/${form.id}` : '/plans',
-      form.id ? 'PUT' : 'POST',
-      {
-        name: form.name,
-        amount: Number(form.amount),
-        features: form.features.split('\n').filter((line) => line.trim()),
-        buttonLabel: form.buttonLabel,
-      },
-    );
-    if (saved) {
-      setForm(empty);
+    const saved = await save(plan ? `/plans/${plan.id}` : '/plans', plan ? 'PUT' : 'POST', {
+      name: form.name,
+      amount: Number(form.amount),
+      features: form.features.split('\n').filter((line) => line.trim()),
+      buttonLabel: form.buttonLabel,
+    });
+    if (saved && !plan) {
+      onAdded();
     }
   }
 
   return (
-    <Section title="Plans" note="Every employee's link shows these plans.">
-      <ul className="divide-y">
-        {plans.map((plan) => (
-          <li key={plan.id} className="flex items-center justify-between gap-3 py-3">
-            <span className="min-w-0 text-sm">
-              <span className="block font-semibold">
-                {formatRupees(plan.amount)}
-                {plan.name && ` · ${plan.name}`}
-              </span>
-              <span className="block truncate text-muted-foreground">
-                {plan.features.join(' · ')}
-              </span>
-            </span>
-            <RowActions
-              onEdit={() =>
-                setForm({
-                  id: plan.id,
-                  name: plan.name ?? '',
-                  amount: String(plan.amount),
-                  features: plan.features.join('\n'),
-                  buttonLabel: plan.buttonLabel ?? '',
-                })
-              }
-              onRemove={() => {
-                if (window.confirm('Remove this plan from every link?')) {
-                  void save(`/plans/${plan.id}`, 'DELETE');
-                }
-              }}
-            />
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={(event) => void submit(event)} className="grid gap-3 sm:grid-cols-3">
+    <Section title="Plan" note="Every employee's link shows these plans.">
+      <form onSubmit={(event) => void submit(event)} className="space-y-3">
         <input
           aria-label="Plan name"
           placeholder="Plan name (optional)"
@@ -278,15 +327,28 @@ function Plans({ plans, save, busy }: { plans: Plan[]; save: Save; busy: boolean
           rows={4}
           value={form.features}
           onChange={(e) => setForm({ ...form, features: e.target.value })}
-          className={`${INPUT} sm:col-span-3`}
+          className={INPUT}
         />
-        <div className="flex gap-2 sm:col-span-3">
+        <div className="flex gap-2">
           <Button type="submit" disabled={busy}>
-            {form.id ? 'Save plan' : 'Add plan'}
+            {plan ? 'Save plan' : 'Add plan'}
           </Button>
-          {form.id && (
-            <Button type="button" variant="ghost" onClick={() => setForm(empty)}>
-              Cancel
+          {plan && (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm('Remove this plan from every link?')) {
+                  void save(`/plans/${plan.id}`, 'DELETE').then((removed) => {
+                    if (removed) {
+                      onRemoved();
+                    }
+                  });
+                }
+              }}
+            >
+              Remove plan
             </Button>
           )}
         </div>
@@ -294,7 +356,6 @@ function Plans({ plans, save, busy }: { plans: Plan[]; save: Save; busy: boolean
     </Section>
   );
 }
-
 function Accounts({ accounts, save, busy }: { accounts: Account[]; save: Save; busy: boolean }) {
   const empty = { id: '', label: '', payeeName: '', upiId: '' };
   const [form, setForm] = useState(empty);

@@ -82,7 +82,7 @@ function Report({ data }: { data: Profit }) {
           {data.withoutPlan} payment(s) had no plan, so no GST or cost is counted for them.
         </p>
       )}
-      <Breakdown title="By service" rows={data.byService} />
+      <Breakdown title="By plan" rows={data.byPlan} />
       <Breakdown title="By employee" rows={data.byEmployee} />
     </>
   );
@@ -99,7 +99,7 @@ function Figure({ label, amount }: { label: string; amount: number }) {
   );
 }
 
-function Breakdown({ title, rows }: { title: string; rows: Profit['byService'] }) {
+function Breakdown({ title, rows }: { title: string; rows: Profit['byPlan'] }) {
   if (rows.length === 0) {
     return null;
   }

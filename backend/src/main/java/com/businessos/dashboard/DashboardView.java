@@ -15,7 +15,7 @@ public record DashboardView(
         List<Activity> recent) {
 
     /** Confirmed payments: the last 30 days and the 30 before them, one entry a day. */
-    public record Money(List<Day> days, List<Share> byService) {}
+    public record Money(List<Day> days, List<Share> byPlan) {}
 
     public record Day(LocalDate date, BigDecimal amount, int sales) {}
 

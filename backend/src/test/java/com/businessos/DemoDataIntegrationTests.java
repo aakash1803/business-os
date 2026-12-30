@@ -84,8 +84,9 @@ class DemoDataIntegrationTests {
 
         // Every screen can read what the script wrote.
         assertThat(sales.payments(owner, tenant).waiting()).hasSize(3);
-        assertThat(sales.setup(owner, tenant).plans()).hasSize(6);
-        assertThat(sales.onSale(owner, tenant)).hasSize(6);
+        assertThat(sales.setup(owner, tenant).services()).hasSize(6);
+        assertThat(sales.setup(owner, tenant).plans()).hasSize(4);
+        assertThat(sales.onSale(owner, tenant)).hasSize(4);
         assertThat(jobs.jobs(owner, tenant)).hasSize(8);
         assertThat(money.owed(owner, tenant).approvals()).isNotEmpty();
         assertThat(money.owed(owner, tenant).due()).isNotEmpty();
@@ -93,7 +94,7 @@ class DemoDataIntegrationTests {
         assertThat(progress.team(owner, tenant, null).employees()).hasSize(12);
         var board = dashboard.view(owner, tenant);
         assertThat(board.calls().size()).isGreaterThan(60);
-        assertThat(board.money().byService()).hasSize(3);
+        assertThat(board.money().byPlan()).hasSize(4);
         assertThat(board.recent()).isNotEmpty();
         UUID ravi = jdbc.queryForObject(
                 "SELECT user_id FROM tenant_membership m JOIN app_user u ON u.id = m.user_id"

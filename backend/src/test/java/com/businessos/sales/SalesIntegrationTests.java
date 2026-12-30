@@ -8,6 +8,7 @@ import com.businessos.common.ConflictException;
 import com.businessos.lead.LeadService;
 import com.businessos.lead.RecordPaymentRequest;
 import com.businessos.lead.SaleTerms;
+import com.businessos.lead.ServiceType;
 import com.businessos.paypage.PayPageService;
 import com.businessos.paypage.PlanRequest;
 import com.businessos.task.IncentiveState;
@@ -54,17 +55,22 @@ class SalesIntegrationTests {
     @Test
     void aThousandRupeeSaleRunsFromPaymentToDeliveredResult() {
         Business b = business();
-        sales.saveService(b.owner, b.tenant, null, "Advertising", List.of(
-                new SaleTerms.Step("Make the advert", "One image"),
-                new SaleTerms.Step("Run the advert", null)));
-        UUID service = sales.setup(b.owner, b.tenant).services().get(0).id();
+        sales.saveService(b.owner, b.tenant, null, service("Make the advert", ServiceType.IMAGE));
+        sales.saveService(b.owner, b.tenant, null, service("Run the advert", ServiceType.AD_CAMPAIGN));
+        List<UUID> services = sales.setup(b.owner, b.tenant).services().stream()
+                .map(SalesViews.Service::id)
+                .toList();
         payPage.savePlan(b.owner, b.tenant, null,
                 new PlanRequest("Starter", new BigDecimal("1000"), List.of(), null));
         UUID plan = sales.setup(b.owner, b.tenant).plans().get(0).id();
-        sales.saveBreakdown(b.owner, b.tenant, plan, service, List.of(
+        sales.saveBreakdown(b.owner, b.tenant, plan, services, List.of(
                 line("Google Ads", "300", true, false),
                 line("Incentive", "10", false, true),
                 line("Other", "200", false, false)));
+
+        // A service in a plan cannot be deleted from under it.
+        assertThatThrownBy(() -> sales.deleteService(b.owner, b.tenant, services.get(0)))
+                .isInstanceOf(ConflictException.class);
 
         var offered = sales.onSale(b.employee, b.tenant).get(0);
         assertThat(offered.incentive()).isEqualByComparingTo("100");
@@ -139,9 +145,9 @@ class SalesIntegrationTests {
         entityManager.flush();
         var board = dashboard.view(b.owner, b.tenant);
         assertThat(board.money().days()).hasSize(60);
-        assertThat(board.money().byService())
+        assertThat(board.money().byPlan())
                 .singleElement()
-                .satisfies(share -> assertThat(share.name()).isEqualTo("Advertising"));
+                .satisfies(share -> assertThat(share.name()).isEqualTo("Starter"));
         assertThat(board.leads().added()).isEqualTo(1);
         assertThat(board.leads().stages()).isNotEmpty();
         assertThat(board.recent()).isNotEmpty();
@@ -184,7 +190,44 @@ class SalesIntegrationTests {
                 incentive ? SaleTerms.CostKind.PERCENT : SaleTerms.CostKind.AMOUNT,
                 new BigDecimal(value),
                 visible,
-                incentive);
+                incentive,
+                false);
+    }
+
+    private static SalesController.ServiceRequest service(String name, ServiceType type) {
+        return new SalesController.ServiceRequest(name, type, null, "Instructions", false);
+    }
+
+    @Test
+    void everyPlanStartsWithTheSampleServices() {
+        Business b = business();
+        sales.saveService(b.owner, b.tenant, null, new SalesController.ServiceRequest(
+                "Picture", ServiceType.IMAGE, "Draw {approved_text}", null, true));
+        sales.saveService(b.owner, b.tenant, null, new SalesController.ServiceRequest(
+                "Words", ServiceType.TEXT, "Write for {business_details}", null, true));
+        sales.saveService(b.owner, b.tenant, null, service("Clip", ServiceType.VIDEO));
+        var services = sales.setup(b.owner, b.tenant).services();
+        UUID clip = services.stream().filter(s -> !s.beforePayment()).findFirst().orElseThrow().id();
+        UUID words = services.stream().filter(s -> s.name().equals("Words")).findFirst()
+                .orElseThrow().id();
+        payPage.savePlan(b.owner, b.tenant, null,
+                new PlanRequest("Full", new BigDecimal("2000"), List.of(), null));
+        UUID plan = sales.setup(b.owner, b.tenant).plans().get(0).id();
+
+        assertThatThrownBy(() -> sales.saveBreakdown(
+                b.owner, b.tenant, plan, List.of(words), List.of()))
+                .isInstanceOf(BadRequestException.class);
+        sales.saveBreakdown(b.owner, b.tenant, plan, List.of(clip), List.of());
+        leadService.recordPayment(
+                b.employee, b.tenant, callingLead(b, "9876500012"),
+                new RecordPaymentRequest(null, plan, null));
+        sales.confirm(b.owner, b.tenant,
+                sales.payments(b.owner, b.tenant).waiting().get(0).id());
+        entityManager.flush();
+
+        assertThat(jobs.jobs(b.owner, b.tenant).get(0).steps())
+                .extracting(SalesViews.Step::title)
+                .containsExactly("Words", "Picture", "Clip");
     }
 
     private UUID callingLead(Business b, String number) {

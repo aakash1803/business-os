@@ -2,6 +2,7 @@ package com.businessos.sales;
 
 import com.businessos.lead.PaymentStatus;
 import com.businessos.lead.SaleTerms;
+import com.businessos.lead.ServiceType;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -16,20 +17,25 @@ public final class SalesViews {
     /** Everything the owner sets. */
     public record Setup(BigDecimal gstPercent, List<Service> services, List<Plan> plans) {}
 
-    public record Service(UUID id, String name, List<SaleTerms.Step> steps) {}
+    public record Service(
+            UUID id,
+            String name,
+            ServiceType type,
+            String prompt,
+            String instructions,
+            boolean beforePayment) {}
 
     public record Plan(
             UUID id,
             String name,
             BigDecimal price,
-            UUID serviceId,
+            List<UUID> serviceIds,
             List<SaleTerms.CostLine> costLines) {}
 
     /** A plan as a seller sees it: no hidden costs and no profit. */
     public record OnSale(
             UUID planId,
             String name,
-            String serviceName,
             BigDecimal price,
             BigDecimal incentive,
             List<Line> costs) {}

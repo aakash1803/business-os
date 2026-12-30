@@ -53,6 +53,6 @@ public final class MoneyViews {
             BigDecimal taskIncentives,
             BigDecimal net,
             int withoutPlan,
-            List<Row> byService,
+            List<Row> byPlan,
             List<Row> byEmployee) {}
 }

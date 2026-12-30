@@ -11,6 +11,7 @@ import com.businessos.lead.LeadRepository;
 import com.businessos.lead.LeadService;
 import com.businessos.lead.PaymentStatus;
 import com.businessos.lead.SaleTerms;
+import com.businessos.lead.ServiceType;
 import com.businessos.paypage.BillingPlan;
 import com.businessos.paypage.BillingPlanRepository;
 import com.businessos.tenant.TenantMembership;
@@ -22,6 +23,7 @@ import com.businessos.tenant.TenantStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -89,12 +91,17 @@ public class SalesService {
                 catalogue.gstPercent(tenantId),
                 offerings.findAllByTenantIdOrderByName(tenantId).stream()
                         .map(offering -> new SalesViews.Service(
-                                offering.getId(), offering.getName(), offering.getSteps()))
+                                offering.getId(),
+                                offering.getName(),
+                                offering.getType(),
+                                offering.getPrompt(),
+                                offering.getInstructions(),
+                                offering.isBeforePayment()))
                         .toList(),
                 plans.findAllByTenantIdOrderByCreatedAt(tenantId).stream()
                         .map(plan -> new SalesViews.Plan(
                                 plan.getId(), plan.getName(), plan.getAmount(),
-                                plan.getServiceId(), plan.getCostLines()))
+                                List.copyOf(plan.getServiceIds()), plan.getCostLines()))
                         .toList());
     }
 
@@ -113,55 +120,74 @@ public class SalesService {
 
     /** {@code serviceId} is null for a new service. */
     public void saveService(
-            UUID userId, UUID tenantId, UUID serviceId, String name, List<SaleTerms.Step> wanted) {
+            UUID userId, UUID tenantId, UUID serviceId, SalesController.ServiceRequest wanted) {
         requireOwner(userId, tenantId);
         lock(tenantId);
-        String clean = requireText(name, 100, "a name");
+        String name = requireText(wanted.name(), 100, "a name");
         boolean taken = offerings.findAllByTenantIdOrderByName(tenantId).stream()
                 .anyMatch(other -> !other.getId().equals(serviceId)
-                        && other.getName().equalsIgnoreCase(clean));
+                        && other.getName().equalsIgnoreCase(name));
         if (taken) {
             throw new ConflictException("There is already a service with this name");
         }
-        if (wanted.size() > 15) {
-            throw new BadRequestException("Use at most 15 steps");
+        if (wanted.beforePayment() && wanted.type() == ServiceType.AD_CAMPAIGN) {
+            throw new BadRequestException("An ad campaign can only run after payment");
+        }
+        // Every plan already gets a sample service, so none of them may list it as well.
+        if (serviceId != null && wanted.beforePayment()
+                && plans.existsByTenantIdAndServiceIdsContaining(tenantId, serviceId)) {
+            throw new ConflictException("Remove this service from its plans first");
         }
         Offering offering = serviceId == null ? new Offering(tenantId) : offering(tenantId, serviceId);
         offering.change(
-                clean,
-                wanted.stream()
-                        .map(step -> new SaleTerms.Step(
-                                requireText(step.title(), 100, "a title for each step"),
-                                step.details() == null || step.details().isBlank()
-                                        ? null
-                                        : requireText(step.details(), 1000, "step details")))
-                        .toList());
+                name,
+                wanted.type(),
+                optionalText(wanted.prompt(), 4000, "a prompt"),
+                optionalText(wanted.instructions(), 1000, "instructions"),
+                wanted.beforePayment());
         offerings.save(offering);
     }
 
-    /** Sales already made keep their own copy of the steps. */
+    /** Sales already made keep their own copy of what they bought. */
     public void deleteService(UUID userId, UUID tenantId, UUID serviceId) {
         requireOwner(userId, tenantId);
-        offerings.delete(offering(tenantId, serviceId));
+        lock(tenantId);
+        Offering offering = offering(tenantId, serviceId);
+        if (plans.existsByTenantIdAndServiceIdsContaining(tenantId, serviceId)) {
+            throw new ConflictException("Remove this service from its plans first");
+        }
+        offerings.delete(offering);
     }
 
-    /** Which service a plan sells, and where its price goes. */
+    /** What a plan delivers after payment, and where its price goes. */
     public void saveBreakdown(
-            UUID userId, UUID tenantId, UUID planId, UUID serviceId, List<SaleTerms.CostLine> lines) {
+            UUID userId,
+            UUID tenantId,
+            UUID planId,
+            List<UUID> serviceIds,
+            List<SaleTerms.CostLine> lines) {
         requireOwner(userId, tenantId);
         lock(tenantId);
         BillingPlan plan = plans.findByIdAndTenantId(planId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Plan not found"));
-        if (serviceId != null) {
-            offering(tenantId, serviceId);
+        if (serviceIds.size() > 15 || new HashSet<>(serviceIds).size() != serviceIds.size()) {
+            throw new BadRequestException("Choose up to 15 different services");
+        }
+        for (UUID serviceId : serviceIds) {
+            if (offering(tenantId, serviceId).isBeforePayment()) {
+                throw new BadRequestException("Services done before payment are in every plan");
+            }
         }
         if (lines.size() > 10) {
             throw new BadRequestException("Use at most 10 cost lines");
         }
-        if (lines.stream().filter(SaleTerms.CostLine::incentive).count() > 1) {
-            throw new BadRequestException("Only one line can be the incentive");
+        if (lines.stream().filter(SaleTerms.CostLine::incentive).count() > 1
+                || lines.stream().filter(SaleTerms.CostLine::adBudget).count() > 1
+                || lines.stream().anyMatch(line -> line.incentive() && line.adBudget())) {
+            throw new BadRequestException(
+                    "Mark one line as the incentive and a different one as the ad budget");
         }
-        plan.sellAs(serviceId, lines.stream()
+        plan.sellAs(serviceIds, lines.stream()
                 .map(line -> {
                     BigDecimal value = line.value();
                     if (line.kind() == null || value == null || value.signum() < 0
@@ -176,11 +202,11 @@ public class SalesService {
                             value,
                             // The seller always sees what they earn.
                             line.visible() || line.incentive(),
-                            line.incentive());
+                            line.incentive(),
+                            line.adBudget());
                 })
                 .toList());
     }
-
     /** What a seller can choose from. */
     @Transactional(readOnly = true)
     public List<SalesViews.OnSale> onSale(UUID userId, UUID tenantId) {
@@ -191,7 +217,6 @@ public class SalesService {
                     return new SalesViews.OnSale(
                             terms.planId(),
                             terms.planName(),
-                            terms.serviceName(),
                             terms.price(),
                             terms.incentive(),
                             visibleCosts(terms));
@@ -242,14 +267,10 @@ public class SalesService {
                     tenantId, payment.getSellerMembershipId(), paymentId, earned,
                     payment.getPaidOn()));
         }
-        String title = terms.serviceName() == null
-                ? terms.planName()
-                : terms.serviceName() + " - " + terms.planName();
-        Job job = jobs.save(new Job(
-                tenantId, paymentId, title.length() > 200 ? title.substring(0, 200) : title));
+        Job job = jobs.save(new Job(tenantId, paymentId, terms.planName()));
         // A plan with no steps still has to be delivered.
         List<SaleTerms.Step> wanted = terms.steps().isEmpty()
-                ? List.of(new SaleTerms.Step("Deliver to the client", null))
+                ? List.of(new SaleTerms.Step("Deliver to the client", null, null, null, false))
                 : terms.steps();
         for (int i = 0; i < wanted.size(); i++) {
             steps.save(new JobStep(
@@ -315,6 +336,10 @@ public class SalesService {
     private Offering offering(UUID tenantId, UUID serviceId) {
         return offerings.findByIdAndTenantId(serviceId, tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Service not found"));
+    }
+
+    private static String optionalText(String text, int max, String what) {
+        return text == null || text.isBlank() ? null : requireText(text, max, what);
     }
 
     private static String requireText(String text, int max, String what) {

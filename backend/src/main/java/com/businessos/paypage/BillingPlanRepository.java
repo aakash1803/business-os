@@ -10,4 +10,6 @@ public interface BillingPlanRepository extends JpaRepository<BillingPlan, UUID> 
     List<BillingPlan> findAllByTenantIdOrderByCreatedAt(UUID tenantId);
 
     Optional<BillingPlan> findByIdAndTenantId(UUID id, UUID tenantId);
+
+    boolean existsByTenantIdAndServiceIdsContaining(UUID tenantId, UUID serviceId);
 }

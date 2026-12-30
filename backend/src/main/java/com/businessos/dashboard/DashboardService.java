@@ -95,18 +95,16 @@ public class DashboardService {
                 })
                 .toList();
         LocalDate current = today.minusDays(PERIOD - 1);
-        Map<String, BigDecimal> services = new LinkedHashMap<>();
+        Map<String, BigDecimal> plans = new LinkedHashMap<>();
         for (LeadPayment payment : confirmed) {
             if (!payment.getPaidOn().isBefore(current)) {
-                String name = payment.getTerms() == null || payment.getTerms().serviceName() == null
-                        ? "No service"
-                        : payment.getTerms().serviceName();
-                services.merge(name, payment.getAmount(), BigDecimal::add);
+                String name = payment.getTerms() == null ? "No plan" : payment.getTerms().planName();
+                plans.merge(name, payment.getAmount(), BigDecimal::add);
             }
         }
         return new DashboardView.Money(
                 days,
-                services.entrySet()
+                plans.entrySet()
                         .stream()
                         .map(entry -> new DashboardView.Share(entry.getKey(), entry.getValue()))
                         .sorted(Comparator.comparing(DashboardView.Share::amount).reversed())

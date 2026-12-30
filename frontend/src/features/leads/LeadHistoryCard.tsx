@@ -75,6 +75,11 @@ function describe(entry: LeadHistory['history'][number]): string {
     }
     case 'PAYMENT':
       return `Client paid ${formatRupees(entry.amount ?? 0)}`;
+    case 'NOTE':
+      return 'Note';
+    case 'ACTION':
+      // The action's name is the text shown under this line.
+      return 'Action';
     case 'NEEDS_REVIEW':
       return 'Sent to the owner after repeated unanswered calls';
     case 'ASSIGNED':

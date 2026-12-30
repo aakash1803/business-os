@@ -1,0 +1,42 @@
+package com.businessos.task;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/** What the task screens show. */
+public final class TaskViews {
+
+    private TaskViews() {}
+
+    public record Template(
+            UUID id,
+            String title,
+            WorkKind kind,
+            List<TaskSpec.Field> fields,
+            List<TaskSpec.Action> actions) {}
+
+    public record Employee(UUID membershipId, String name) {}
+
+    public record Day(LocalDate date, LocalDate today, List<View> tasks) {}
+
+    /** {@code total} and {@code done} count the numbers of a calling task. */
+    public record View(
+            UUID id,
+            WorkKind kind,
+            String title,
+            String details,
+            List<TaskSpec.FieldValue> fields,
+            List<TaskSpec.Action> actions,
+            LocalDate date,
+            TaskStatus status,
+            boolean overdue,
+            int total,
+            int done,
+            List<Event> history) {}
+
+    public record Event(TaskEventType type, String text, String by, Instant at) {}
+
+    public record Created(UUID taskId, int added, int skipped) {}
+}

@@ -3,6 +3,7 @@ package com.businessos.lead;
 import com.businessos.tenant.Permission;
 import org.springframework.security.access.AccessDeniedException;
 import java.util.function.Function;
+import java.util.Collection;
 import java.util.Comparator;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -101,27 +102,11 @@ public class LeadService {
     @Transactional
     public ImportLeadsResponse importNumbers(UUID userId, UUID tenantId, String numbers) {
         tenantService.requirePermission(userId, tenantId, Permission.LEADS_MANAGE);
-        List<String> entries = numbers.lines()
-                .flatMap(line -> java.util.Arrays.stream(line.split("[,;\\t]")))
-                .map(String::trim)
-                .filter(entry -> !entry.isEmpty())
-                .toList();
-        if (entries.size() > MAX_NUMBERS_PER_UPLOAD) {
-            throw new BadRequestException(
-                    "Upload at most " + MAX_NUMBERS_PER_UPLOAD + " numbers at a time");
-        }
-
-        Set<String> phones = new LinkedHashSet<>();
-        List<String> invalid = new ArrayList<>();
-        int repeated = 0;
-        for (String entry : entries) {
-            var phone = PhoneNumbers.normalize(entry);
-            if (phone.isEmpty()) {
-                invalid.add(entry);
-            } else if (!phones.add(phone.get())) {
-                repeated++;
-            }
-        }
+        Pasted pasted = parse(numbers);
+        List<String> entries = pasted.entries();
+        Set<String> phones = pasted.phones();
+        List<String> invalid = pasted.invalid();
+        int repeated = pasted.repeated();
 
         // One upload at a time for a business, so two cannot add the same number.
         tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE)
@@ -137,6 +122,129 @@ public class LeadService {
                 tenantId, entries.size(), phones.size(), duplicate, invalid.size()));
         return new ImportLeadsResponse(
                 phones.size(), duplicate, invalid.size(), invalid.stream().limit(20).toList());
+    }
+
+    /** How many numbers a calling task got, and how many were left out. */
+    public record Added(int added, int skipped) {}
+
+    /** Numbers on a calling task that still count, and how many have a result. */
+    public record Progress(int total, int done) {}
+
+    /**
+     * Puts leads on a calling task: the pasted numbers first, then the oldest from the pool. The
+     * caller has already checked that the user may assign tasks.
+     */
+    @Transactional
+    public Added putOnTask(
+            UUID tenantId,
+            UUID membershipId,
+            LocalDate date,
+            UUID taskId,
+            int fromPool,
+            String numbers) {
+        dailyLists.lock(tenantId);
+        int added = 0;
+        int skipped = 0;
+        Pasted pasted = parse(numbers == null ? "" : numbers);
+        skipped += pasted.invalid().size() + pasted.repeated();
+        if (!pasted.phones().isEmpty()) {
+            Set<String> unknown = new LinkedHashSet<>(pasted.phones());
+            leadRepository.findExistingPhones(tenantId, unknown).forEach(unknown::remove);
+            addLeads(tenantId, unknown, LeadSource.OWNER_UPLOAD);
+            for (String phone : pasted.phones()) {
+                Lead lead = leadRepository.findByTenantIdAndPhone(tenantId, phone).orElseThrow();
+                if (lead.getStatus().isOpen()
+                        && dailyLists.putOnList(tenantId, lead, membershipId, date, taskId)) {
+                    added++;
+                } else {
+                    skipped++;
+                }
+            }
+        }
+        if (fromPool > 0) {
+            leadRepository.flush();
+            for (Lead lead : leadRepository.findPool(tenantId, date, PageRequest.of(0, fromPool))) {
+                if (dailyLists.putOnList(tenantId, lead, membershipId, date, taskId)) {
+                    added++;
+                }
+            }
+        }
+        return new Added(added, skipped);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, Progress> taskProgress(Collection<UUID> taskIds) {
+        if (taskIds.isEmpty()) {
+            return Map.of();
+        }
+        return taskRepository.findAllByTaskIdIn(taskIds).stream()
+                .filter(task -> task.getState() != TaskState.MOVED)
+                .collect(Collectors.groupingBy(
+                        LeadTask::getTaskId,
+                        Collectors.collectingAndThen(
+                                Collectors.toList(),
+                                rows -> new Progress(
+                                        rows.size(),
+                                        (int) rows.stream()
+                                                .filter(row -> row.getState() == TaskState.DONE)
+                                                .count()))));
+    }
+
+    @Transactional
+    public void releaseTask(UUID tenantId, UUID taskId) {
+        dailyLists.lock(tenantId);
+        dailyLists.releaseTask(tenantId, taskId);
+    }
+
+    @Transactional
+    public void addNote(UUID userId, UUID tenantId, UUID leadId, String text) {
+        log(userId, tenantId, leadId, LeadActivityType.NOTE, text, 2000);
+    }
+
+    /** Keeps a record that an action, such as sending the plan, was used on a lead. */
+    @Transactional
+    public void logAction(UUID userId, UUID tenantId, UUID leadId, String name) {
+        log(userId, tenantId, leadId, LeadActivityType.ACTION, name, 100);
+    }
+
+    private void log(
+            UUID userId, UUID tenantId, UUID leadId, LeadActivityType type, String text, int max) {
+        Lead lead = requireWorkable(userId, tenantId, leadId);
+        String clean = text == null ? "" : text.strip();
+        if (clean.isEmpty() || clean.length() > max) {
+            throw new BadRequestException("Enter up to " + max + " characters");
+        }
+        LeadActivity activity = new LeadActivity(tenantId, lead.getId(), type, null);
+        activity.describe(clean);
+        activityRepository.save(activity);
+    }
+
+    private record Pasted(
+            List<String> entries, Set<String> phones, List<String> invalid, int repeated) {}
+
+    /** Numbers as pasted, separated by new lines, commas or semicolons. */
+    private static Pasted parse(String numbers) {
+        List<String> entries = numbers.lines()
+                .flatMap(line -> java.util.Arrays.stream(line.split("[,;\\t]")))
+                .map(String::trim)
+                .filter(entry -> !entry.isEmpty())
+                .toList();
+        if (entries.size() > MAX_NUMBERS_PER_UPLOAD) {
+            throw new BadRequestException(
+                    "Upload at most " + MAX_NUMBERS_PER_UPLOAD + " numbers at a time");
+        }
+        Set<String> phones = new LinkedHashSet<>();
+        List<String> invalid = new ArrayList<>();
+        int repeated = 0;
+        for (String entry : entries) {
+            var phone = PhoneNumbers.normalize(entry);
+            if (phone.isEmpty()) {
+                invalid.add(entry);
+            } else if (!phones.add(phone.get())) {
+                repeated++;
+            }
+        }
+        return new Pasted(entries, phones, invalid, repeated);
     }
 
     @Transactional(readOnly = true)
@@ -379,6 +487,22 @@ public class LeadService {
                 .findAllById(tasks.stream().map(LeadTask::getLeadId).toList())
                 .stream()
                 .collect(Collectors.toMap(Lead::getId, Function.identity()));
+        Map<UUID, LeadActivity> lastCall = new HashMap<>();
+        Map<UUID, String> lastNote = new HashMap<>();
+        if (!leads.isEmpty()) {
+            // Oldest first, so the latest wins.
+            for (LeadActivity activity :
+                    activityRepository.findAllByLeadIdInOrderByCreatedAt(leads.keySet())) {
+                if (activity.getType() == LeadActivityType.CALL) {
+                    lastCall.put(activity.getLeadId(), activity);
+                }
+                if ((activity.getType() == LeadActivityType.CALL
+                                || activity.getType() == LeadActivityType.NOTE)
+                        && activity.getNote() != null) {
+                    lastNote.put(activity.getLeadId(), activity.getNote());
+                }
+            }
+        }
         return new TodayResponse(
                 date,
                 tasks.size(),
@@ -387,7 +511,11 @@ public class LeadService {
                         .map(task -> new TodayResponse.Item(
                                 task.getKind(),
                                 task.getState(),
-                                toResponse(leads.get(task.getLeadId()), names)))
+                                toResponse(leads.get(task.getLeadId()), names),
+                                lastCall.containsKey(task.getLeadId())
+                                        ? lastCall.get(task.getLeadId()).getOutcome()
+                                        : null,
+                                lastNote.get(task.getLeadId())))
                         .toList());
     }
 

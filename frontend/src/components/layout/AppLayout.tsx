@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { NavLink, Outlet, useParams } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useParams } from 'react-router-dom';
 import {
   AlertCircle,
   Building2,
@@ -8,7 +8,6 @@ import {
   ChartColumn,
   CreditCard,
   IndianRupee,
-  Clock,
   Layers,
   LayoutDashboard,
   ListChecks,
@@ -18,17 +17,14 @@ import {
   Package,
   PhoneCall,
   Settings,
-  BookOpen,
-  FileSignature,
+  ClipboardList,
   GraduationCap,
-  Tags,
-  ShieldCheck,
-  SlidersHorizontal,
   UserCheck,
   Users,
   X,
 } from 'lucide-react';
 import { BottomNav } from '@/components/layout/BottomNav';
+import { setupTabs } from '@/components/layout/setup-tabs';
 import { Button } from '@/components/ui/button';
 import { CheckInBar } from '@/features/attendance/CheckInBar';
 import { useAuth } from '@/features/auth/useAuth';
@@ -80,6 +76,11 @@ export function AppLayout() {
   // An employee with a single business has nothing to switch between.
   const showWorkspacesNav = ownsABusiness(workspaces) || workspaces.length > 1;
 
+  const { pathname } = useLocation();
+  const setupItems =
+    activeWorkspace !== null && !workspacesQuery.isError ? setupTabs(activeWorkspace) : [];
+  const onSetup = setupItems.some((tab) => tab.to === pathname);
+
   const navigationItems = workspacesQuery.isError
     ? [workspacesNavItem]
     : activeWorkspace !== null
@@ -110,22 +111,12 @@ export function AppLayout() {
               },
               ]
             : []),
-          ...(can(activeWorkspace, 'TRAINING_MANAGE')
+          ...(featureFlags.leads && can(activeWorkspace, 'TASKS_ASSIGN')
             ? [
               {
-                label: 'Academy',
-                to: `/workspaces/${activeWorkspace.tenantId}/academy`,
-                icon: BookOpen,
-                end: true,
-              },
-              ]
-            : []),
-          ...(featureFlags.leads && can(activeWorkspace, 'LEADS_MANAGE')
-            ? [
-              {
-                label: 'Lead statuses',
-                to: `/workspaces/${activeWorkspace.tenantId}/lead-statuses`,
-                icon: Tags,
+                label: 'Assign tasks',
+                to: `/workspaces/${activeWorkspace.tenantId}/assign`,
+                icon: ClipboardList,
                 end: true,
               },
               ]
@@ -182,16 +173,6 @@ export function AppLayout() {
                 },
               ]
             : []),
-          ...(featureFlags.operatingSchedule && activeWorkspace.role === 'OWNER'
-            ? [
-              {
-                label: 'Operating Schedule',
-                to: `/workspaces/${activeWorkspace.tenantId}/operating-schedule`,
-                icon: Clock,
-                end: true,
-              },
-              ]
-            : []),
           ...(activeWorkspace.role === 'OWNER'
             ? [
               {
@@ -215,35 +196,15 @@ export function AppLayout() {
             icon: UserCheck,
             end: true,
           },
-          ...(activeWorkspace.role === 'OWNER'
+          ...(setupItems.length > 0
             ? [
               {
-                label: 'Roles',
-                to: `/workspaces/${activeWorkspace.tenantId}/roles`,
-                icon: ShieldCheck,
-                end: true,
-              },
-              {
-                label: 'NDA',
-                to: `/workspaces/${activeWorkspace.tenantId}/nda`,
-                icon: FileSignature,
-                end: true,
-              },
-              ...(featureFlags.capabilities
-                ? [
-              {
-                label: 'Capabilities',
-                to: `/workspaces/${activeWorkspace.tenantId}/capabilities`,
-                icon: SlidersHorizontal,
-                end: true,
-              },
-                ]
-                : []),
-              {
-                label: 'Business Settings',
-                to: `/workspaces/${activeWorkspace.tenantId}/settings`,
+                label: 'Setup',
+                to: setupItems[0].to,
                 icon: Settings,
                 end: true,
+                // Stays highlighted on every tab of the section.
+                active: onSetup,
               },
               ]
             : []),
@@ -334,7 +295,7 @@ export function AppLayout() {
               className={({ isActive }) =>
                 cn(
                   'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  isActive
+                  isActive || ('active' in item && item.active)
                     ? 'bg-secondary text-foreground'
                     : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
                 )
@@ -384,7 +345,7 @@ export function AppLayout() {
                   className={({ isActive }) =>
                     cn(
                       'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                      isActive
+                      isActive || ('active' in item && item.active)
                         ? 'bg-secondary text-foreground'
                         : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
                     )
@@ -484,6 +445,30 @@ export function AppLayout() {
             )}
             {activeWorkspace !== null && activeWorkspace.role !== 'OWNER' && (
               <TrainingBanner tenantId={activeWorkspace.tenantId} userSub={user?.sub} />
+            )}
+            {onSetup && (
+              <nav
+                aria-label="Setup sections"
+                className="mb-6 flex gap-1 overflow-x-auto border-b"
+              >
+                {setupItems.map((tab) => (
+                  <NavLink
+                    key={tab.to}
+                    to={tab.to}
+                    end
+                    className={({ isActive }) =>
+                      cn(
+                        '-mb-px whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium transition-colors',
+                        isActive
+                          ? 'border-primary text-foreground'
+                          : 'border-transparent text-muted-foreground hover:text-foreground',
+                      )
+                    }
+                  >
+                    {tab.label}
+                  </NavLink>
+                ))}
+              </nav>
             )}
             <Outlet />
           </div>

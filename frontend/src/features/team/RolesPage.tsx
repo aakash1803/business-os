@@ -15,6 +15,7 @@ const PERMISSIONS: ReadonlyArray<{ value: Permission; label: string }> = [
   { value: 'RECORDS_MANAGE', label: 'Manage customers, catalogue and orders' },
   { value: 'REVENUE_VIEW', label: 'View revenue' },
   { value: 'TRAINING_MANAGE', label: 'Set training and see progress' },
+  { value: 'TASKS_ASSIGN', label: 'Assign tasks' },
 ];
 
 export function RolesPage() {

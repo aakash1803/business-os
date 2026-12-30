@@ -200,4 +200,34 @@ public class LeadController {
         return leadService.historyForCustomer(
                 AuthenticatedUserPrincipal.requireUserId(principal), tenantId, customerId);
     }
+    public record TextRequest(String text) {}
+
+    @org.springframework.web.bind.annotation.PostMapping("/{leadId}/notes")
+    @org.springframework.web.bind.annotation.ResponseStatus(
+            org.springframework.http.HttpStatus.NO_CONTENT)
+    public void addNote(
+            @org.springframework.security.core.annotation.AuthenticationPrincipal
+                    com.businessos.auth.AuthenticatedUserPrincipal principal,
+            @org.springframework.web.bind.annotation.PathVariable java.util.UUID tenantId,
+            @org.springframework.web.bind.annotation.PathVariable java.util.UUID leadId,
+            @org.springframework.web.bind.annotation.RequestBody TextRequest request) {
+        leadService.addNote(
+                com.businessos.auth.AuthenticatedUserPrincipal.requireUserId(principal),
+                tenantId, leadId, request.text());
+    }
+
+    @org.springframework.web.bind.annotation.PostMapping("/{leadId}/actions")
+    @org.springframework.web.bind.annotation.ResponseStatus(
+            org.springframework.http.HttpStatus.NO_CONTENT)
+    public void logAction(
+            @org.springframework.security.core.annotation.AuthenticationPrincipal
+                    com.businessos.auth.AuthenticatedUserPrincipal principal,
+            @org.springframework.web.bind.annotation.PathVariable java.util.UUID tenantId,
+            @org.springframework.web.bind.annotation.PathVariable java.util.UUID leadId,
+            @org.springframework.web.bind.annotation.RequestBody TextRequest request) {
+        leadService.logAction(
+                com.businessos.auth.AuthenticatedUserPrincipal.requireUserId(principal),
+                tenantId, leadId, request.text());
+    }
+
 }

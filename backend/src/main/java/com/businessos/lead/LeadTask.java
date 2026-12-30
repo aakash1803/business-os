@@ -38,6 +38,9 @@ public class LeadTask extends BaseEntity {
     @Column(name = "due_date", nullable = false, updatable = false)
     private LocalDate dueDate;
 
+    @Column(name = "task_id")
+    private UUID taskId;
+
     protected LeadTask() {}
 
     LeadTask(UUID tenantId, UUID leadId, UUID membershipId, TaskKind kind, LocalDate dueDate) {
@@ -66,6 +69,14 @@ public class LeadTask extends BaseEntity {
     /** Still part of that day's work for this person, as far as that day's own screens go. */
     boolean isOnList() {
         return state == TaskState.PENDING || state == TaskState.DONE;
+    }
+
+    void attachTo(UUID task) {
+        taskId = task;
+    }
+
+    public UUID getTaskId() {
+        return taskId;
     }
 
     public UUID getLeadId() {

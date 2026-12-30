@@ -83,6 +83,14 @@ public class DailyListService {
     public void onCheckIn(EmployeeCheckedIn event) {
         if (automatic) {
             buildList(event.tenantId(), event.membershipId(), event.date());
+        } else {
+            // Promised calls show up even when nobody shares leads or assigns a calling task.
+            lock(event.tenantId());
+            addOwnLeads(
+                    event.tenantId(),
+                    event.membershipId(),
+                    event.date(),
+                    dailyLimit(event.tenantId(), event.membershipId()));
         }
     }
 
@@ -209,6 +217,51 @@ public class DailyListService {
                 && hasList(tenantId, membershipId, today)) {
             taskRepository.save(
                     new LeadTask(tenantId, lead.getId(), membershipId, TaskKind.NEW, today));
+        }
+    }
+
+    /** Puts a lead on someone's list as part of a calling task. False if a task already has it. */
+    boolean putOnList(
+            UUID tenantId, Lead lead, UUID membershipId, LocalDate date, UUID taskId) {
+        List<LeadTask> pending =
+                taskRepository.findAllByLeadIdAndState(lead.getId(), TaskState.PENDING);
+        LeadTask listed = pending.stream()
+                .filter(task -> task.getMembershipId().equals(membershipId)
+                        && task.getDueDate().equals(date))
+                .findFirst()
+                .orElse(null);
+        if (listed != null) {
+            if (listed.getTaskId() != null) {
+                return false;
+            }
+            listed.attachTo(taskId);
+            return true;
+        }
+        pending.forEach(LeadTask::move);
+        taskRepository.flush();
+        if (!membershipId.equals(lead.getAssignedMembershipId())) {
+            lead.assignTo(membershipId);
+            record(tenantId, lead, LeadActivityType.ASSIGNED, membershipId);
+        }
+        lead.clearReview();
+        LeadTask added = new LeadTask(tenantId, lead.getId(), membershipId, TaskKind.NEW, date);
+        added.attachTo(taskId);
+        taskRepository.save(added);
+        return true;
+    }
+
+    /** Takes a cancelled task's numbers off the list; never-called ones go back to the pool. */
+    void releaseTask(UUID tenantId, UUID taskId) {
+        for (LeadTask task : taskRepository.findAllByTaskIdIn(List.of(taskId))) {
+            if (task.getState() != TaskState.PENDING) {
+                continue;
+            }
+            task.move();
+            Lead lead = leadRepository.findById(task.getLeadId()).orElseThrow();
+            if (lead.getStatus().getBuiltIn() == BuiltInStatus.NEW) {
+                lead.assignTo(null);
+                record(tenantId, lead, LeadActivityType.UNASSIGNED, null);
+            }
         }
     }
 
@@ -348,12 +401,12 @@ public class DailyListService {
                 .toList();
     }
 
-    /** Ad leads added before check-in do not count as having a list. */
+    /** Ad leads and task leads added before check-in do not count as having a list. */
     private boolean hasList(UUID tenantId, UUID membershipId, LocalDate date) {
         return taskRepository
                 .findAllByTenantIdAndMembershipIdAndDueDate(tenantId, membershipId, date)
                 .stream()
-                .anyMatch(task -> task.getKind() != TaskKind.AD);
+                .anyMatch(task -> task.getKind() != TaskKind.AD && task.getTaskId() == null);
     }
 
     private int listSize(UUID tenantId, UUID membershipId, LocalDate date) {

@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Phone } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
@@ -10,19 +9,13 @@ import {
   addAdLead,
   leadKeys,
   todayQueryOptions,
-  type TodayList,
 } from '@/features/leads/lead-api';
+import { CallTable } from '@/features/tasks/CallTable';
+import { MyTasks } from '@/features/tasks/MyTasks';
 import { ProgressBar } from '@/features/leads/ProgressBar';
-import { StatusBadge } from '@/features/leads/StatusBadge';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 
-const KIND_LABELS: Record<TodayList['items'][number]['kind'], string> = {
-  FOLLOW_UP: 'Follow-up',
-  CARRIED: 'Carried over',
-  NEW: 'New',
-  AD: 'From ad',
-};
 
 /** The card for the day's calls, with progress. One card per kind of task. */
 export function CallsCard({
@@ -94,6 +87,7 @@ export function TodayPage() {
 }
 
 function TodayView({ tenantId, userSub }: { tenantId: string; userSub: string | undefined }) {
+  const [date, setDate] = useState('');
   const [showDone, setShowDone] = useState(false);
   const query = useQuery(todayQueryOptions(userSub, tenantId));
   const list = query.data;
@@ -102,6 +96,7 @@ function TodayView({ tenantId, userSub }: { tenantId: string; userSub: string | 
 
   return (
     <div className="space-y-4">
+      <MyTasks tenantId={tenantId} userSub={userSub} date={date} onDate={setDate} />
       <Card>
         <CardHeader className="space-y-3">
           <div className="space-y-1.5">
@@ -155,31 +150,7 @@ function TodayView({ tenantId, userSub }: { tenantId: string; userSub: string | 
                   : 'All calls are done.'}
             </p>
           ) : (
-            <ul className="divide-y">
-              {items.map(({ lead, kind }) => (
-                <li key={lead.id}>
-                  <Link
-                    to={`/workspaces/${tenantId}/leads/${lead.id}`}
-                    className="flex min-h-16 items-center justify-between gap-3 py-3 hover:bg-secondary/40"
-                  >
-                    <span className="space-y-1.5">
-                      <span className="block text-base font-semibold">{lead.phone}</span>
-                      <span className="flex flex-wrap gap-2">
-                        {/* Left out when the status already says the same. */}
-                        {KIND_LABELS[kind] !== lead.status.name && (
-                          <Badge variant="secondary">{KIND_LABELS[kind]}</Badge>
-                        )}
-                        <StatusBadge status={lead.status} />
-                      </span>
-                    </span>
-                    <ChevronRight
-                      className="h-5 w-5 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <CallTable tenantId={tenantId} userSub={userSub} items={items} />
           )}
         </CardContent>
       </Card>

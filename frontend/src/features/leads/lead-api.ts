@@ -25,6 +25,8 @@ export interface TodayList {
     kind: 'FOLLOW_UP' | 'CARRIED' | 'NEW' | 'AD';
     state: 'PENDING' | 'DONE';
     lead: Lead;
+    lastOutcome?: CallOutcome | null;
+    lastNote?: string | null;
   }[];
 }
 
@@ -64,7 +66,7 @@ export interface LeadPage {
 export interface LeadHistory {
   lead: Lead | null;
   history: {
-    type: 'ADDED' | 'ASSIGNED' | 'UNASSIGNED' | 'CALL' | 'PAYMENT' | 'NEEDS_REVIEW';
+    type: 'ADDED' | 'ASSIGNED' | 'UNASSIGNED' | 'CALL' | 'PAYMENT' | 'NEEDS_REVIEW' | 'NOTE' | 'ACTION';
     amount?: number | null;
     employee: string | null;
     by: string | null;
@@ -251,4 +253,18 @@ export function nextPendingLead(list: TodayList, currentId: string): string | nu
   return (
     fromHere.find((item) => item.state === 'PENDING' && item.lead.id !== currentId)?.lead.id ?? null
   );
+}
+
+export function addLeadNote(tenantId: string, leadId: string, text: string): Promise<void> {
+  return apiFetch<void>(`${base(tenantId)}/${encodeURIComponent(leadId)}/notes`, {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  });
+}
+
+export function logLeadAction(tenantId: string, leadId: string, name: string): Promise<void> {
+  return apiFetch<void>(`${base(tenantId)}/${encodeURIComponent(leadId)}/actions`, {
+    method: 'POST',
+    body: JSON.stringify({ text: name }),
+  });
 }

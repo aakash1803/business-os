@@ -6,5 +6,7 @@ public enum LeadActivityType {
     UNASSIGNED,
     CALL,
     PAYMENT,
-    NEEDS_REVIEW
+    NEEDS_REVIEW,
+    NOTE,
+    ACTION
 }

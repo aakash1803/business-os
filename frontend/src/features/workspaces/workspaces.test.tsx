@@ -1,4 +1,5 @@
 import { featureFlags } from '@/lib/features';
+import { setupTabs } from '@/components/layout/setup-tabs';
 import { onboardingStatusQueryOptions } from '@/features/workspaces/onboarding-query';
 import type { OnboardingStatus } from '@/types/workspace';
 import { OnboardingGate } from '@/features/workspaces/OnboardingGate';
@@ -488,7 +489,8 @@ describe('workspace UI states', () => {
     assert.match(singleWorkspaceHtml, /href="\/workspaces"[^>]*>.*Workspaces/);
     assert.match(singleWorkspaceHtml, />Dashboard</);
     assert.match(singleWorkspaceHtml, />Customers</);
-    assert.match(singleWorkspaceHtml, />Business Settings</);
+    // Business settings is a tab inside Setup, which opens on it.
+    assert.match(singleWorkspaceHtml, /\/settings"[^>]*>.*Setup</);
 
     const multiWorkspaceHtml = renderWithAppLayout(
       `/workspaces/${WORKSPACE_TWO.tenantId}`,
@@ -1066,7 +1068,7 @@ describe('unreleased screens', () => {
         `/workspaces/${WORKSPACE_ONE.tenantId}`,
         createQueryClientWithData([{ ...WORKSPACE_ONE, role: 'OWNER' }]),
       );
-      assert.match(html, /Business Settings/);
+      assert.match(html, />Setup</);
       assert.doesNotMatch(html, /Operating Schedule|Capabilities/);
     } finally {
       featureFlags.operatingSchedule = true;
@@ -1075,8 +1077,21 @@ describe('unreleased screens', () => {
   });
 });
 
-describe('onboarding gate for invited employees', () => {
-  function renderGate(workspaces: WorkspaceSummary[]): string {
+describe('setup section', () => {
+  it('gives each person only the tabs they may use', () => {
+    const labels = (workspace: WorkspaceSummary) => setupTabs(workspace).map((tab) => tab.label);
+    const staff: WorkspaceSummary = { ...WORKSPACE_ONE, role: 'STAFF', permissions: [] };
+
+    assert.deepEqual(labels({ ...WORKSPACE_ONE, role: 'OWNER' }).slice(0, 2), [
+      'Business Settings',
+      'Roles',
+    ]);
+    assert.deepEqual(labels(staff), []);
+    assert.deepEqual(labels({ ...staff, permissions: ['TRAINING_MANAGE'] }), ['Academy']);
+  });
+});
+
+describe('onboarding gate for invited employees', () => {  function renderGate(workspaces: WorkspaceSummary[]): string {
     const client = createQueryClientWithData(workspaces);
     client.setQueryData(pendingInvitationsQueryOptions(AUTH_USER.sub).queryKey, [
       { invitationId: 'invite-1', tenantName: 'Glow Studio' },

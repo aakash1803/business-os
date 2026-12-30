@@ -10,5 +10,7 @@ public enum Permission {
     RECORDS_MANAGE,
     REVENUE_VIEW,
     /** Set training and see everyone\'s progress. */
-    TRAINING_MANAGE
+    TRAINING_MANAGE,
+    /** Define task templates and give tasks to employees. */
+    TASKS_ASSIGN
 }

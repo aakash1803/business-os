@@ -46,6 +46,7 @@ class SalesIntegrationTests {
     @Autowired private PayPageService payPage;
     @Autowired private SalesService sales;
     @Autowired private JobService jobs;
+    @Autowired private com.businessos.dashboard.DashboardService dashboard;
     @Autowired private MoneyService money;
     @Autowired private IncentiveRepository incentives;
     @Autowired private jakarta.persistence.EntityManager entityManager;
@@ -135,6 +136,20 @@ class SalesIntegrationTests {
         assertThat(money.owed(b.owner, b.tenant).due()).isEmpty();
         assertThat(money.profit(b.owner, b.tenant, null, null).net())
                 .isEqualByComparingTo("147.46");
+        entityManager.flush();
+        var board = dashboard.view(b.owner, b.tenant);
+        assertThat(board.money().days()).hasSize(60);
+        assertThat(board.money().byService())
+                .singleElement()
+                .satisfies(share -> assertThat(share.name()).isEqualTo("Advertising"));
+        assertThat(board.leads().added()).isEqualTo(1);
+        assertThat(board.leads().stages()).isNotEmpty();
+        assertThat(board.recent()).isNotEmpty();
+        // An employee without permissions gets no money and nobody else's numbers.
+        var own = dashboard.view(b.employee, b.tenant);
+        assertThat(own.money()).isNull();
+        assertThat(own.leads()).isNull();
+        assertThat(own.recent()).isNull();
         // Copying the day repeats the ordinary task only, not the two delivery steps.
         assertThat(taskService.copyPrevious(b.owner, b.tenant, b.member, b.today.plusDays(1)))
                 .isEqualTo(1);

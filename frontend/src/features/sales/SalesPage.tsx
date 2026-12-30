@@ -1,9 +1,16 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { IndianRupee, PackageOpen, Truck, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
+import { shortDay, TABLE } from '@/components/ui/data-table';
+import { SERIES } from '@/features/dashboard/colors';
+import { dashboardQueryOptions } from '@/features/dashboard/dashboard-api';
+import { Kpi, Panel } from '@/features/dashboard/widgets';
+import { ProgressBar } from '@/features/leads/ProgressBar';
 import { OwnerOnly } from '@/features/leads/ProgressPages';
 import { formatRupees } from '@/features/leads/revenue-api';
 import {
@@ -48,8 +55,12 @@ function SalesView({ tenantId, userSub }: { tenantId: string; userSub: string | 
   });
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight text-slate-900">Sales</h1>
+    <div className="space-y-5">
+      <PageHeader
+        title="Sales"
+        subtitle="Confirm the money that came in, then hand out the work it pays for."
+      />
+      <Summary tenantId={tenantId} userSub={userSub} isOwner={isOwner} />
       {change.isError && (
         <p role="alert" className="text-sm text-destructive">
           {getErrorMessage(change.error, 'Unable to save this.')}
@@ -68,6 +79,72 @@ function SalesView({ tenantId, userSub }: { tenantId: string; userSub: string | 
   );
 }
 
+function Summary({
+  tenantId,
+  userSub,
+  isOwner,
+}: {
+  tenantId: string;
+  userSub: string | undefined;
+  isOwner: boolean;
+}) {
+  const waiting = useQuery({
+    ...paymentsQueryOptions(userSub, tenantId),
+    enabled: isOwner && Boolean(userSub),
+  }).data?.waiting;
+  const jobs = useQuery(jobsQueryOptions(userSub, tenantId)).data;
+  const money = useQuery({
+    ...dashboardQueryOptions(userSub, tenantId),
+    enabled: isOwner && Boolean(userSub),
+  }).data?.money;
+  const month = money?.days.slice(30) ?? [];
+  const before = money?.days.slice(0, 30) ?? [];
+  const sum = (days: typeof month) => days.reduce((total, day) => total + day.amount, 0);
+  const open = jobs?.filter((job) => !job.done);
+  const toGive = open?.flatMap((job) => job.steps).filter((step) => step.state === 'WAITING');
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {isOwner && (
+        <>
+          <Kpi
+            label="Waiting to confirm"
+            value={
+              waiting &&
+              formatRupees(waiting.reduce((total, payment) => total + payment.amount, 0))
+            }
+            icon={Wallet}
+            color={SERIES[3]}
+            note={`${waiting?.length ?? 0} payment(s)`}
+          />
+          <Kpi
+            label="Confirmed in 30 days"
+            value={money ? formatRupees(sum(month)) : undefined}
+            icon={IndianRupee}
+            color={SERIES[0]}
+            change={money ? [sum(month), sum(before)] : undefined}
+            note="vs 30 days before"
+          />
+        </>
+      )}
+      <Kpi
+        label="Steps to assign"
+        value={toGive && String(toGive.length)}
+        icon={PackageOpen}
+        color={SERIES[2]}
+        note="nobody has them yet"
+      />
+      <Kpi
+        label="Jobs in progress"
+        value={open && String(open.length)}
+        icon={Truck}
+        color={SERIES[1]}
+        note={`${(jobs?.length ?? 0) - (open?.length ?? 0)} delivered`}
+      />
+    </div>
+  );
+}
+
 interface PartProps {
   tenantId: string;
   userSub: string | undefined;
@@ -75,57 +152,89 @@ interface PartProps {
   run: (action: () => Promise<void>) => void;
 }
 
-function describe(payment: Payment): string {
-  const sold = [payment.serviceName, payment.planName].filter(Boolean).join(' - ');
-  return [
-    formatRupees(payment.amount),
-    sold,
-    payment.seller && `sold by ${payment.seller}`,
-    payment.paidOn,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+const soldAs = (payment: Payment) =>
+  [payment.serviceName, payment.planName].filter(Boolean).join(' - ') || 'No plan';
+
+function PaymentTable({
+  tenantId,
+  payments,
+  last,
+  children,
+}: {
+  tenantId: string;
+  payments: Payment[];
+  /** Heading of the final column. */
+  last: string;
+  children: (payment: Payment) => React.ReactNode;
+}) {
+  return (
+    <div className={TABLE.wrap}>
+      <table className={TABLE.table}>
+        <thead className={TABLE.head}>
+          <tr>
+            <th className={TABLE.th}>Client</th>
+            <th className={TABLE.th}>Sold</th>
+            <th className={TABLE.th}>Seller</th>
+            <th className={`${TABLE.th} text-right`}>Amount</th>
+            <th className={`${TABLE.th} text-right`}>{last}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {payments.map((payment) => (
+            <tr key={payment.id} className={TABLE.row}>
+              <td className={`${TABLE.td} whitespace-nowrap`}>
+                <Link
+                  to={`/workspaces/${tenantId}/leads/${payment.leadId}`}
+                  className="font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  {payment.phone}
+                </Link>
+                <span className="block text-xs text-muted-foreground">
+                  {shortDay(payment.paidOn)}
+                </span>
+              </td>
+              <td className={TABLE.td}>
+                {soldAs(payment)}
+                {payment.incentive > 0 && (
+                  <span className="block text-xs text-muted-foreground">
+                    incentive {formatRupees(payment.incentive)}
+                  </span>
+                )}
+              </td>
+              <td className={TABLE.td}>{payment.seller ?? '—'}</td>
+              <td className={`${TABLE.td} text-right font-semibold tabular-nums`}>
+                {formatRupees(payment.amount)}
+              </td>
+              <td className={`${TABLE.td} text-right`}>{children(payment)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 function Payments({ tenantId, userSub, busy, run }: PartProps) {
   const query = useQuery(paymentsQueryOptions(userSub, tenantId));
-  const lead = (payment: Payment) => (
-    <Link
-      to={`/workspaces/${tenantId}/leads/${payment.leadId}`}
-      className="font-semibold text-primary underline-offset-4 hover:underline"
-    >
-      {payment.phone}
-    </Link>
-  );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-lg">Payments to confirm</CardTitle>
+    <Panel title="Payments to confirm">
+      <div className="space-y-4">
         <p className="text-sm text-muted-foreground">
           Check the money has arrived. Only confirmed payments count as revenue.
         </p>
-      </CardHeader>
-      <CardContent className="space-y-4">
         {query.isError && (
           <p role="alert" className="text-sm text-destructive">
             {getErrorMessage(query.error, 'Unable to load payments.')}
           </p>
         )}
         {query.data?.waiting.length === 0 && (
-          <p className="text-sm text-muted-foreground">Nothing is waiting.</p>
+          <p className="rounded-lg bg-green-50 p-4 text-sm text-green-800">Nothing is waiting.</p>
         )}
-        <ul className="divide-y">
-          {query.data?.waiting.map((payment) => (
-            <li key={payment.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <span className="text-sm">
-                {lead(payment)}
-                <span className="block text-muted-foreground">
-                  {describe(payment)}
-                  {payment.incentive > 0 && ` · incentive ${formatRupees(payment.incentive)}`}
-                </span>
-              </span>
-              <span className="flex gap-2">
+        {query.data && query.data.waiting.length > 0 && (
+          <PaymentTable tenantId={tenantId} payments={query.data.waiting} last="Action">
+            {(payment) => (
+              <span className="flex justify-end gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -153,33 +262,40 @@ function Payments({ tenantId, userSub, busy, run }: PartProps) {
                   Reject
                 </Button>
               </span>
-            </li>
-          ))}
-        </ul>
+            )}
+          </PaymentTable>
+        )}
         {query.data && query.data.decided.length > 0 && (
           <details>
             <summary className="cursor-pointer text-sm text-muted-foreground">
               Recently decided
             </summary>
-            <ul className="mt-2 space-y-2 text-sm">
-              {query.data.decided.map((payment) => (
-                <li key={payment.id}>
-                  {lead(payment)}{' '}
-                  <Badge variant="secondary">
-                    {payment.status === 'CONFIRMED' ? 'Confirmed' : 'Rejected'}
-                  </Badge>
-                  <span className="text-muted-foreground">
-                    {' '}
-                    {describe(payment)}
-                    {payment.rejectReason && ` · ${payment.rejectReason}`}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="mt-3">
+              <PaymentTable tenantId={tenantId} payments={query.data.decided} last="Result">
+                {(payment) => (
+                  <>
+                    <Badge
+                      className={
+                        payment.status === 'CONFIRMED'
+                          ? 'bg-green-100 text-green-800'
+                          : 'bg-red-100 text-red-800'
+                      }
+                    >
+                      {payment.status === 'CONFIRMED' ? 'Confirmed' : 'Rejected'}
+                    </Badge>
+                    {payment.rejectReason && (
+                      <span className="block text-xs text-muted-foreground">
+                        {payment.rejectReason}
+                      </span>
+                    )}
+                  </>
+                )}
+              </PaymentTable>
+            </div>
           </details>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Panel>
   );
 }
 
@@ -198,7 +314,9 @@ function Work({ tenantId, userSub, busy, run }: PartProps) {
         </p>
       )}
       {jobs.data && open.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nothing to deliver right now.</p>
+        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+          Nothing to deliver right now.
+        </p>
       )}
       <ul className="grid items-start gap-3 xl:grid-cols-2">
         {open.map((job) => (
@@ -240,7 +358,12 @@ function Work({ tenantId, userSub, busy, run }: PartProps) {
   );
 }
 
-const STATES = { LOCKED: 'Later', WAITING: 'To assign', ASSIGNED: 'Assigned', DONE: 'Done' };
+const STATES = {
+  LOCKED: ['Later', 'bg-slate-100 text-slate-600', 'bg-slate-300'],
+  WAITING: ['To assign', 'bg-amber-100 text-amber-900', 'bg-amber-500'],
+  ASSIGNED: ['Assigned', 'bg-sky-100 text-sky-800', 'bg-sky-500'],
+  DONE: ['Done', 'bg-green-100 text-green-800', 'bg-green-600'],
+};
 
 /** What a sale really cost, where that differs from the plan. */
 function Spend({
@@ -314,29 +437,47 @@ function JobCard({
   job: Job;
   children: (step: Job['steps'][number]) => React.ReactNode;
 }) {
+  const done = job.steps.filter((step) => step.state === 'DONE').length;
   return (
-    <Card>
-      <CardContent className="space-y-3 pt-6">
-        <h3 className="font-semibold">
-          {job.title} <span className="text-muted-foreground">· {job.phone}</span>
-        </h3>
-        <ol className="space-y-3">
-          {job.steps.map((step) => (
-            <li key={step.id} className="space-y-1.5 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{step.title}</span>
-                <Badge variant={step.state === 'WAITING' ? 'default' : 'secondary'}>
-                  {STATES[step.state]}
-                </Badge>
-                {step.assignee && (
-                  <span className="text-muted-foreground">
-                    {step.assignee} · {step.date}
-                  </span>
+    <Card className="transition-shadow hover:shadow-md">
+      <CardContent className="space-y-4 p-5">
+        <div className="space-y-2">
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="font-semibold">
+              {job.title}
+              <span className="block text-sm font-normal text-muted-foreground">{job.phone}</span>
+            </h3>
+            <span className="whitespace-nowrap text-xs text-muted-foreground">
+              {done} of {job.steps.length} done
+            </span>
+          </div>
+          <ProgressBar done={done} total={job.steps.length} />
+        </div>
+        <ol>
+          {job.steps.map((step, index) => {
+            const [label, badge, dot] = STATES[step.state];
+            return (
+              <li key={step.id} className="relative space-y-2 pb-4 pl-6 text-sm last:pb-0">
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-0 top-1 h-3 w-3 rounded-full ${dot}`}
+                />
+                {index < job.steps.length - 1 && (
+                  <span aria-hidden="true" className="absolute bottom-0 left-[5px] top-5 w-px bg-border" />
                 )}
-              </div>
-              {step.state === 'WAITING' && children(step)}
-            </li>
-          ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{step.title}</span>
+                  <Badge className={badge}>{label}</Badge>
+                  {step.assignee && step.date && (
+                    <span className="text-muted-foreground">
+                      {step.assignee} · {shortDay(step.date)}
+                    </span>
+                  )}
+                </div>
+                {step.state === 'WAITING' && children(step)}
+              </li>
+            );
+          })}
         </ol>
         {spend}
       </CardContent>

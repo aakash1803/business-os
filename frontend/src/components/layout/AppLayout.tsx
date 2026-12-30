@@ -245,6 +245,50 @@ export function AppLayout() {
         ]
       : [workspacesNavItem];
 
+  // Grouped by what the page is for; anything not listed here belongs to the business itself.
+  const GROUPS: [string, string[]][] = [
+    ['Overview', ['Dashboard']],
+    ['My work', ["Today's Tasks", 'Training', 'My Attendance']],
+    ['Daily work', ['Leads', 'Assign tasks', 'Sales', 'Customers', 'Catalogue']],
+    ['Money', ['Revenue', 'Profit', 'Incentives', 'Billing']],
+    ['Team', ['Team', 'Team Progress', 'Attendance']],
+  ];
+  const listed = GROUPS.flatMap(([, labels]) => labels);
+  const navigationGroups = [
+    ...GROUPS.map(([title, labels]) => ({
+      title,
+      items: labels.flatMap((label) => navigationItems.filter((item) => item.label === label)),
+    })),
+    { title: 'Settings', items: navigationItems.filter((item) => !listed.includes(item.label)) },
+  ].filter((group) => group.items.length > 0);
+
+  const navigation = navigationGroups.map((group) => (
+    <div key={group.title} className="space-y-0.5">
+      <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+        {group.title}
+      </p>
+      {group.items.map((item) => (
+        <NavLink
+          key={item.to}
+          to={item.to}
+          end={item.end}
+          onClick={() => setMobileMenuOpen(false)}
+          className={({ isActive }) =>
+            cn(
+              'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+              isActive || ('active' in item && item.active)
+                ? 'bg-primary text-primary-foreground shadow-md shadow-primary/25'
+                : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
+            )
+          }
+        >
+          <item.icon className="h-4 w-4" />
+          {item.label}
+        </NavLink>
+      ))}
+    </div>
+  ));
+
   const showBottomNav =
     featureFlags.leads && activeWorkspace !== null && activeWorkspace.role !== 'OWNER';
   const headerTitle = activeWorkspace !== null ? activeWorkspace.name : 'Workspaces';
@@ -319,25 +363,8 @@ export function AppLayout() {
           <span className="text-base font-semibold tracking-tight">Business OS</span>
         </div>
     
-        <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Primary navigation">
-          {navigationItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  isActive || ('active' in item && item.active)
-                    ? 'bg-secondary text-foreground'
-                    : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
-                )
-              }
-            >
-              <item.icon className="h-4 w-4" />
-              {item.label}
-            </NavLink>
-          ))}
+        <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Primary navigation">
+          {navigation}
         </nav>
 
         {profileSection}
@@ -368,26 +395,8 @@ export function AppLayout() {
               </Button>
             </div>
 
-            <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Mobile navigation">
-              {navigationItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                      isActive || ('active' in item && item.active)
-                        ? 'bg-secondary text-foreground'
-                        : 'text-muted-foreground hover:bg-secondary/60 hover:text-foreground',
-                    )
-                  }
-                >
-                  <item.icon className="h-4 w-4" />
-                  {item.label}
-                </NavLink>
-              ))}
+            <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Mobile navigation">
+              {navigation}
             </nav>
             {profileSection}
           </div>
@@ -447,7 +456,7 @@ export function AppLayout() {
             showBottomNav && 'pb-24 md:pb-24 lg:pb-8',
           )}
         >
-          <div className="mx-auto w-full max-w-6xl space-y-4">
+          <div className="mx-auto w-full max-w-7xl space-y-4">
             {logoutError !== null && (
               <div
                 role="alert"

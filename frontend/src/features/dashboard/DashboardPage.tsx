@@ -4,12 +4,13 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DashboardHero } from '@/features/dashboard/DashboardHero';
-import { OwnerSummary } from '@/features/leads/OwnerSummary';
-import { CallsCard } from '@/features/leads/TodayPage';
+import { EmployeeDashboard } from '@/features/dashboard/EmployeeDashboard';
+import { OwnerDashboard } from '@/features/dashboard/OwnerDashboard';
 import { featureFlags } from '@/lib/features';
 import { useAuth } from '@/features/auth/useAuth';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
+  can,
   findWorkspaceByTenantId,
   formatBusinessType,
   formatTenantRole,
@@ -99,12 +100,15 @@ export function DashboardPage() {
         }
       />
 
-      {featureFlags.leads && workspace.role === 'OWNER' && (
-        <OwnerSummary tenantId={workspace.tenantId} userSub={user?.sub} />
-      )}
+      {featureFlags.leads &&
+        (workspace.role === 'OWNER' ||
+          can(workspace, 'REVENUE_VIEW') ||
+          can(workspace, 'LEADS_VIEW_ALL')) && (
+          <OwnerDashboard workspace={workspace} userSub={user?.sub} />
+        )}
 
       {featureFlags.leads && workspace.role !== 'OWNER' && (
-        <CallsCard tenantId={workspace.tenantId} userSub={user?.sub} />
+        <EmployeeDashboard tenantId={workspace.tenantId} userSub={user?.sub} />
       )}
     </div>
   );

@@ -1,0 +1,171 @@
+package com.businessos.sales;
+
+import com.businessos.common.ConflictException;
+import com.businessos.common.ResourceNotFoundException;
+import com.businessos.lead.Lead;
+import com.businessos.lead.LeadPayment;
+import com.businessos.lead.LeadPaymentRepository;
+import com.businessos.lead.LeadRepository;
+import com.businessos.task.TaskService;
+import com.businessos.task.TaskStatus;
+import com.businessos.tenant.Permission;
+import com.businessos.tenant.TenantMembership;
+import com.businessos.tenant.TenantMembershipRepository;
+import com.businessos.tenant.TenantRepository;
+import com.businessos.tenant.TenantService;
+import com.businessos.tenant.TenantStatus;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** The delivery work of confirmed sales. A step opens when the one before it is done. */
+@Service
+@Profile("!test")
+@Transactional
+public class JobService {
+
+    private final TenantService tenantService;
+    private final TenantRepository tenantRepository;
+    private final TenantMembershipRepository memberships;
+    private final TaskService taskService;
+    private final LeadRepository leads;
+    private final LeadPaymentRepository payments;
+    private final JobRepository jobs;
+    private final JobStepRepository steps;
+
+    public JobService(
+            TenantService tenantService,
+            TenantRepository tenantRepository,
+            TenantMembershipRepository memberships,
+            TaskService taskService,
+            LeadRepository leads,
+            LeadPaymentRepository payments,
+            JobRepository jobs,
+            JobStepRepository steps) {
+        this.tenantService = tenantService;
+        this.tenantRepository = tenantRepository;
+        this.memberships = memberships;
+        this.taskService = taskService;
+        this.leads = leads;
+        this.payments = payments;
+        this.jobs = jobs;
+        this.steps = steps;
+    }
+
+    /** Unfinished jobs first, newest first within each. */
+    @Transactional(readOnly = true)
+    public List<SalesViews.Job> jobs(UUID userId, UUID tenantId) {
+        requireAssign(userId, tenantId);
+        Map<UUID, List<JobStep>> byJob = steps.findAllByTenantIdOrderByPosition(tenantId).stream()
+                .collect(Collectors.groupingBy(JobStep::getJobId));
+        Map<UUID, TaskService.Assigned> assigned = taskService.assigned(byJob.values().stream()
+                .flatMap(List::stream)
+                .map(JobStep::getTaskId)
+                .filter(Objects::nonNull)
+                .toList());
+        Map<UUID, String> names = memberships.findAllWithUserByTenantId(tenantId).stream()
+                .collect(Collectors.toMap(TenantMembership::getId, TenantMembership::getDisplayName));
+        List<Job> all = jobs.findAllByTenantIdOrderByCreatedAtDesc(tenantId);
+        Map<UUID, LeadPayment> paid = payments
+                .findAllById(all.stream().map(Job::getPaymentId).toList())
+                .stream()
+                .collect(Collectors.toMap(LeadPayment::getId, Function.identity()));
+        Map<UUID, String> phones = leads
+                .findAllById(paid.values().stream().map(LeadPayment::getLeadId).toList())
+                .stream()
+                .collect(Collectors.toMap(Lead::getId, Lead::getPhone));
+        return all.stream()
+                .map(job -> {
+                    List<SalesViews.Step> views =
+                            views(byJob.getOrDefault(job.getId(), List.of()), assigned, names);
+                    boolean done = views.stream()
+                            .allMatch(step -> step.state() == SalesViews.StepState.DONE);
+                    return new SalesViews.Job(
+                            job.getId(),
+                            job.getTitle(),
+                            phones.get(paid.get(job.getPaymentId()).getLeadId()),
+                            done,
+                            views);
+                })
+                .sorted(Comparator.comparing(SalesViews.Job::done))
+                .toList();
+    }
+
+    public void assign(
+            UUID userId, UUID tenantId, UUID stepId, UUID membershipId, LocalDate date) {
+        requireAssign(userId, tenantId);
+        tenantRepository.findByIdAndStatusForUpdate(tenantId, TenantStatus.ACTIVE)
+                .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
+        JobStep step = steps.findByIdAndTenantId(stepId, tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Step not found"));
+        List<JobStep> all = steps.findAllByJobIdOrderByPosition(step.getJobId());
+        Map<UUID, TaskService.Assigned> assigned = taskService.assigned(
+                all.stream().map(JobStep::getTaskId).filter(Objects::nonNull).toList());
+        SalesViews.StepState state = views(all, assigned, Map.of()).stream()
+                .filter(view -> view.id().equals(stepId))
+                .findFirst()
+                .orElseThrow()
+                .state();
+        if (state != SalesViews.StepState.WAITING) {
+            throw new ConflictException(state == SalesViews.StepState.LOCKED
+                    ? "Finish the step before this one first"
+                    : "This step is already given out");
+        }
+        Job job = jobs.findById(step.getJobId()).orElseThrow();
+        LeadPayment payment = payments.findById(job.getPaymentId()).orElseThrow();
+        String phone = leads.findById(payment.getLeadId()).orElseThrow().getPhone();
+        // Only what the owner left visible goes into the task.
+        StringBuilder details = new StringBuilder("Client: ").append(phone);
+        if (step.getDetails() != null) {
+            details.append('\n').append(step.getDetails());
+        }
+        if (payment.getTerms() != null) {
+            SalesService.visibleCosts(payment.getTerms()).forEach(line -> details
+                    .append('\n').append(line.name()).append(": ₹")
+                    .append(line.amount().stripTrailingZeros().toPlainString()));
+        }
+        step.giveAs(taskService.createForJob(
+                userId, tenantId, membershipId, date,
+                step.getTitle() + " - " + job.getTitle(), details.toString()));
+    }
+
+    private static List<SalesViews.Step> views(
+            List<JobStep> ordered,
+            Map<UUID, TaskService.Assigned> assigned,
+            Map<UUID, String> names) {
+        List<SalesViews.Step> views = new ArrayList<>();
+        boolean open = true;
+        for (JobStep step : ordered) {
+            TaskService.Assigned task =
+                    step.getTaskId() == null ? null : assigned.get(step.getTaskId());
+            boolean live = task != null && task.status() != TaskStatus.CANCELLED;
+            SalesViews.StepState state;
+            if (live && task.status() == TaskStatus.DONE) {
+                state = SalesViews.StepState.DONE;
+            } else if (live) {
+                state = SalesViews.StepState.ASSIGNED;
+            } else {
+                state = open ? SalesViews.StepState.WAITING : SalesViews.StepState.LOCKED;
+            }
+            views.add(new SalesViews.Step(
+                    step.getId(), step.getTitle(), step.getDetails(), state,
+                    live ? names.get(task.membershipId()) : null,
+                    live ? task.date() : null));
+            open = open && state == SalesViews.StepState.DONE;
+        }
+        return views;
+    }
+
+    private void requireAssign(UUID userId, UUID tenantId) {
+        tenantService.requirePermission(userId, tenantId, Permission.TASKS_ASSIGN);
+    }
+}

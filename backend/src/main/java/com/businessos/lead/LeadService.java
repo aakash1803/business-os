@@ -5,6 +5,7 @@ import org.springframework.security.access.AccessDeniedException;
 import java.util.function.Function;
 import java.util.Collection;
 import java.util.Comparator;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import com.businessos.tenant.BusinessClock;
@@ -65,6 +66,7 @@ public class LeadService {
     private final LeadTaskRepository taskRepository;
     private final LeadDailyLimitRepository limitRepository;
     private final LeadStatusRepository statusRepository;
+    private final SaleTermsSource saleTerms;
 
     public LeadService(
             TenantService tenantService,
@@ -81,7 +83,8 @@ public class LeadService {
             LeadTaskRepository taskRepository,
             LeadDailyLimitRepository limitRepository,
             LeadSettingsRepository settingsRepository,
-            LeadStatusRepository statusRepository) {
+            LeadStatusRepository statusRepository,
+            SaleTermsSource saleTerms) {
         this.tenantService = tenantService;
         this.tenantRepository = tenantRepository;
         this.membershipRepository = membershipRepository;
@@ -97,6 +100,7 @@ public class LeadService {
         this.limitRepository = limitRepository;
         this.settingsRepository = settingsRepository;
         this.statusRepository = statusRepository;
+        this.saleTerms = saleTerms;
     }
 
     @Transactional
@@ -407,7 +411,9 @@ public class LeadService {
         return toResponse(lead, memberNames(tenantId));
     }
 
-    /** The client has paid: the money is counted as revenue and the lead is converted. */
+    /**
+     * The client has paid. The lead is converted now; the money counts once the owner confirms it.
+     */
     @Transactional
     public LeadResponse recordPayment(
             UUID userId, UUID tenantId, UUID leadId, RecordPaymentRequest request) {
@@ -417,15 +423,54 @@ public class LeadService {
         if (!lead.getStatus().isOpen()) {
             throw new ConflictException("This lead is closed");
         }
+        SaleTerms terms = null;
+        if (request.planId() != null) {
+            terms = saleTerms.termsFor(tenantId, request.planId());
+        } else if (saleTerms.hasPlans(tenantId)) {
+            throw new BadRequestException("Choose the plan the client bought");
+        }
+        BigDecimal amount = terms != null ? terms.price() : request.amount();
+        if (amount == null) {
+            throw new BadRequestException("Amount is required");
+        }
         LocalDate today = clock.today(tenantId);
-        paymentRepository.save(new LeadPayment(tenantId, leadId, request.amount(), today));
-        LeadActivity activity = LeadActivity.payment(tenantId, leadId, request.amount());
+        // The seller is whoever the lead belongs to, even if the owner typed it in.
+        paymentRepository.save(new LeadPayment(
+                tenantId, leadId, amount, today, terms,
+                lead.getAssignedMembershipId(), lead.getStatus().getId()));
+        LeadActivity activity = LeadActivity.payment(tenantId, leadId, amount);
         activity.describe(request.note());
         activityRepository.save(activity);
         lead.answered(builtIn(tenantId, BuiltInStatus.CONVERTED), null);
         finishTasks(leadId, today);
         leadRepository.flush();
         return toResponse(lead, memberNames(tenantId));
+    }
+
+    /**
+     * Puts a lead back to work after its payment was rejected. The caller has checked the user is
+     * the owner.
+     */
+    @Transactional
+    public void reopenAfterRejection(LeadPayment payment) {
+        UUID tenantId = payment.getTenantId();
+        Lead lead = leadRepository.findByIdAndTenantId(payment.getLeadId(), tenantId).orElseThrow();
+        String reason = payment.getRejectReason();
+        LeadActivity note =
+                new LeadActivity(tenantId, lead.getId(), LeadActivityType.NOTE, null);
+        note.describe("Payment rejected" + (reason == null ? "" : ": " + reason));
+        activityRepository.save(note);
+        boolean otherPayment = paymentRepository.findAllByLeadId(lead.getId()).stream()
+                .anyMatch(other -> !other.getId().equals(payment.getId())
+                        && other.getStatus() != PaymentStatus.REJECTED);
+        if (otherPayment
+                || payment.getPreviousStatusId() == null
+                || lead.getStatus().getBuiltIn() != BuiltInStatus.CONVERTED) {
+            return;
+        }
+        statusRepository.findByIdAndTenantId(payment.getPreviousStatusId(), tenantId)
+                .ifPresent(previous ->
+                        lead.answered(previous, clock.today(tenantId).plusDays(1)));
     }
 
     /** Work today does not finish an earlier day's task, which was left undone. */

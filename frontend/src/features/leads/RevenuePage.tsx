@@ -30,7 +30,7 @@ function RevenueView({ tenantId, userSub }: { tenantId: string; userSub: string 
     <div className="space-y-6">
       <PageHero
         title="Revenue"
-        subtitle="What clients have paid, as recorded by your team."
+        subtitle="What clients have paid, once you have confirmed it."
         action={
           <div className="self-start rounded-xl bg-card p-1.5 text-foreground sm:self-auto">
             <DateInput

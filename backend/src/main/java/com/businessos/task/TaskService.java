@@ -20,6 +20,7 @@ import java.net.URI;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -273,6 +274,7 @@ public class TaskService {
         for (Task old : tasks.findAllByTenantIdAndMembershipIdAndDueDateOrderByPosition(
                 tenantId, membershipId, source)) {
             if (old.getKind() != WorkKind.GENERAL
+                    || old.isJobWork()
                     || old.getStatus() == TaskStatus.CANCELLED
                     || present.contains(old.getTitle())) {
                 continue;
@@ -285,6 +287,41 @@ public class TaskService {
             copied++;
         }
         return copied;
+    }
+
+    // Job steps
+
+    /** Gives one delivery step to an employee. The caller has checked the step is open. */
+    public UUID createForJob(
+            UUID userId, UUID tenantId, UUID membershipId, LocalDate requested,
+            String title, String details) {
+        requireAssign(userId, tenantId);
+        requireEmployee(tenantId, membershipId);
+        LocalDate date = requireNotPast(tenantId, requested);
+        Task task = new Task(
+                tenantId, membershipId, null, WorkKind.GENERAL, shorten(title, 100),
+                shorten(details, 2000), List.of(), List.of(), date,
+                nextPosition(tenantId, membershipId, date));
+        task.markJobWork();
+        tasks.save(task);
+        record(task, TaskEventType.ASSIGNED, null);
+        return task.getId();
+    }
+
+    /** Where a job's tasks stand, with who has each. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Assigned> assigned(Collection<UUID> taskIds) {
+        return tasks.findAllById(taskIds).stream()
+                .collect(Collectors.toMap(
+                        Task::getId,
+                        task -> new Assigned(task.getMembershipId(), task.getStatus(),
+                                task.getDueDate())));
+    }
+
+    public record Assigned(UUID membershipId, TaskStatus status, LocalDate date) {}
+
+    private static String shorten(String text, int max) {
+        return text == null || text.length() <= max ? text : text.substring(0, max);
     }
 
     // Doing tasks

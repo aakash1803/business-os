@@ -4,7 +4,7 @@ import { apiFetch } from '@/services/api-client';
 
 export type WorkKind = 'LEAD_CALLING' | 'GENERAL';
 export type FieldKind = 'TEXT' | 'NUMBER' | 'DATE' | 'LINK';
-export type Behaviour = 'SEND_PLAN' | 'LOG';
+export type Behaviour = 'SEND_PLAN' | 'TAKE_PAYMENT' | 'LOG';
 
 export interface TaskField {
   label: string;

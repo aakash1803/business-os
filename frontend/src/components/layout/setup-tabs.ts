@@ -21,6 +21,7 @@ export function setupTabs(workspace: WorkspaceSummary): { label: string; to: str
       path: 'task-types',
       show: featureFlags.leads && can(workspace, 'TASKS_ASSIGN'),
     },
+    { label: 'Services', path: 'services', show: featureFlags.leads && owner },
     { label: 'Academy', path: 'academy', show: can(workspace, 'TRAINING_MANAGE') },
     { label: 'NDA', path: 'nda', show: owner },
     {

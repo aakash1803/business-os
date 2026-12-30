@@ -134,6 +134,15 @@ class LeadGenerateIntegrationTests {
                 .get("status").get("name").asText()).isEqualTo("Converted");
         send(a, post(LEADS + "/{l}/payments", tenantId, third), "{\"amount\":1500.50}", 409);
         send(a, get(LEADS + "/revenue", tenantId), null, 403);
+        // Nothing counts until the owner confirms it.
+        assertThat(send(owner, get(LEADS + "/revenue", tenantId), null, 200)
+                .get("day").get("total").asDouble()).isZero();
+        UUID paymentId = java.util.UUID.fromString(
+                send(owner, get("/api/tenants/{id}/sales/payments", tenantId), null, 200)
+                        .get("waiting").get(0).get("id").asText());
+        send(a, post("/api/tenants/{id}/sales/payments/{p}/confirm", tenantId, paymentId), null, 403);
+        send(owner, post("/api/tenants/{id}/sales/payments/{p}/confirm", tenantId, paymentId),
+                null, 204);
         JsonNode revenue = send(owner, get(LEADS + "/revenue", tenantId), null, 200);
         for (String period : new String[] {"day", "week", "month", "year"}) {
             assertThat(revenue.get(period).get("total").asDouble()).isEqualTo(1500.50);

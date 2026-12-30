@@ -18,6 +18,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -39,6 +40,8 @@ public class LeadProgressService {
     private final LeadTaskRepository taskRepository;
     private final LeadActivityRepository activityRepository;
 
+    private final LeadPaymentRepository paymentRepository;
+
     public LeadProgressService(
             TenantService tenantService,
             TenantMembershipRepository membershipRepository,
@@ -46,7 +49,8 @@ public class LeadProgressService {
             BusinessClock clock,
             LeadRepository leadRepository,
             LeadTaskRepository taskRepository,
-            LeadActivityRepository activityRepository) {
+            LeadActivityRepository activityRepository,
+            LeadPaymentRepository paymentRepository) {
         this.tenantService = tenantService;
         this.membershipRepository = membershipRepository;
         this.attendanceRepository = attendanceRepository;
@@ -54,6 +58,7 @@ public class LeadProgressService {
         this.leadRepository = leadRepository;
         this.taskRepository = taskRepository;
         this.activityRepository = activityRepository;
+        this.paymentRepository = paymentRepository;
     }
 
     @Transactional(readOnly = true)
@@ -71,8 +76,16 @@ public class LeadProgressService {
                 .findAllByTenantIdAndWorkDateOrderByCheckInAt(tenantId, day.date())
                 .stream()
                 .collect(Collectors.groupingBy(Attendance::getMembershipId));
+        // A rejected sale is not a conversion.
+        Set<UUID> rejected = paymentRepository
+                .findAllByTenantIdAndPaidOnBetweenOrderByCreatedAt(tenantId, day.date(), day.date())
+                .stream()
+                .filter(payment -> payment.getStatus() == PaymentStatus.REJECTED)
+                .map(LeadPayment::getLeadId)
+                .collect(Collectors.toSet());
         Map<UUID, List<LeadActivity>> payments = activities(tenantId, day, LeadActivityType.PAYMENT)
                 .stream()
+                .filter(activity -> !rejected.contains(activity.getLeadId()))
                 .collect(Collectors.groupingBy(LeadActivity::getCreatedBy));
         boolean isToday = day.date().equals(day.today());
         Map<UUID, Long> overdue = leadRepository

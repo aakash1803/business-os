@@ -126,6 +126,17 @@ export function CallTable({
                       {!blocked &&
                         actions.map((action) => {
                           const record = () => log.mutate({ leadId: lead.id, name: action.name });
+                          if (action.behaviour === 'TAKE_PAYMENT') {
+                            return (
+                              <Link
+                                key={action.name}
+                                to={`/workspaces/${tenantId}/leads/${lead.id}?pay=1`}
+                                className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                              >
+                                {action.name}
+                              </Link>
+                            );
+                          }
                           return action.behaviour === 'SEND_PLAN' && token ? (
                             <a
                               key={action.name}

@@ -1,0 +1,172 @@
+package com.businessos.sales;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.businessos.common.BadRequestException;
+import com.businessos.common.ConflictException;
+import com.businessos.lead.LeadService;
+import com.businessos.lead.RecordPaymentRequest;
+import com.businessos.lead.SaleTerms;
+import com.businessos.paypage.PayPageService;
+import com.businessos.paypage.PlanRequest;
+import com.businessos.task.TaskController;
+import com.businessos.task.TaskService;
+import com.businessos.task.WorkKind;
+import com.businessos.tenant.BusinessType;
+import com.businessos.tenant.CreateTenantRequest;
+import com.businessos.tenant.TenantService;
+import com.businessos.tenant.TenantTeamService;
+import com.businessos.user.AppUser;
+import com.businessos.user.AppUserRepository;
+import com.businessos.user.AppUserStatus;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+/** A sale from payment to delivered result. Every test rolls back. */
+@SpringBootTest
+@ActiveProfiles("integration")
+@Transactional
+class SalesIntegrationTests {
+
+    @Autowired private AppUserRepository appUserRepository;
+    @Autowired private TenantService tenantService;
+    @Autowired private TenantTeamService teamService;
+    @Autowired private TaskService taskService;
+    @Autowired private LeadService leadService;
+    @Autowired private PayPageService payPage;
+    @Autowired private SalesService sales;
+    @Autowired private JobService jobs;
+    @Autowired private IncentiveRepository incentives;
+    @Autowired private jakarta.persistence.EntityManager entityManager;
+
+    @Test
+    void aThousandRupeeSaleRunsFromPaymentToDeliveredResult() {
+        Business b = business();
+        sales.saveService(b.owner, b.tenant, null, "Advertising", List.of(
+                new SaleTerms.Step("Make the advert", "One image"),
+                new SaleTerms.Step("Run the advert", null)));
+        UUID service = sales.setup(b.owner, b.tenant).services().get(0).id();
+        payPage.savePlan(b.owner, b.tenant, null,
+                new PlanRequest("Starter", new BigDecimal("1000"), List.of(), null));
+        UUID plan = sales.setup(b.owner, b.tenant).plans().get(0).id();
+        sales.saveBreakdown(b.owner, b.tenant, plan, service, List.of(
+                line("Google Ads", "300", true, false),
+                line("Incentive", "10", false, true),
+                line("Other", "200", false, false)));
+
+        var offered = sales.onSale(b.employee, b.tenant).get(0);
+        assertThat(offered.incentive()).isEqualByComparingTo("100");
+        assertThat(offered.costs()).extracting(SalesViews.Line::name).containsExactly("Google Ads");
+        assertThatThrownBy(() -> sales.setup(b.employee, b.tenant))
+                .isInstanceOf(AccessDeniedException.class);
+
+        UUID lead = callingLead(b, "9876500010");
+        assertThatThrownBy(() -> leadService.recordPayment(
+                b.employee, b.tenant, lead, new RecordPaymentRequest(BigDecimal.ONE, null, null)))
+                .isInstanceOf(BadRequestException.class);
+        leadService.recordPayment(
+                b.employee, b.tenant, lead, new RecordPaymentRequest(null, plan, null));
+        UUID payment = sales.payments(b.owner, b.tenant).waiting().get(0).id();
+
+        sales.confirm(b.owner, b.tenant, payment);
+        sales.confirm(b.owner, b.tenant, payment);
+        entityManager.flush();
+        assertThat(incentives.findAllByTenantId(b.tenant))
+                .singleElement()
+                .satisfies(row -> assertThat(row.getAmount()).isEqualByComparingTo("100"));
+        assertThat(jobs.jobs(b.owner, b.tenant)).hasSize(1);
+
+        var steps = jobs.jobs(b.owner, b.tenant).get(0).steps();
+        assertThatThrownBy(() -> jobs.assign(
+                b.owner, b.tenant, steps.get(1).id(), b.member, b.today))
+                .isInstanceOf(ConflictException.class);
+        for (var step : steps) {
+            jobs.assign(b.owner, b.tenant, step.id(), b.member, b.today);
+            var task = taskService.mine(b.employee, b.tenant, null).tasks().stream()
+                    .filter(view -> view.title().startsWith(step.title()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(task.details()).contains("Google Ads: ₹300").doesNotContain("Other");
+            taskService.setDone(b.employee, b.tenant, task.id(), true);
+        }
+        assertThat(jobs.jobs(b.owner, b.tenant).get(0).done()).isTrue();
+        // Delivery steps are not repeated by copying the day.
+        assertThatThrownBy(() -> {
+            if (taskService.copyPrevious(b.owner, b.tenant, b.member, b.today.plusDays(1)) == 0) {
+                throw new ConflictException("nothing copied");
+            }
+        }).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void aRejectedPaymentPutsTheLeadBackAndCountsNothing() {
+        Business b = business();
+        UUID lead = callingLead(b, "9876500011");
+        String before = leadService.get(b.owner, b.tenant, lead).status().name();
+        leadService.recordPayment(
+                b.employee, b.tenant, lead,
+                new RecordPaymentRequest(new BigDecimal("500"), null, null));
+        UUID payment = sales.payments(b.owner, b.tenant).waiting().get(0).id();
+
+        sales.reject(b.owner, b.tenant, payment, "Money not received");
+
+        assertThat(leadService.get(b.owner, b.tenant, lead).status().name()).isEqualTo(before);
+        assertThat(sales.payments(b.owner, b.tenant).waiting()).isEmpty();
+        assertThatThrownBy(() -> sales.confirm(b.owner, b.tenant, payment))
+                .isInstanceOf(ConflictException.class);
+        assertThat(jobs.jobs(b.owner, b.tenant)).isEmpty();
+    }
+
+    private record Business(
+            UUID tenant, UUID owner, UUID employee, UUID member, LocalDate today) {}
+
+    private static SaleTerms.CostLine line(
+            String name, String value, boolean visible, boolean incentive) {
+        return new SaleTerms.CostLine(
+                name,
+                incentive ? SaleTerms.CostKind.PERCENT : SaleTerms.CostKind.AMOUNT,
+                new BigDecimal(value),
+                visible,
+                incentive);
+    }
+
+    private UUID callingLead(Business b, String number) {
+        taskService.create(b.owner, b.tenant, new TaskController.NewTask(
+                b.member, b.today, null, WorkKind.LEAD_CALLING, "Calls", null, null, 0, number));
+        return leadService.today(b.employee, b.tenant).items().get(0).lead().id();
+    }
+
+    private Business business() {
+        AppUser owner = saveUser("owner");
+        AppUser employee = saveUser("employee");
+        UUID tenant = tenantService.createTenant(
+                owner.getId(), new CreateTenantRequest("Sale Co", BusinessType.OTHER)).tenantId();
+        var invitation = teamService.createInvitation(
+                owner.getId(), tenant, employee.getEmail(), List.of());
+        UUID member = teamService.acceptInvitation(
+                employee.getId(), employee.getEmail(), true, invitation.rawToken()).membershipId();
+        entityManager.flush();
+        entityManager.createNativeQuery(
+                        "UPDATE tenant_membership SET onboarding_pending = FALSE WHERE id = :id")
+                .setParameter("id", member)
+                .executeUpdate();
+        entityManager.clear();
+        LocalDate today = taskService.forEmployee(owner.getId(), tenant, member, null).today();
+        return new Business(tenant, owner.getId(), employee.getId(), member, today);
+    }
+
+    private AppUser saveUser(String name) {
+        String key = name + "-" + UUID.randomUUID();
+        return appUserRepository.saveAndFlush(new AppUser(
+                "sub-" + key, key + "@businessos.io", name, AppUserStatus.ACTIVE));
+    }
+}

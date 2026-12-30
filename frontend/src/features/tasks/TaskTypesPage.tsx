@@ -244,6 +244,7 @@ function TypeForm({
                 >
                   <option value="LOG">Only record it</option>
                   <option value="SEND_PLAN">Send plan on WhatsApp</option>
+                  <option value="TAKE_PAYMENT">Take payment</option>
                 </select>
                 <Button
                   type="button"

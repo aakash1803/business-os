@@ -219,7 +219,7 @@ export function generateLists(tenantId: string): Promise<GenerateResult> {
 export function recordPayment(
   tenantId: string,
   leadId: string,
-  body: { amount: number; note: string | null },
+  body: { amount: number | null; planId: string | null; note: string | null },
 ): Promise<Lead> {
   return apiFetch<Lead>(`${base(tenantId)}/${encodeURIComponent(leadId)}/payments`, {
     method: 'POST',

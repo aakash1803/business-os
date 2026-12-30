@@ -59,8 +59,12 @@ public class LeadRevenueService {
         // A week can start or end outside the year.
         LocalDate from = earlier(monday, date.withDayOfYear(1));
         LocalDate to = later(monday.plusDays(6), date.with(TemporalAdjusters.lastDayOfYear()));
-        List<LeadPayment> payments =
-                paymentRepository.findAllByTenantIdAndPaidOnBetweenOrderByCreatedAt(tenantId, from, to);
+        // Only money the owner has confirmed counts.
+        List<LeadPayment> payments = paymentRepository
+                .findAllByTenantIdAndPaidOnBetweenOrderByCreatedAt(tenantId, from, to)
+                .stream()
+                .filter(payment -> payment.getStatus() == PaymentStatus.CONFIRMED)
+                .toList();
         List<LeadPayment> ofDay =
                 payments.stream().filter(p -> p.getPaidOn().equals(date)).toList();
 

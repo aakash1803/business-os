@@ -1,10 +1,15 @@
 package com.businessos.paypage;
 
 import com.businessos.common.BaseEntity;
+import com.businessos.lead.SaleTerms;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.math.BigDecimal;
 
 @Entity
@@ -26,6 +31,13 @@ public class BillingPlan extends BaseEntity {
     @Column(name = "button_label")
     private String buttonLabel;
 
+    @Column(name = "service_id")
+    private UUID serviceId;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "cost_lines", nullable = false)
+    private List<SaleTerms.CostLine> costLines = new ArrayList<>();
+
     protected BillingPlan() {}
 
     BillingPlan(UUID tenantId) {
@@ -37,6 +49,19 @@ public class BillingPlan extends BaseEntity {
         this.amount = amount;
         this.features = features;
         this.buttonLabel = buttonLabel;
+    }
+
+    public void sellAs(UUID service, List<SaleTerms.CostLine> lines) {
+        serviceId = service;
+        costLines = lines;
+    }
+
+    public UUID getServiceId() {
+        return serviceId;
+    }
+
+    public List<SaleTerms.CostLine> getCostLines() {
+        return costLines;
     }
 
     public UUID getTenantId() {

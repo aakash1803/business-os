@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { OwnerOnly } from '@/features/leads/ProgressPages';
+import { assignStep, jobsQueryOptions, salesKeys } from '@/features/sales/sales-api';
 import {
   cancelTask,
   copyPreviousDay,
@@ -256,6 +257,24 @@ function AddTask({
   const [fromPool, setFromPool] = useState('');
   const [numbers, setNumbers] = useState('');
   const template: TaskTemplate | undefined = templates.find((item) => item.id === type);
+  // Delivery steps of confirmed sales that nobody has yet.
+  const waiting = (useQuery(jobsQueryOptions(userSub, tenantId)).data ?? []).flatMap((job) =>
+    job.steps
+      .filter((step) => step.state === 'WAITING')
+      .map((step) => ({ id: step.id, label: `${step.title} - ${job.title} (${job.phone})` })),
+  );
+  const work = waiting.find((step) => step.id === type);
+  const queryClient = useQueryClient();
+  const give = useMutation({
+    mutationFn: (stepId: string) => assignStep(tenantId, stepId, membershipId, date),
+    onSuccess: () => {
+      setType(ONE_OFF.general);
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: salesKeys.all(userSub, tenantId) }),
+        onAdded(),
+      ]);
+    },
+  });
   const calling = template ? template.kind === 'LEAD_CALLING' : type === ONE_OFF.calling;
   const add = useMutation({
     mutationFn: () =>
@@ -286,7 +305,11 @@ function AddTask({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (ready && !add.isPending) {
+    if (work) {
+      if (!give.isPending) {
+        give.mutate(work.id);
+      }
+    } else if (ready && !add.isPending) {
       add.mutate();
     }
   }
@@ -315,8 +338,22 @@ function AddTask({
                 {item.title}
               </option>
             ))}
+            {waiting.length > 0 && (
+              <optgroup label="Waiting work from sales">
+                {waiting.map((step) => (
+                  <option key={step.id} value={step.id}>
+                    {step.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
-          {!template && (
+          {give.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {getErrorMessage(give.error, 'Unable to give out this work.')}
+            </p>
+          )}
+          {!template && !work && (
             <input
               aria-label="Title"
               placeholder="Title"
@@ -370,7 +407,7 @@ function AddTask({
               </label>
             </>
           )}
-          <textarea
+          {!work && <textarea
             aria-label="Details"
             placeholder="Details (optional)"
             rows={3}
@@ -378,7 +415,7 @@ function AddTask({
             value={details}
             onChange={(event) => setDetails(event.target.value)}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-          />
+          />}
           {add.isError && (
             <p role="alert" className="text-sm text-destructive">
               {getErrorMessage(add.error, 'Unable to add this task.')}
@@ -392,8 +429,8 @@ function AddTask({
               .
             </p>
           )}
-          <Button type="submit" disabled={!ready || add.isPending}>
-            {add.isPending ? 'Adding...' : 'Add task'}
+          <Button type="submit" disabled={work ? give.isPending : !ready || add.isPending}>
+            {work ? 'Give this work' : add.isPending ? 'Adding...' : 'Add task'}
           </Button>
         </form>
       </CardContent>

@@ -74,7 +74,7 @@ function describe(entry: LeadHistory['history'][number]): string {
       return parts.join(' · ');
     }
     case 'PAYMENT':
-      return `Client paid ${formatRupees(entry.amount ?? 0)}`;
+      return `Payment recorded: ${formatRupees(entry.amount ?? 0)}`;
     case 'NOTE':
       return 'Note';
     case 'ACTION':

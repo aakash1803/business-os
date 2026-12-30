@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, MessageCircle, Phone } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,6 +19,7 @@ import {
   type LeadStatus,
 } from '@/features/leads/lead-api';
 import { leadStatusesQueryOptions } from '@/features/leads/lead-status-api';
+import { onSaleQueryOptions } from '@/features/sales/sales-api';
 import { LeadHistoryCard } from '@/features/leads/LeadHistoryCard';
 import { ProgressBar } from '@/features/leads/ProgressBar';
 import { StatusBadge } from '@/features/leads/StatusBadge';
@@ -206,7 +207,14 @@ function CallForm({
   const mayRetry = outcome === 'NO_ANSWER' || outcome === 'BUSY' || outcome === 'SWITCHED_OFF';
   const ready = Boolean(outcome) && (!connected || status) && (!needsDate || followUpDate);
   const [amount, setAmount] = useState('');
-  const awaitingPayment = phase.takesPayment || (connected && Boolean(status?.takesPayment));
+  const [planId, setPlanId] = useState('');
+  const onSale = useQuery(onSaleQueryOptions(userSub, tenantId)).data ?? [];
+  const plan = onSale.find((option) => option.planId === planId);
+  // Also shown when the employee arrived by a "take payment" action.
+  const asked = new URLSearchParams(useLocation().search).has('pay');
+  const awaitingPayment =
+    asked || phase.takesPayment || (connected && Boolean(status?.takesPayment));
+  const price = plan ? plan.price : Number(amount);
   // The server has the final say, using the business's own date.
   const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('en-CA');
 
@@ -223,12 +231,17 @@ function CallForm({
 
   const pay = useMutation({
     mutationFn: () =>
-      recordPayment(tenantId, leadId, { amount: Number(amount), note: note.trim() || null }),
+      recordPayment(tenantId, leadId, {
+        amount: plan ? null : Number(amount),
+        planId: plan?.planId ?? null,
+        note: note.trim() || null,
+      }),
     onSuccess: afterSave,
   });
 
   async function afterSave() {
     setAmount('');
+    setPlanId('');
     setOutcome('');
     setStatusId('');
     setFollowUpDate('');
@@ -247,8 +260,8 @@ function CallForm({
   }
 
   function handlePaid() {
-    // Money goes straight into revenue, so read it back first.
-    if (window.confirm(`Record ${formatRupees(Number(amount))} as paid by this client?`)) {
+    // Read the money back before it goes to the owner.
+    if (window.confirm(`Record ${formatRupees(price)} as paid by this client?`)) {
       pay.mutate();
     }
   }
@@ -315,22 +328,49 @@ function CallForm({
           )}
           {awaitingPayment && (
             <div className="space-y-2 rounded-lg border border-primary/40 bg-secondary p-3">
+              {onSale.length > 0 ? (
+                <label className="block space-y-1.5 text-sm font-medium">
+                  Plan the client bought
+                  <select
+                    value={planId}
+                    onChange={(event) => setPlanId(event.target.value)}
+                    className={`${INPUT} h-11`}
+                  >
+                    <option value="">Choose...</option>
+                    {onSale.map((option) => (
+                      <option key={option.planId} value={option.planId}>
+                        {[option.serviceName, option.name].filter(Boolean).join(' - ')} ·{' '}
+                        {formatRupees(option.price)}
+                      </option>
+                    ))}
+                  </select>
+                  {plan && (
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {plan.incentive > 0 && `Your incentive: ${formatRupees(plan.incentive)}. `}
+                      {plan.costs
+                        .map((cost) => `${cost.name}: ${formatRupees(cost.amount)}`)
+                        .join(', ')}
+                    </span>
+                  )}
+                </label>
+              ) : (
               <label className="block space-y-1.5 text-sm font-medium">
-                Amount (₹)
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min="1"
-                  step="0.01"
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
-                  className={`${INPUT} h-11`}
-                />
-              </label>
+                  Amount (₹)
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="1"
+                    step="0.01"
+                    value={amount}
+                    onChange={(event) => setAmount(event.target.value)}
+                    className={`${INPUT} h-11`}
+                  />
+                </label>
+              )}
               <Button
                 type="button"
                 className="h-12 w-full text-base"
-                disabled={!(Number(amount) >= 1) || pay.isPending || save.isPending}
+                disabled={!(price >= 1) || pay.isPending || save.isPending}
                 onClick={handlePaid}
               >
                 {pay.isPending ? 'Saving...' : 'Client paid'}
@@ -341,6 +381,11 @@ function CallForm({
                 </p>
               )}
             </div>
+          )}
+          {pay.isSuccess && (
+            <p role="status" className="text-sm text-emerald-700">
+              Payment recorded. It counts once the owner confirms it.
+            </p>
           )}
           <label className="block space-y-1.5 text-sm font-medium">
             Note

@@ -16,6 +16,7 @@ import {
   Menu,
   Package,
   PhoneCall,
+  ShoppingBag,
   Settings,
   ClipboardList,
   GraduationCap,
@@ -117,6 +118,16 @@ export function AppLayout() {
                 label: 'Assign tasks',
                 to: `/workspaces/${activeWorkspace.tenantId}/assign`,
                 icon: ClipboardList,
+                end: true,
+              },
+              ]
+            : []),
+          ...(featureFlags.leads && can(activeWorkspace, 'TASKS_ASSIGN')
+            ? [
+              {
+                label: 'Sales',
+                to: `/workspaces/${activeWorkspace.tenantId}/sales`,
+                icon: ShoppingBag,
                 end: true,
               },
               ]

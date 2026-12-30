@@ -15,6 +15,7 @@ public final class TaskSpec {
     /** What an action does besides being recorded. */
     public enum Behaviour {
         SEND_PLAN,
+        TAKE_PAYMENT,
         LOG
     }
 

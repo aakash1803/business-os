@@ -51,6 +51,10 @@ public class Task extends TenantBaseEntity {
     @Column(name = "status", nullable = false, length = 32)
     private TaskStatus status;
 
+    /** A delivery step of a sale; it is not repeated by copying a day. */
+    @Column(name = "job_work", nullable = false)
+    private boolean jobWork;
+
     protected Task() {}
 
     Task(
@@ -75,6 +79,14 @@ public class Task extends TenantBaseEntity {
         this.dueDate = dueDate;
         this.position = position;
         this.status = TaskStatus.PENDING;
+    }
+
+    void markJobWork() {
+        jobWork = true;
+    }
+
+    boolean isJobWork() {
+        return jobWork;
     }
 
     void setStatus(TaskStatus newStatus) {

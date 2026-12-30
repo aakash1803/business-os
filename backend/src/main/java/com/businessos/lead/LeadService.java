@@ -652,6 +652,34 @@ public class LeadService {
         return lead;
     }
 
+    /** What other work on a lead needs to know about it. */
+    public record WorkLead(UUID id, String phone, String name, StatusCategory category) {}
+
+    /** The lead, for someone allowed to work it. */
+    @Transactional(readOnly = true)
+    public WorkLead requireForWork(UUID userId, UUID tenantId, UUID leadId) {
+        return workLead(requireWorkable(userId, tenantId, leadId));
+    }
+
+    /** Which of these leads are assigned to this person. */
+    @Transactional(readOnly = true)
+    public List<WorkLead> assignedTo(UUID userId, UUID tenantId, Collection<UUID> leadIds) {
+        UUID membershipId = requireEmployee(userId, tenantId);
+        // A membership belongs to one business, so this also keeps to this tenant.
+        return leadRepository.findAllById(leadIds).stream()
+                .filter(lead -> membershipId.equals(lead.getAssignedMembershipId()))
+                .map(this::workLead)
+                .toList();
+    }
+
+    private WorkLead workLead(Lead lead) {
+        String name = customerRepository.findById(lead.getCustomerId())
+                .map(Customer::getDisplayName)
+                .orElse(lead.getPhone());
+        return new WorkLead(
+                lead.getId(), lead.getPhone(), name, lead.getStatus().getCategory());
+    }
+
     /** Creates a lead for each number, with a customer for any number that has none. */
     private void addLeads(UUID tenantId, Set<String> phones, LeadSource source) {
         if (phones.isEmpty()) {

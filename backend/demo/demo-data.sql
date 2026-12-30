@@ -361,12 +361,12 @@ SELECT v.* FROM (VALUES
     (4, 1, 11, 'DONE'), (4, 2, 12, 'DONE'), (4, 3, 12, 'DONE')
 ) AS v(job_no, step_no, staff_n, state);
 
-INSERT INTO job (id, tenant_id, payment_id, title, actual_costs, created_at, created_by, updated_at, updated_by)
-SELECT gen_random_uuid(), c.tenant, x.id, x.terms ->> 'planName', '{}', x.at, c.owner, x.at, c.owner
+INSERT INTO job (id, tenant_id, lead_id, payment_id, title, actual_costs, created_at, created_by, updated_at, updated_by)
+SELECT gen_random_uuid(), c.tenant, x.lead_id, x.id, x.terms ->> 'planName', '{}', x.at, c.owner, x.at, c.owner
 FROM sale x, ctx c WHERE x.i BETWEEN 4 AND 11;
 
-INSERT INTO job_step (id, tenant_id, job_id, position, title, details, created_at, created_by, updated_at, updated_by)
-SELECT gen_random_uuid(), j.tenant_id, j.id, e.n - 1, e.step ->> 'title', e.step ->> 'details', j.created_at, j.created_by, now(), j.created_by
+INSERT INTO job_step (id, tenant_id, job_id, position, title, details, type, prompt, before_payment, created_at, created_by, updated_at, updated_by)
+SELECT gen_random_uuid(), j.tenant_id, j.id, e.n - 1, e.step ->> 'title', e.step ->> 'details', e.step ->> 'type', e.step ->> 'prompt', (e.step ->> 'beforePayment')::boolean, j.created_at, j.created_by, now(), j.created_by
 FROM job j JOIN sale x ON x.id = j.payment_id
 CROSS JOIN LATERAL jsonb_array_elements(x.terms -> 'steps') WITH ORDINALITY AS e(step, n);
 
@@ -449,5 +449,28 @@ SELECT gen_random_uuid(), lt.tenant_id, lt.lead_id, 'CALL', 'CONNECTED', l.statu
        now() - make_interval(mins => (row_number() OVER (ORDER BY lt.lead_id))::int % 90 + 2), s.uid, now(), s.uid
 FROM lead_task lt JOIN lead l ON l.id = lt.lead_id JOIN staff s ON s.mid = lt.membership_id, ctx c
 WHERE lt.due_date = c.today AND lt.state = 'DONE' AND lt.task_id IS NOT NULL;
+
+-- Samples under way: each telecaller has one interested client with a first draft of the text.
+INSERT INTO job (id, tenant_id, lead_id, title, business_details, language, actual_costs, created_at, created_by, updated_at, updated_by)
+SELECT gen_random_uuid(), c.tenant, l.id, 'Sample', 'Sweet shop in Navrangpura. Open every day. Festival boxes to order.', 'Gujarati', '{}',
+       now() - interval '1 day', s.uid, now(), s.uid
+FROM staff s
+CROSS JOIN ctx c
+CROSS JOIN LATERAL (
+    SELECT ld.id FROM lead ld JOIN st o ON o.id = ld.status_id
+    WHERE ld.assigned_membership_id = s.mid AND o.name = 'Interested' AND NOT ld.needs_review
+    ORDER BY ld.phone LIMIT 1
+) l
+WHERE s.caller;
+
+INSERT INTO job_step (id, tenant_id, job_id, position, title, details, type, prompt, before_payment, created_at, created_by, updated_at, updated_by)
+SELECT gen_random_uuid(), j.tenant_id, j.id, v.n - 1, v.name, v.instructions, v.type, v.prompt, true, j.created_at, j.created_by, now(), j.created_by
+FROM job j, svc v WHERE j.payment_id IS NULL AND v.before_payment;
+
+INSERT INTO job_step_version (id, tenant_id, step_id, number, content, created_at, created_by, updated_at, updated_by)
+SELECT gen_random_uuid(), p.tenant_id, p.id, 1,
+       E'Fresh sweets for every festival\nMade daily in pure ghee\nGift boxes to order', p.created_at, p.created_by, now(), p.created_by
+FROM job_step p JOIN job j ON j.id = p.job_id
+WHERE j.payment_id IS NULL AND p.type = 'TEXT';
 
 DROP TABLE ctx, staff, person, st, svc, pln, sale, pool, job_work_item;

@@ -267,17 +267,29 @@ public class SalesService {
                     tenantId, payment.getSellerMembershipId(), paymentId, earned,
                     payment.getPaidOn()));
         }
-        Job job = jobs.save(new Job(tenantId, paymentId, terms.planName()));
-        // A plan with no steps still has to be delivered.
-        List<SaleTerms.Step> wanted = terms.steps().isEmpty()
-                ? List.of(new SaleTerms.Step("Deliver to the client", null, null, null, false))
-                : terms.steps();
-        for (int i = 0; i < wanted.size(); i++) {
-            steps.save(new JobStep(
-                    tenantId, job.getId(), i, wanted.get(i).title(), wanted.get(i).details()));
-        }
+        openDelivery(tenantId, payment, terms);
     }
 
+    /** Carries on the job that made the sample, if there is one. */
+    private void openDelivery(UUID tenantId, LeadPayment payment, SaleTerms terms) {
+        Job sample = jobs.findByLeadIdAndPaymentIdIsNull(payment.getLeadId()).orElse(null);
+        Job job = sample != null
+                ? sample
+                : jobs.save(new Job(tenantId, payment.getLeadId(), terms.planName()));
+        job.paidBy(payment.getId(), terms.planName());
+        // A plan with no services still has to be delivered.
+        List<SaleTerms.Step> sold = terms.steps().isEmpty()
+                ? List.of(new SaleTerms.Step("Deliver to the client", null, null, null, false))
+                : terms.steps();
+        // The sample's own steps are already there, finished or not.
+        List<SaleTerms.Step> wanted = sample == null
+                ? sold
+                : sold.stream().filter(step -> !step.beforePayment()).toList();
+        int next = steps.findAllByJobIdOrderByPosition(job.getId()).size();
+        for (SaleTerms.Step step : wanted) {
+            steps.save(new JobStep(tenantId, job.getId(), next++, step));
+        }
+    }
     public void reject(UUID userId, UUID tenantId, UUID paymentId, String reason) {
         requireOwner(userId, tenantId);
         lock(tenantId);

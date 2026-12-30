@@ -11,16 +11,26 @@ import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** The work a confirmed sale has to deliver. */
+/** The work for one client: samples before payment, then what the confirmed sale delivers. */
 @Entity
 @Table(name = "job")
 public class Job extends TenantBaseEntity {
 
-    @Column(name = "payment_id", nullable = false, updatable = false)
+    @Column(name = "lead_id", nullable = false, updatable = false)
+    private UUID leadId;
+
+    /** Null until a payment for this work is confirmed. */
+    @Column(name = "payment_id")
     private UUID paymentId;
 
-    @Column(name = "title", nullable = false, updatable = false, length = 200)
+    @Column(name = "title", nullable = false, length = 200)
     private String title;
+
+    @Column(name = "business_details", length = 4000)
+    private String businessDetails;
+
+    @Column(name = "language", length = 40)
+    private String language;
 
     /** Actual spend by cost line position. A line with no entry counts as planned. */
     @JdbcTypeCode(SqlTypes.JSON)
@@ -29,10 +39,32 @@ public class Job extends TenantBaseEntity {
 
     protected Job() {}
 
-    Job(UUID tenantId, UUID paymentId, String title) {
+    Job(UUID tenantId, UUID leadId, String title) {
         setTenantId(tenantId);
-        this.paymentId = paymentId;
+        this.leadId = leadId;
         this.title = title;
+    }
+
+    void paidBy(UUID payment, String planName) {
+        paymentId = payment;
+        title = planName;
+    }
+
+    void describe(String details, String inLanguage) {
+        businessDetails = details;
+        language = inLanguage;
+    }
+
+    public UUID getLeadId() {
+        return leadId;
+    }
+
+    public String getBusinessDetails() {
+        return businessDetails;
+    }
+
+    public String getLanguage() {
+        return language;
     }
 
     void spent(Map<Integer, BigDecimal> actual) {

@@ -84,7 +84,10 @@ public class JobService {
                 .toList());
         Map<UUID, String> names = memberships.findAllWithUserByTenantId(tenantId).stream()
                 .collect(Collectors.toMap(TenantMembership::getId, TenantMembership::getDisplayName));
-        List<Job> all = jobs.findAllByTenantIdOrderByCreatedAtDesc(tenantId);
+        // Samples are not delivery work until they are paid for.
+        List<Job> all = jobs.findAllByTenantIdOrderByCreatedAtDesc(tenantId).stream()
+                .filter(job -> job.getPaymentId() != null)
+                .toList();
         Map<UUID, LeadPayment> paid = payments
                 .findAllById(all.stream().map(Job::getPaymentId).toList())
                 .stream()
@@ -117,7 +120,8 @@ public class JobService {
         tenantService.requireActiveMembershipWithRoles(
                 userId, tenantId, EnumSet.of(TenantRole.OWNER));
         Job job = jobs.findById(jobId)
-                .filter(candidate -> candidate.getTenantId().equals(tenantId))
+                .filter(candidate -> candidate.getTenantId().equals(tenantId)
+                        && candidate.getPaymentId() != null)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found"));
         Set<Integer> lines = costs(job, payments.findById(job.getPaymentId()).orElseThrow())
                 .stream()
@@ -166,6 +170,9 @@ public class JobService {
                     : "This step is already given out");
         }
         Job job = jobs.findById(step.getJobId()).orElseThrow();
+        if (job.getPaymentId() == null) {
+            throw new ConflictException("This client has not paid yet");
+        }
         LeadPayment payment = payments.findById(job.getPaymentId()).orElseThrow();
         String phone = leads.findById(payment.getLeadId()).orElseThrow().getPhone();
         // Only what the owner left visible goes into the task.
@@ -194,7 +201,7 @@ public class JobService {
                     step.getTaskId() == null ? null : assigned.get(step.getTaskId());
             boolean live = task != null && task.status() != TaskStatus.CANCELLED;
             SalesViews.StepState state;
-            if (live && task.status() == TaskStatus.DONE) {
+            if (step.getCompletedAt() != null || (live && task.status() == TaskStatus.DONE)) {
                 state = SalesViews.StepState.DONE;
             } else if (live) {
                 state = SalesViews.StepState.ASSIGNED;

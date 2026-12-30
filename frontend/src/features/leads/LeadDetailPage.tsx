@@ -158,6 +158,14 @@ function LeadView({
               >
                 Customer details
               </Link>
+              {!doNotContact && workable && (
+                <Link
+                  to={`/workspaces/${tenantId}/leads/${leadId}/work`}
+                  className="ml-4 inline-block text-sm font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  Client work (text and image)
+                </Link>
+              )}
             </CardContent>
           </Card>
           {!doNotContact && workable && (

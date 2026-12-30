@@ -42,6 +42,7 @@ class DemoDataIntegrationTests {
     @Autowired private JobService jobs;
     @Autowired private MoneyService money;
     @Autowired private DashboardService dashboard;
+    @Autowired private com.businessos.sales.ClientWorkService clientWork;
 
     @Test
     void theScriptRefusesUnlessToldItIsLocal() throws IOException {
@@ -100,5 +101,7 @@ class DemoDataIntegrationTests {
                 "SELECT user_id FROM tenant_membership m JOIN app_user u ON u.id = m.user_id"
                         + " WHERE u.cognito_sub = 'demo-3'", UUID.class);
         assertThat(leads.today(ravi, tenant).items()).isNotEmpty();
+        var sample = clientWork.mine(ravi, tenant).get(0);
+        assertThat(clientWork.view(ravi, tenant, sample.leadId()).steps()).hasSize(2);
     }
 }

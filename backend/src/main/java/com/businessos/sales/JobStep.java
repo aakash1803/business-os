@@ -1,9 +1,14 @@
 package com.businessos.sales;
 
 import com.businessos.common.TenantBaseEntity;
+import com.businessos.lead.SaleTerms;
+import com.businessos.lead.ServiceType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -26,14 +31,64 @@ public class JobStep extends TenantBaseEntity {
     @Column(name = "task_id")
     private UUID taskId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "type", nullable = false, updatable = false, length = 20)
+    private ServiceType type;
+
+    @Column(name = "prompt", updatable = false, length = 4000)
+    private String prompt;
+
+    @Column(name = "before_payment", nullable = false, updatable = false)
+    private boolean beforePayment;
+
+    /** Set when the work is finished on the client's page rather than through a task. */
+    @Column(name = "completed_at")
+    private Instant completedAt;
+
+    @Column(name = "completed_by")
+    private UUID completedBy;
+
     protected JobStep() {}
 
-    JobStep(UUID tenantId, UUID jobId, int position, String title, String details) {
+    JobStep(UUID tenantId, UUID jobId, int position, SaleTerms.Step sold) {
         setTenantId(tenantId);
         this.jobId = jobId;
         this.position = position;
-        this.title = title;
-        this.details = details;
+        this.title = sold.title();
+        this.details = sold.details();
+        this.type = sold.type() == null ? ServiceType.GENERAL : sold.type();
+        this.prompt = sold.prompt();
+        this.beforePayment = sold.beforePayment();
+    }
+
+    void complete(UUID user) {
+        completedAt = Instant.now();
+        completedBy = user;
+    }
+
+    void reopen() {
+        completedAt = null;
+        completedBy = null;
+    }
+
+    public ServiceType getType() {
+        return type;
+    }
+
+    public String getPrompt() {
+        return prompt;
+    }
+
+    public boolean isBeforePayment() {
+        return beforePayment;
+    }
+
+    public Instant getCompletedAt() {
+        return completedAt;
+    }
+
+    public UUID getCompletedBy() {
+        return completedBy;
     }
 
     void giveAs(UUID task) {

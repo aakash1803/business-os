@@ -49,6 +49,7 @@ class SalesIntegrationTests {
     @Autowired private JobService jobs;
     @Autowired private com.businessos.dashboard.DashboardService dashboard;
     @Autowired private MoneyService money;
+    @Autowired private ClientWorkService clientWork;
     @Autowired private IncentiveRepository incentives;
     @Autowired private jakarta.persistence.EntityManager entityManager;
 
@@ -178,6 +179,71 @@ class SalesIntegrationTests {
         assertThatThrownBy(() -> sales.confirm(b.owner, b.tenant, payment))
                 .isInstanceOf(ConflictException.class);
         assertThat(jobs.jobs(b.owner, b.tenant)).isEmpty();
+    }
+
+    @Test
+    void aSampleMadeBeforePaymentCarriesOnIntoTheSale() {
+        Business b = business();
+        UUID lead = callingLead(b, "9876500013");
+        assertThatThrownBy(() -> clientWork.start(b.employee, b.tenant, lead))
+                .isInstanceOf(ConflictException.class);
+        sales.saveService(b.owner, b.tenant, null, new SalesController.ServiceRequest(
+                "Words", ServiceType.TEXT, "Write for {business_details}", null, true));
+        sales.saveService(b.owner, b.tenant, null, new SalesController.ServiceRequest(
+                "Picture", ServiceType.IMAGE, null, null, true));
+        sales.saveService(b.owner, b.tenant, null, service("Clip", ServiceType.VIDEO));
+        UUID clip = sales.setup(b.owner, b.tenant).services().stream()
+                .filter(each -> !each.beforePayment()).findFirst().orElseThrow().id();
+        payPage.savePlan(b.owner, b.tenant, null,
+                new PlanRequest("Full", new BigDecimal("2000"), List.of(), null));
+        UUID plan = sales.setup(b.owner, b.tenant).plans().get(0).id();
+        sales.saveBreakdown(b.owner, b.tenant, plan, List.of(clip), List.of());
+
+        clientWork.start(b.employee, b.tenant, lead);
+        clientWork.start(b.employee, b.tenant, lead);
+        clientWork.describe(b.employee, b.tenant, lead, "Sweet shop", "Gujarati");
+        var steps = clientWork.view(b.employee, b.tenant, lead).steps();
+        UUID words = steps.get(0).id();
+        UUID picture = steps.get(1).id();
+        clientWork.addVersion(b.employee, b.tenant, words, "First draft", null, null);
+        clientWork.addVersion(b.employee, b.tenant, words, "Second draft", null, null);
+        var second = clientWork.view(b.employee, b.tenant, lead).steps().get(0).versions().get(1);
+        clientWork.approve(b.employee, b.tenant, words, second.id());
+        assertThatThrownBy(() -> clientWork.done(b.employee, b.tenant, words))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> clientWork.addVersion(
+                b.employee, b.tenant, picture, "text", null, null))
+                .isInstanceOf(BadRequestException.class);
+        clientWork.addVersion(b.employee, b.tenant, picture, null, "Shop/image-v1.png", 100L);
+        clientWork.done(b.employee, b.tenant, picture);
+        entityManager.flush();
+
+        // Not delivery work until it is paid for.
+        assertThat(jobs.jobs(b.owner, b.tenant)).isEmpty();
+        assertThat(clientWork.mine(b.employee, b.tenant)).singleElement()
+                .satisfies(row -> assertThat(row.done()).isEqualTo(2));
+        assertThat(clientWork.view(b.owner, b.tenant, lead).steps().get(0).versions())
+                .hasSize(2)
+                .last()
+                .satisfies(version -> assertThat(version.approved()).isTrue());
+
+        leadService.recordPayment(
+                b.employee, b.tenant, lead, new RecordPaymentRequest(null, plan, null));
+        sales.confirm(b.owner, b.tenant, sales.payments(b.owner, b.tenant).waiting().get(0).id());
+        entityManager.flush();
+
+        assertThat(jobs.jobs(b.owner, b.tenant)).singleElement().satisfies(job -> {
+            assertThat(job.title()).isEqualTo("Full");
+            assertThat(job.steps()).extracting(SalesViews.Step::title)
+                    .containsExactly("Words", "Picture", "Clip");
+            assertThat(job.steps()).extracting(SalesViews.Step::state).containsExactly(
+                    SalesViews.StepState.DONE,
+                    SalesViews.StepState.DONE,
+                    SalesViews.StepState.WAITING);
+        });
+        assertThat(clientWork.mine(b.employee, b.tenant)).isEmpty();
+        assertThatThrownBy(() -> clientWork.done(b.employee, b.tenant, picture))
+                .isInstanceOf(ConflictException.class);
     }
 
     private record Business(

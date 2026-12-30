@@ -3,6 +3,7 @@ package com.businessos.task;
 import com.businessos.auth.AuthenticatedUserPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -36,7 +37,8 @@ public class TaskController {
             String title,
             @NotNull WorkKind kind,
             @NotNull List<TaskSpec.Field> fields,
-            @NotNull List<TaskSpec.Action> actions) {}
+            @NotNull List<TaskSpec.Action> actions,
+            BigDecimal incentive) {}
 
     /** From a template, or a one-off with its own title and kind. */
     public record NewTask(
@@ -48,7 +50,8 @@ public class TaskController {
             String details,
             List<String> values,
             Integer fromPool,
-            String numbers) {}
+            String numbers,
+            BigDecimal incentive) {}
 
     public record MoveRequest(@NotNull Boolean up) {}
 
@@ -76,7 +79,8 @@ public class TaskController {
             @PathVariable UUID tenantId,
             @Valid @RequestBody TemplateRequest request) {
         service.saveTemplate(userId(principal), tenantId, null,
-                request.title(), request.kind(), request.fields(), request.actions());
+                request.title(), request.kind(), request.fields(), request.actions(),
+                request.incentive());
     }
 
     @PutMapping("/task-types/{templateId}")
@@ -87,7 +91,8 @@ public class TaskController {
             @PathVariable UUID templateId,
             @Valid @RequestBody TemplateRequest request) {
         service.saveTemplate(userId(principal), tenantId, templateId,
-                request.title(), request.kind(), request.fields(), request.actions());
+                request.title(), request.kind(), request.fields(), request.actions(),
+                request.incentive());
     }
 
     @DeleteMapping("/task-types/{templateId}")

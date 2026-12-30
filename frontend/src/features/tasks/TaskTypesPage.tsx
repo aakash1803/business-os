@@ -122,9 +122,20 @@ function TypeForm({
   const [kind, setKind] = useState<WorkKind>(template?.kind ?? 'GENERAL');
   const [fields, setFields] = useState<TaskField[]>(template?.fields ?? []);
   const [actions, setActions] = useState<TaskAction[]>(template?.actions ?? []);
+  const [incentive, setIncentive] = useState(String(template?.incentive ?? ''));
   const save = useMutation({
     mutationFn: () =>
-      saveTemplate(tenantId, { title: title.trim(), kind, fields, actions }, template?.id),
+      saveTemplate(
+        tenantId,
+        {
+          title: title.trim(),
+          kind,
+          fields,
+          actions,
+          incentive: kind === 'GENERAL' && incentive ? Number(incentive) : null,
+        },
+        template?.id,
+      ),
     onSuccess: onSaved,
   });
   const ready =
@@ -171,6 +182,19 @@ function TypeForm({
               <option value="LEAD_CALLING">{KINDS.LEAD_CALLING}</option>
             </select>
           </div>
+          {kind === 'GENERAL' && (
+            <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
+              Incentive per task, ₹ (optional)
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                value={incentive}
+                onChange={(event) => setIncentive(event.target.value)}
+                className={`${INPUT} w-32`}
+              />
+            </label>
+          )}
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Details you fill in when assigning</legend>
             {fields.map((field, index) => (

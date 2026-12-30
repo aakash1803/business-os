@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface IncentiveRepository extends JpaRepository<Incentive, UUID> {
 
     List<Incentive> findAllByTenantId(UUID tenantId);
+
+    List<Incentive> findAllByTenantIdAndMembershipId(UUID tenantId, UUID membershipId);
 }

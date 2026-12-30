@@ -24,6 +24,7 @@ export interface TaskTemplate {
   kind: WorkKind;
   fields: TaskField[];
   actions: TaskAction[];
+  incentive?: number | null;
 }
 
 export interface Task {
@@ -38,6 +39,8 @@ export interface Task {
   overdue: boolean;
   total: number;
   done: number;
+  incentive?: number | null;
+  incentiveState?: 'APPROVED' | 'DECLINED' | null;
   history: { type: string; text: string | null; by: string | null; at: string }[];
 }
 
@@ -57,6 +60,7 @@ export interface NewTask {
   values: string[];
   fromPool: number;
   numbers: string | null;
+  incentive: number | null;
 }
 
 const base = (tenantId: string) => `/api/tenants/${encodeURIComponent(tenantId)}`;

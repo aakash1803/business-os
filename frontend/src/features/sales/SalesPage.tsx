@@ -11,6 +11,7 @@ import {
   confirmPayment,
   jobsQueryOptions,
   paymentsQueryOptions,
+  recordSpend,
   rejectPayment,
   salesKeys,
   type Job,
@@ -202,7 +203,10 @@ function Work({ tenantId, userSub, busy, run }: PartProps) {
       <ul className="grid items-start gap-3 xl:grid-cols-2">
         {open.map((job) => (
           <li key={job.id}>
-            <JobCard job={job}>
+            <JobCard
+              job={job}
+              spend={<Spend tenantId={tenantId} job={job} busy={busy} run={run} />}
+            >
               {(step) => (
                 <Assign
                   stepTitle={step.title}
@@ -224,8 +228,9 @@ function Work({ tenantId, userSub, busy, run }: PartProps) {
           </summary>
           <ul className="mt-2 space-y-1 text-sm">
             {delivered.map((job) => (
-              <li key={job.id}>
+              <li key={job.id} className="space-y-1">
                 {job.title} · {job.phone}
+                <Spend tenantId={tenantId} job={job} busy={busy} run={run} />
               </li>
             ))}
           </ul>
@@ -237,10 +242,75 @@ function Work({ tenantId, userSub, busy, run }: PartProps) {
 
 const STATES = { LOCKED: 'Later', WAITING: 'To assign', ASSIGNED: 'Assigned', DONE: 'Done' };
 
+/** What a sale really cost, where that differs from the plan. */
+function Spend({
+  tenantId,
+  job,
+  busy,
+  run,
+}: {
+  tenantId: string;
+  job: Job;
+  busy: boolean;
+  run: PartProps['run'];
+}) {
+  const [values, setValues] = useState<Record<number, string>>(() =>
+    Object.fromEntries(
+      (job.costs ?? []).map((cost) => [cost.line, cost.actual === null ? '' : String(cost.actual)]),
+    ),
+  );
+  if (!job.costs?.length) {
+    return null;
+  }
+  return (
+    <details>
+      <summary className="cursor-pointer text-xs text-muted-foreground">Actual spend</summary>
+      <div className="mt-2 flex flex-wrap items-end gap-2">
+        {job.costs.map((cost) => (
+          <label key={cost.line} className="block text-xs">
+            {cost.name} (planned {formatRupees(cost.planned)})
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={values[cost.line] ?? ''}
+              onChange={(event) => setValues({ ...values, [cost.line]: event.target.value })}
+              className={`${INPUT} mt-1 block w-40`}
+            />
+          </label>
+        ))}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            run(() =>
+              recordSpend(
+                tenantId,
+                job.id,
+                Object.fromEntries(
+                  Object.entries(values)
+                    .filter(([, value]) => value !== '')
+                    .map(([line, value]) => [line, Number(value)]),
+                ),
+              ),
+            )
+          }
+        >
+          Save spend
+        </Button>
+      </div>
+    </details>
+  );
+}
+
 function JobCard({
   job,
+  spend,
   children,
 }: {
+  spend: React.ReactNode;
   job: Job;
   children: (step: Job['steps'][number]) => React.ReactNode;
 }) {
@@ -268,6 +338,7 @@ function JobCard({
             </li>
           ))}
         </ol>
+        {spend}
       </CardContent>
     </Card>
   );

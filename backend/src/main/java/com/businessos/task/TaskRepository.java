@@ -10,6 +10,9 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
     Optional<Task> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    List<Task> findAllByTenantIdAndStatusAndIncentiveIsNotNullAndIncentiveStateIsNullOrderByDueDate(
+            UUID tenantId, TaskStatus status);
+
     List<Task> findAllByTenantIdAndMembershipIdAndDueDateOrderByPosition(
             UUID tenantId, UUID membershipId, LocalDate dueDate);
 

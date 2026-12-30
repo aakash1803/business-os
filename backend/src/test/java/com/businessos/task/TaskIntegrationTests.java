@@ -51,7 +51,7 @@ class TaskIntegrationTests {
 
         service.saveTemplate(owner.getId(), tenantId, null, "Post an advert", WorkKind.GENERAL,
                 List.of(new TaskSpec.Field("Page link", TaskSpec.FieldKind.LINK, true)),
-                List.of(new TaskSpec.Action("Posted", TaskSpec.Behaviour.LOG)));
+                List.of(new TaskSpec.Action("Posted", TaskSpec.Behaviour.LOG)), null);
         UUID template = service.templates(owner.getId(), tenantId).get(0).id();
         assertThatThrownBy(() -> service.create(owner.getId(), tenantId,
                 task(member, today, template, List.of("not a link"), null, null)))
@@ -127,7 +127,7 @@ class TaskIntegrationTests {
         boolean calling = fromPool != null;
         return new TaskController.NewTask(
                 member, date, template, calling ? WorkKind.LEAD_CALLING : null,
-                calling ? "Cold calling" : null, null, values, fromPool, numbers);
+                calling ? "Cold calling" : null, null, values, fromPool, numbers, null);
     }
 
     /** Joins without going through the Aadhaar steps, which have their own tests. */

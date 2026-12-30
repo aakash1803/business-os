@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -31,6 +32,10 @@ public class TaskTemplate extends TenantBaseEntity {
     @Column(name = "actions", nullable = false)
     private List<TaskSpec.Action> actions;
 
+    /** Paid for completing such a task, once approved. Null for none. */
+    @Column(name = "incentive_amount", precision = 12, scale = 2)
+    private BigDecimal incentive;
+
     protected TaskTemplate() {}
 
     TaskTemplate(UUID tenantId, WorkKind kind) {
@@ -42,6 +47,14 @@ public class TaskTemplate extends TenantBaseEntity {
         title = newTitle;
         fields = newFields;
         actions = newActions;
+    }
+
+    void setIncentive(BigDecimal amount) {
+        incentive = amount;
+    }
+
+    public BigDecimal getIncentive() {
+        return incentive;
     }
 
     public String getTitle() {

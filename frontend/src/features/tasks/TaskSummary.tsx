@@ -27,6 +27,14 @@ export function TaskSummary({ task, children }: { task: Task; children?: ReactNo
             <Badge className="bg-amber-100 text-amber-900">Overdue since {task.date}</Badge>
           )}
         </div>
+        {task.incentive != null && (
+          <p className="text-sm text-muted-foreground">
+            Incentive ₹{task.incentive}
+            {task.incentiveState === 'APPROVED' && ' · approved'}
+            {task.incentiveState === 'DECLINED' && ' · not approved'}
+            {!task.incentiveState && ' · counts once done and approved'}
+          </p>
+        )}
         {task.details && <p className="whitespace-pre-wrap text-sm">{task.details}</p>}
         {task.fields.some((field) => field.value) && (
           <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">

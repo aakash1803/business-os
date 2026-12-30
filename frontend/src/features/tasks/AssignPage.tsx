@@ -256,6 +256,7 @@ function AddTask({
   const [values, setValues] = useState<string[]>([]);
   const [fromPool, setFromPool] = useState('');
   const [numbers, setNumbers] = useState('');
+  const [incentive, setIncentive] = useState('');
   const template: TaskTemplate | undefined = templates.find((item) => item.id === type);
   // Delivery steps of confirmed sales that nobody has yet.
   const waiting = (useQuery(jobsQueryOptions(userSub, tenantId)).data ?? []).flatMap((job) =>
@@ -288,6 +289,7 @@ function AddTask({
         values: template?.fields.map((_, index) => values[index] ?? '') ?? [],
         fromPool: calling ? Number(fromPool) || 0 : 0,
         numbers: calling ? numbers.trim() || null : null,
+        incentive: !template && !calling && incentive ? Number(incentive) : null,
       }),
     onSuccess: () => {
       setTitle('');
@@ -295,6 +297,7 @@ function AddTask({
       setValues([]);
       setFromPool('');
       setNumbers('');
+      setIncentive('');
       return onAdded();
     },
   });
@@ -406,6 +409,19 @@ function AddTask({
                 />
               </label>
             </>
+          )}
+          {!template && !work && !calling && (
+            <label className="block space-y-1 text-sm">
+              Incentive, ₹ (optional)
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                value={incentive}
+                onChange={(event) => setIncentive(event.target.value)}
+                className={`${INPUT} w-full`}
+              />
+            </label>
           )}
           {!work && <textarea
             aria-label="Details"

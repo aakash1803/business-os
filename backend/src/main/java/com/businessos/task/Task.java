@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -55,6 +56,14 @@ public class Task extends TenantBaseEntity {
     @Column(name = "job_work", nullable = false)
     private boolean jobWork;
 
+    @Column(name = "incentive_amount", updatable = false, precision = 12, scale = 2)
+    private BigDecimal incentive;
+
+    /** Null until the owner approves or declines it. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "incentive_state", length = 32)
+    private IncentiveState incentiveState;
+
     protected Task() {}
 
     Task(
@@ -79,6 +88,22 @@ public class Task extends TenantBaseEntity {
         this.dueDate = dueDate;
         this.position = position;
         this.status = TaskStatus.PENDING;
+    }
+
+    void offer(BigDecimal amount) {
+        incentive = amount;
+    }
+
+    void decide(IncentiveState state) {
+        incentiveState = state;
+    }
+
+    public BigDecimal getIncentive() {
+        return incentive;
+    }
+
+    public IncentiveState getIncentiveState() {
+        return incentiveState;
     }
 
     void markJobWork() {

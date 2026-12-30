@@ -23,6 +23,13 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import com.businessos.common.BadRequestException;
+import com.businessos.lead.SaleTerms;
+import com.businessos.tenant.TenantRole;
+import java.math.BigDecimal;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Set;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,6 +72,9 @@ public class JobService {
     @Transactional(readOnly = true)
     public List<SalesViews.Job> jobs(UUID userId, UUID tenantId) {
         requireAssign(userId, tenantId);
+        // Spend and costs are the owner's business only.
+        boolean owner =
+                tenantService.requireActiveMembership(userId, tenantId) == TenantRole.OWNER;
         Map<UUID, List<JobStep>> byJob = steps.findAllByTenantIdOrderByPosition(tenantId).stream()
                 .collect(Collectors.groupingBy(JobStep::getJobId));
         Map<UUID, TaskService.Assigned> assigned = taskService.assigned(byJob.values().stream()
@@ -94,10 +104,45 @@ public class JobService {
                             job.getTitle(),
                             phones.get(paid.get(job.getPaymentId()).getLeadId()),
                             done,
-                            views);
+                            views,
+                            owner ? costs(job, paid.get(job.getPaymentId())) : null);
                 })
                 .sorted(Comparator.comparing(SalesViews.Job::done))
                 .toList();
+    }
+
+    /** Replaces what a job actually cost, line by line. A missing line counts as planned. */
+    public void recordSpend(
+            UUID userId, UUID tenantId, UUID jobId, Map<Integer, BigDecimal> actual) {
+        tenantService.requireActiveMembershipWithRoles(
+                userId, tenantId, EnumSet.of(TenantRole.OWNER));
+        Job job = jobs.findById(jobId)
+                .filter(candidate -> candidate.getTenantId().equals(tenantId))
+                .orElseThrow(() -> new ResourceNotFoundException("Job not found"));
+        Set<Integer> lines = costs(job, payments.findById(job.getPaymentId()).orElseThrow())
+                .stream()
+                .map(SalesViews.Cost::line)
+                .collect(Collectors.toSet());
+        actual.forEach((line, amount) -> {
+            if (!lines.contains(line) || amount == null || amount.signum() < 0
+                    || amount.scale() > 2 || amount.precision() - amount.scale() > 8) {
+                throw new BadRequestException("Check the amount spent");
+            }
+        });
+        job.spent(new HashMap<>(actual));
+    }
+
+    private static List<SalesViews.Cost> costs(Job job, LeadPayment payment) {
+        SaleTerms terms = payment.getTerms();
+        List<SalesViews.Cost> costs = new ArrayList<>();
+        for (int i = 0; terms != null && i < terms.costLines().size(); i++) {
+            SaleTerms.CostLine line = terms.costLines().get(i);
+            if (!line.incentive()) {
+                costs.add(new SalesViews.Cost(
+                        i, line.name(), line.of(terms.price()), job.getActualCosts().get(i)));
+            }
+        }
+        return costs;
     }
 
     public void assign(

@@ -72,7 +72,12 @@ export interface Job {
     assignee: string | null;
     date: string | null;
   }[];
+  /** Null unless the owner is looking. */
+  costs: { line: number; name: string; planned: number; actual: number | null }[] | null;
 }
+
+export const recordSpend = (tenantId: string, jobId: string, actual: Record<number, number>) =>
+  send(`${base(tenantId)}/jobs/${encodeURIComponent(jobId)}/spend`, 'PUT', { actual });
 
 const base = (tenantId: string) => `/api/tenants/${encodeURIComponent(tenantId)}/sales`;
 const send = (path: string, method: string, body?: unknown) =>

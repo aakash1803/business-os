@@ -10,6 +10,7 @@ import com.businessos.lead.RecordPaymentRequest;
 import com.businessos.lead.SaleTerms;
 import com.businessos.paypage.PayPageService;
 import com.businessos.paypage.PlanRequest;
+import com.businessos.task.IncentiveState;
 import com.businessos.task.TaskController;
 import com.businessos.task.TaskService;
 import com.businessos.task.WorkKind;
@@ -45,6 +46,7 @@ class SalesIntegrationTests {
     @Autowired private PayPageService payPage;
     @Autowired private SalesService sales;
     @Autowired private JobService jobs;
+    @Autowired private MoneyService money;
     @Autowired private IncentiveRepository incentives;
     @Autowired private jakarta.persistence.EntityManager entityManager;
 
@@ -99,12 +101,43 @@ class SalesIntegrationTests {
             taskService.setDone(b.employee, b.tenant, task.id(), true);
         }
         assertThat(jobs.jobs(b.owner, b.tenant).get(0).done()).isTrue();
-        // Delivery steps are not repeated by copying the day.
-        assertThatThrownBy(() -> {
-            if (taskService.copyPrevious(b.owner, b.tenant, b.member, b.today.plusDays(1)) == 0) {
-                throw new ConflictException("nothing copied");
-            }
-        }).isInstanceOf(ConflictException.class);
+
+        // Hand calculation: 1000 - 152.54 GST - 300 - 200 - 100 incentive.
+        var profit = money.profit(b.owner, b.tenant, null, null);
+        assertThat(profit.totals().revenue()).isEqualByComparingTo("1000");
+        assertThat(profit.totals().gst()).isEqualByComparingTo("152.54");
+        assertThat(profit.net()).isEqualByComparingTo("247.46");
+        var job = jobs.jobs(b.owner, b.tenant).get(0);
+        jobs.recordSpend(b.owner, b.tenant, job.id(),
+                java.util.Map.of(job.costs().get(0).line(), new BigDecimal("350")));
+        assertThat(money.profit(b.owner, b.tenant, null, null).net())
+                .isEqualByComparingTo("197.46");
+        assertThatThrownBy(() -> money.profit(b.employee, b.tenant, null, null))
+                .isInstanceOf(AccessDeniedException.class);
+
+        // A task incentive counts once approved, and paying settles exactly what was listed.
+        UUID bonus = taskService.create(b.owner, b.tenant, new TaskController.NewTask(
+                b.member, b.today, null, WorkKind.GENERAL, "Extra", null, null, null, null,
+                new BigDecimal("50"))).taskId();
+        taskService.setDone(b.employee, b.tenant, bonus, true);
+        assertThat(money.mine(b.employee, b.tenant).pending()).isEqualByComparingTo("100");
+        money.decide(b.owner, b.tenant, bonus, IncentiveState.APPROVED);
+        money.decide(b.owner, b.tenant, bonus, IncentiveState.APPROVED);
+        assertThatThrownBy(() -> taskService.setDone(b.employee, b.tenant, bonus, false))
+                .isInstanceOf(ConflictException.class);
+        var due = money.owed(b.owner, b.tenant).due().get(0);
+        assertThat(due.amount()).isEqualByComparingTo("150");
+        var ids = due.earnings().stream().map(MoneyViews.Earning::id).toList();
+        money.pay(b.owner, b.tenant, b.member, ids);
+        assertThatThrownBy(() -> money.pay(b.owner, b.tenant, b.member, ids))
+                .isInstanceOf(ConflictException.class);
+        assertThat(money.mine(b.employee, b.tenant).paid()).isEqualByComparingTo("150");
+        assertThat(money.owed(b.owner, b.tenant).due()).isEmpty();
+        assertThat(money.profit(b.owner, b.tenant, null, null).net())
+                .isEqualByComparingTo("147.46");
+        // Copying the day repeats the ordinary task only, not the two delivery steps.
+        assertThat(taskService.copyPrevious(b.owner, b.tenant, b.member, b.today.plusDays(1)))
+                .isEqualTo(1);
     }
 
     @Test
@@ -141,7 +174,7 @@ class SalesIntegrationTests {
 
     private UUID callingLead(Business b, String number) {
         taskService.create(b.owner, b.tenant, new TaskController.NewTask(
-                b.member, b.today, null, WorkKind.LEAD_CALLING, "Calls", null, null, 0, number));
+                b.member, b.today, null, WorkKind.LEAD_CALLING, "Calls", null, null, 0, number, null));
         return leadService.today(b.employee, b.tenant).items().get(0).lead().id();
     }
 

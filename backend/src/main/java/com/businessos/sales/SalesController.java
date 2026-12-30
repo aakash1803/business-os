@@ -149,6 +149,18 @@ public class SalesController {
         jobs.assign(userId(principal), tenantId, stepId, request.membershipId(), request.date());
     }
 
+    public record SpendRequest(@NotNull java.util.Map<Integer, BigDecimal> actual) {}
+
+    @PutMapping("/jobs/{jobId}/spend")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void spend(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID jobId,
+            @Valid @RequestBody SpendRequest request) {
+        jobs.recordSpend(userId(principal), tenantId, jobId, request.actual());
+    }
+
     private static UUID userId(AuthenticatedUserPrincipal principal) {
         return AuthenticatedUserPrincipal.requireUserId(principal);
     }

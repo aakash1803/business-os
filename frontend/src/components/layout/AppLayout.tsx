@@ -16,7 +16,9 @@ import {
   Menu,
   Package,
   PhoneCall,
+  Gift,
   ShoppingBag,
+  TrendingUp,
   Settings,
   ClipboardList,
   GraduationCap,
@@ -128,6 +130,26 @@ export function AppLayout() {
                 label: 'Sales',
                 to: `/workspaces/${activeWorkspace.tenantId}/sales`,
                 icon: ShoppingBag,
+                end: true,
+              },
+              ]
+            : []),
+          ...(featureFlags.leads
+            ? [
+              {
+                label: 'Incentives',
+                to: `/workspaces/${activeWorkspace.tenantId}/incentives`,
+                icon: Gift,
+                end: true,
+              },
+              ]
+            : []),
+          ...(featureFlags.leads && activeWorkspace.role === 'OWNER'
+            ? [
+              {
+                label: 'Profit',
+                to: `/workspaces/${activeWorkspace.tenantId}/profit`,
+                icon: TrendingUp,
                 end: true,
               },
               ]

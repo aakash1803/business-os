@@ -81,7 +81,8 @@ public class TaskService {
         return templates.findAllByTenantIdOrderByTitle(tenantId).stream()
                 .map(template -> new TaskViews.Template(
                         template.getId(), template.getTitle(), template.getKind(),
-                        template.getFields(), template.getActions()))
+                        template.getFields(), template.getActions(),
+                        template.getIncentive()))
                 .toList();
     }
 
@@ -93,7 +94,8 @@ public class TaskService {
             String title,
             WorkKind kind,
             List<TaskSpec.Field> fields,
-            List<TaskSpec.Action> actions) {
+            List<TaskSpec.Action> actions,
+            BigDecimal incentive) {
         requireAssign(userId, tenantId);
         lock(tenantId);
         String clean = requireText(title, 100, "a title");
@@ -124,6 +126,7 @@ public class TaskService {
                                         ? TaskSpec.Behaviour.LOG
                                         : action.behaviour()))
                         .toList());
+        template.setIncentive(requireIncentive(template.getKind(), incentive));
         templates.save(template);
     }
 
@@ -188,6 +191,9 @@ public class TaskService {
                 template == null ? List.of() : template.getActions(),
                 date,
                 nextPosition(tenantId, request.membershipId(), date)));
+        // A template's amount applies to its tasks; a one-off task sets its own.
+        task.offer(requireIncentive(
+                kind, template != null ? template.getIncentive() : request.incentive()));
         record(task, TaskEventType.ASSIGNED, null);
 
         if (kind != WorkKind.LEAD_CALLING) {
@@ -283,10 +289,70 @@ public class TaskService {
                     tenantId, membershipId, old.getTemplateId(), old.getKind(), old.getTitle(),
                     old.getDetails(), List.copyOf(old.getFields()), List.copyOf(old.getActions()),
                     date, position++));
+            copy.offer(old.getIncentive());
             record(copy, TaskEventType.ASSIGNED, null);
             copied++;
         }
         return copied;
+    }
+
+    // Incentives
+
+    /** A finished task whose incentive the owner has not decided. */
+    public record Claim(
+            UUID taskId, UUID membershipId, String title, LocalDate date, BigDecimal amount) {}
+
+    @Transactional(readOnly = true)
+    public List<Claim> incentiveClaims(UUID tenantId) {
+        return tasks.findAllByTenantIdAndStatusAndIncentiveIsNotNullAndIncentiveStateIsNullOrderByDueDate(
+                        tenantId, TaskStatus.DONE)
+                .stream()
+                .map(TaskService::claim)
+                .toList();
+    }
+
+    /**
+     * Records the owner's decision and returns what was claimed, or null if it had already been
+     * decided the same way. The caller has checked the user is the owner and holds the lock.
+     */
+    public Claim decideIncentive(UUID tenantId, UUID taskId, IncentiveState decision) {
+        Task task = task(tenantId, taskId);
+        if (task.getIncentiveState() == decision) {
+            return null;
+        }
+        if (task.getIncentiveState() != null
+                || task.getStatus() != TaskStatus.DONE
+                || task.getIncentive() == null) {
+            throw new ConflictException("There is no incentive waiting for this task");
+        }
+        task.decide(decision);
+        return claim(task);
+    }
+
+    private static Claim claim(Task task) {
+        return new Claim(
+                task.getId(), task.getMembershipId(), task.getTitle(), task.getDueDate(),
+                task.getIncentive());
+    }
+
+    private static BigDecimal requireIncentive(WorkKind kind, BigDecimal amount) {
+        if (amount == null) {
+            return null;
+        }
+        if (kind != WorkKind.GENERAL) {
+            throw new BadRequestException("Only general tasks can carry an incentive");
+        }
+        if (amount.signum() <= 0 || amount.scale() > 2
+                || amount.precision() - amount.scale() > 8) {
+            throw new BadRequestException("Enter a valid incentive amount");
+        }
+        return amount;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<UUID, String> titles(Collection<UUID> taskIds) {
+        return tasks.findAllById(taskIds).stream()
+                .collect(Collectors.toMap(Task::getId, Task::getTitle));
     }
 
     // Job steps
@@ -348,6 +414,9 @@ public class TaskService {
         }
         if (done == (task.getStatus() == TaskStatus.DONE)) {
             return;
+        }
+        if (task.getIncentiveState() != null) {
+            throw new ConflictException("The incentive for this task has already been decided");
         }
         if (done) {
             boolean missing = task.getFields().stream()
@@ -431,7 +500,8 @@ public class TaskService {
                         .map(event -> new TaskViews.Event(
                                 event.getType(), event.getText(), names.get(event.getCreatedBy()),
                                 event.getCreatedAt()))
-                        .toList());
+                        .toList(),
+                task.getIncentive(), task.getIncentiveState());
     }
 
     /** The template's fields with the values typed for this task. */

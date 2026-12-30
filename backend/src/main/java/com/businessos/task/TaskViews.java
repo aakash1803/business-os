@@ -1,5 +1,6 @@
 package com.businessos.task;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -15,7 +16,8 @@ public final class TaskViews {
             String title,
             WorkKind kind,
             List<TaskSpec.Field> fields,
-            List<TaskSpec.Action> actions) {}
+            List<TaskSpec.Action> actions,
+            BigDecimal incentive) {}
 
     public record Employee(UUID membershipId, String name) {}
 
@@ -34,7 +36,9 @@ public final class TaskViews {
             boolean overdue,
             int total,
             int done,
-            List<Event> history) {}
+            List<Event> history,
+            BigDecimal incentive,
+            IncentiveState incentiveState) {}
 
     public record Event(TaskEventType type, String text, String by, Instant at) {}
 

@@ -62,7 +62,12 @@ public final class SalesViews {
         DONE
     }
 
-    public record Job(UUID id, String title, String phone, boolean done, List<Step> steps) {}
+    /** {@code costs} is null unless the owner is looking. */
+    public record Job(
+            UUID id, String title, String phone, boolean done, List<Step> steps, List<Cost> costs) {}
+
+    /** {@code line} is the cost line's position in what was sold. */
+    public record Cost(int line, String name, BigDecimal planned, BigDecimal actual) {}
 
     public record Step(
             UUID id,

@@ -6,10 +6,12 @@ import com.businessos.common.ResourceNotFoundException;
 import com.businessos.tenant.Permission;
 import com.businessos.tenant.TenantCreated;
 import com.businessos.tenant.TenantService;
-import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -96,33 +98,28 @@ public class LeadStatusService {
         status.change(clean, takesPayment);
     }
 
-    /** Swaps a status with the one shown before or after it. */
-    public void move(UUID userId, UUID tenantId, UUID statusId, boolean up) {
+    /** Puts the statuses still offered in the given order. */
+    public void reorder(UUID userId, UUID tenantId, List<UUID> statusIds) {
         requireManage(userId, tenantId);
-        LeadStatus status = require(tenantId, statusId);
-        List<LeadStatus> shown = new ArrayList<>(statuses.findAllByTenantIdOrderByPosition(tenantId)
-                .stream()
-                .filter(candidate -> !candidate.isRetired())
-                .toList());
-        int from = shown.indexOf(status);
-        int to = up ? from - 1 : from + 1;
-        if (from < 0 || to < 0 || to >= shown.size()) {
-            return;
+        Map<UUID, LeadStatus> shown = statuses.findAllByTenantIdOrderByPosition(tenantId).stream()
+                .filter(status -> !status.isRetired())
+                .collect(Collectors.toMap(LeadStatus::getId, Function.identity()));
+        if (statusIds.size() != shown.size() || !shown.keySet().equals(new HashSet<>(statusIds))) {
+            throw new ConflictException("The statuses have changed. Try again.");
         }
-        Collections.swap(shown, from, to);
-        for (int i = 0; i < shown.size(); i++) {
-            shown.get(i).moveTo(i);
+        for (int i = 0; i < statusIds.size(); i++) {
+            shown.get(statusIds.get(i)).moveTo(i);
         }
     }
 
-    /** Deletes a status nothing has used; otherwise stops offering it and keeps the history. */
+    /**
+     * Deletes a status nothing has used; otherwise stops offering it and keeps the history. A
+     * built-in one is always kept out of sight, because the app still puts it on leads by itself.
+     */
     public void remove(UUID userId, UUID tenantId, UUID statusId) {
         requireManage(userId, tenantId);
         LeadStatus status = require(tenantId, statusId);
-        if (status.getBuiltIn() != null) {
-            throw new ConflictException("This status is used by the app. You can rename it.");
-        }
-        if (statuses.isUsed(statusId)) {
+        if (status.getBuiltIn() != null || statuses.isUsed(statusId)) {
             status.retire();
         } else {
             statuses.delete(status);

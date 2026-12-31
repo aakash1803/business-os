@@ -34,7 +34,7 @@ public class LeadStatusController {
 
     public record ChangeStatusRequest(String name, @NotNull Boolean takesPayment) {}
 
-    public record MoveStatusRequest(@NotNull Boolean up) {}
+    public record OrderRequest(@NotNull List<UUID> statusIds) {}
 
     @GetMapping
     public List<LeadStatusView> list(
@@ -65,14 +65,13 @@ public class LeadStatusController {
                 userId(principal), tenantId, statusId, request.name(), request.takesPayment());
     }
 
-    @PostMapping("/{statusId}/move")
+    @PutMapping("/order")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void move(
+    public void reorder(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable UUID tenantId,
-            @PathVariable UUID statusId,
-            @Valid @RequestBody MoveStatusRequest request) {
-        service.move(userId(principal), tenantId, statusId, request.up());
+            @Valid @RequestBody OrderRequest request) {
+        service.reorder(userId(principal), tenantId, request.statusIds());
     }
 
     @DeleteMapping("/{statusId}")

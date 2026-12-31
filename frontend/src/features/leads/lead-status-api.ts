@@ -30,10 +30,10 @@ export function changeLeadStatus(
   return apiFetch<void>(one(tenantId, id), { method: 'PUT', body: JSON.stringify(change) });
 }
 
-export function moveLeadStatus(tenantId: string, id: string, up: boolean): Promise<void> {
-  return apiFetch<void>(`${one(tenantId, id)}/move`, {
-    method: 'POST',
-    body: JSON.stringify({ up }),
+export function reorderLeadStatuses(tenantId: string, statusIds: string[]): Promise<void> {
+  return apiFetch<void>(`${base(tenantId)}/order`, {
+    method: 'PUT',
+    body: JSON.stringify({ statusIds }),
   });
 }
 

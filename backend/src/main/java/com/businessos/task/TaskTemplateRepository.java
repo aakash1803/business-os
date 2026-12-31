@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TaskTemplateRepository extends JpaRepository<TaskTemplate, UUID> {
 
-    List<TaskTemplate> findAllByTenantIdOrderByTitle(UUID tenantId);
+    List<TaskTemplate> findAllByTenantIdOrderByPositionAscTitleAsc(UUID tenantId);
 
     Optional<TaskTemplate> findByIdAndTenantId(UUID id, UUID tenantId);
 }

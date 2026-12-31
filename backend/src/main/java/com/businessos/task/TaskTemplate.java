@@ -36,6 +36,10 @@ public class TaskTemplate extends TenantBaseEntity {
     @Column(name = "incentive_amount", precision = 12, scale = 2)
     private BigDecimal incentive;
 
+    /** Where the owner put it in the list. */
+    @Column(name = "position", nullable = false)
+    private int position;
+
     protected TaskTemplate() {}
 
     TaskTemplate(UUID tenantId, WorkKind kind) {
@@ -51,6 +55,14 @@ public class TaskTemplate extends TenantBaseEntity {
 
     void setIncentive(BigDecimal amount) {
         incentive = amount;
+    }
+
+    void moveTo(int newPosition) {
+        position = newPosition;
+    }
+
+    public int getPosition() {
+        return position;
     }
 
     public BigDecimal getIncentive() {

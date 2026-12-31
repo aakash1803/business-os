@@ -37,11 +37,6 @@ export interface CallRecord {
   note: string | null;
 }
 
-export interface LeadLimits {
-  defaultLimit: number;
-  employees: { membershipId: string; name: string; limit: number | null }[];
-}
-
 export interface Lead {
   id: string;
   phone: string;
@@ -189,31 +184,6 @@ export function leadQueryOptions(
     enabled: Boolean(userSub),
     retry: shouldRetryQuery,
   });
-}
-
-export function leadLimitsQueryOptions(userSub: string | null | undefined, tenantId: string) {
-  return queryOptions({
-    queryKey: [...leadKeys.all(userSub, tenantId), 'limits'] as const,
-    queryFn: () => apiFetch<LeadLimits>(`${base(tenantId)}/limits`),
-    enabled: Boolean(userSub),
-    retry: shouldRetryQuery,
-  });
-}
-
-export function updateLeadLimits(tenantId: string, limits: LeadLimits): Promise<LeadLimits> {
-  return apiFetch<LeadLimits>(`${base(tenantId)}/limits`, {
-    method: 'PUT',
-    body: JSON.stringify(limits),
-  });
-}
-
-export interface GenerateResult {
-  employees: { name: string; total: number }[];
-  unassigned: number;
-}
-
-export function generateLists(tenantId: string): Promise<GenerateResult> {
-  return apiFetch<GenerateResult>(`${base(tenantId)}/generate`, { method: 'POST' });
 }
 
 export function recordPayment(

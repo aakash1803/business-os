@@ -121,7 +121,7 @@ export function AppLayout() {
                 label: 'Assign tasks',
                 to: `/workspaces/${activeWorkspace.tenantId}/assign`,
                 icon: ClipboardList,
-                end: true,
+                end: false,
               },
               ]
             : []),

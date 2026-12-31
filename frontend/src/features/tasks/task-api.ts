@@ -131,6 +131,8 @@ export const saveTemplate = (tenantId: string, template: Omit<TaskTemplate, 'id'
     id ? 'PUT' : 'POST',
     template,
   );
+export const reorderTemplates = (tenantId: string, templateIds: string[]) =>
+  send(`${base(tenantId)}/task-types/order`, 'PUT', { templateIds });
 export const deleteTemplate = (tenantId: string, id: string) =>
   send(`${base(tenantId)}/task-types/${encodeURIComponent(id)}`, 'DELETE');
 export const createTask = (tenantId: string, task: NewTask) =>
@@ -141,8 +143,23 @@ export const createTask = (tenantId: string, task: NewTask) =>
   );
 export const copyPreviousDay = (tenantId: string, membershipId: string, date: string) =>
   send<{ copied: number }>(`${base(tenantId)}/tasks/copy`, 'POST', { membershipId, date });
-export const moveTask = (tenantId: string, id: string, up: boolean) =>
-  send(`${one(tenantId, id)}/move`, 'POST', { up });
+export const reorderTasks = (
+  tenantId: string,
+  membershipId: string,
+  date: string,
+  taskIds: string[],
+) => send(`${base(tenantId)}/tasks/order`, 'PUT', { membershipId, date, taskIds });
+export const changeTask = (
+  tenantId: string,
+  id: string,
+  change: {
+    title: string;
+    details: string | null;
+    values: string[];
+    incentive: number | null;
+  },
+) => send(one(tenantId, id), 'PUT', change);
+export const deleteTask = (tenantId: string, id: string) => send(one(tenantId, id), 'DELETE');
 export const rescheduleTask = (tenantId: string, id: string, date: string) =>
   send(`${one(tenantId, id)}/date`, 'PUT', { date });
 export const cancelTask = (tenantId: string, id: string) =>

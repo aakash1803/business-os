@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { TABLE } from '@/components/ui/data-table';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import { formatRupees } from '@/features/leads/revenue-api';
 import {
@@ -11,6 +13,7 @@ import {
   owedQueryOptions,
   payIncentives,
   type Earning,
+  type Owed,
 } from '@/features/sales/money-api';
 import { getErrorMessage } from '@/lib/errors';
 
@@ -26,7 +29,7 @@ export function IncentivesPage() {
       {(context, { userSub }) => {
         const View = context.role === 'OWNER' ? OwnerView : MyView;
         return (
-          <div className="mx-auto max-w-3xl space-y-4">
+          <div className="space-y-4">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">Incentives</h1>
             <View key={context.tenantId} tenantId={context.tenantId} userSub={userSub} />
           </div>
@@ -117,6 +120,25 @@ function OwnerView({ tenantId, userSub }: ViewProps) {
   });
   const data = query.data;
   const failed = change.error ?? query.error;
+  // Whose details are open. Read from the latest list, so the dialog never shows old figures.
+  const [viewing, setViewing] = useState<string | null>(null);
+  const viewed = data?.due.find((person) => person.membershipId === viewing);
+
+  function markPaid(person: Owed['due'][number]) {
+    if (
+      window.confirm(
+        `Have you paid ${person.name} ${formatRupees(person.amount)}? This only records it.`,
+      )
+    ) {
+      change.mutate(() =>
+        payIncentives(
+          tenantId,
+          person.membershipId,
+          person.earnings.map((earning) => earning.id),
+        ),
+      );
+    }
+  }
 
   return (
     <>
@@ -174,40 +196,55 @@ function OwnerView({ tenantId, userSub }: ViewProps) {
       {data?.due.length === 0 && (
         <p className="text-sm text-muted-foreground">No incentive is waiting to be paid.</p>
       )}
-      {data?.due.map((person) => (
-        <Card key={person.membershipId}>
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
-            <CardTitle className="text-lg">
-              {person.name} · {formatRupees(person.amount)} due
-            </CardTitle>
-            <Button
-              type="button"
-              size="sm"
-              disabled={change.isPending}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Have you paid ${person.name} ${formatRupees(person.amount)}? This only records it.`,
-                  )
-                ) {
-                  change.mutate(() =>
-                    payIncentives(
-                      tenantId,
-                      person.membershipId,
-                      person.earnings.map((earning) => earning.id),
-                    ),
-                  );
-                }
-              }}
-            >
-              Paid
-            </Button>
-          </CardHeader>
-          <CardContent>
-            <Earnings earnings={person.earnings} />
-          </CardContent>
-        </Card>
-      ))}
+      {data && data.due.length > 0 && (
+        <div className={TABLE.wrap}>
+          <table className={TABLE.table}>
+            <thead className={TABLE.head}>
+              <tr>
+                <th scope="col" className={TABLE.th}>
+                  User name
+                </th>
+                <th scope="col" className={`${TABLE.th} text-right`}>
+                  Total amount
+                </th>
+                <th scope="col" className={TABLE.th}>
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.due.map((person) => (
+                <tr key={person.membershipId} className={TABLE.row}>
+                  <th scope="row" className={`${TABLE.td} font-medium`}>
+                    {person.name}
+                  </th>
+                  <td className={`${TABLE.td} text-right`}>{formatRupees(person.amount)}</td>
+                  <td className={`${TABLE.td} whitespace-nowrap text-right`}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="mr-2"
+                      onClick={() => setViewing(person.membershipId)}
+                    >
+                      View details
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={change.isPending}
+                      onClick={() => markPaid(person)}
+                    >
+                      Paid
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {viewed && <DetailsDialog person={viewed} onClose={() => setViewing(null)} />}
       {data && data.paid.length > 0 && (
         <details>
           <summary className="cursor-pointer text-sm text-muted-foreground">
@@ -223,5 +260,36 @@ function OwnerView({ tenantId, userSub }: ViewProps) {
         </details>
       )}
     </>
+  );
+}
+
+/** What makes up one person's amount. */
+function DetailsDialog({ person, onClose }: { person: Owed['due'][number]; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  // showModal keeps the focus inside and lets Escape close it.
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      onClose={onClose}
+      aria-labelledby="incentive-dialog-title"
+      className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-xl border bg-background p-6 shadow-lg backdrop:bg-black/40"
+    >
+      <div className="space-y-4">
+        <h2 id="incentive-dialog-title" className="text-lg font-semibold">
+          {person.name} · {formatRupees(person.amount)} due
+        </h2>
+        <Earnings earnings={person.earnings} />
+        <div className="flex justify-end">
+          <Button type="button" size="sm" variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </div>
+    </dialog>
   );
 }

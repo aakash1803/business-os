@@ -40,6 +40,31 @@ class TaskIntegrationTests {
     @Autowired private jakarta.persistence.EntityManager entityManager;
 
     @Test
+    void taskTypesKeepTheOrderTheOwnerGivesThem() {
+        AppUser owner = saveUser("owner");
+        UUID tenantId = business(owner);
+        for (String title : List.of("Second", "First")) {
+            service.saveTemplate(owner.getId(), tenantId, null, title, WorkKind.GENERAL,
+                    List.of(), List.of(), null);
+        }
+        // A new one goes at the end, not into alphabetical order.
+        var ids = service.templates(owner.getId(), tenantId).stream()
+                .map(TaskViews.Template::id)
+                .toList();
+        assertThat(service.templates(owner.getId(), tenantId))
+                .extracting(TaskViews.Template::title)
+                .containsExactly("Second", "First");
+
+        service.reorderTemplates(owner.getId(), tenantId, List.of(ids.get(1), ids.get(0)));
+        assertThat(service.templates(owner.getId(), tenantId))
+                .extracting(TaskViews.Template::title)
+                .containsExactly("First", "Second");
+        assertThatThrownBy(() -> service.reorderTemplates(
+                owner.getId(), tenantId, List.of(ids.get(0))))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
     void aWorkingDayIsAssignedAndCompleted() {
         AppUser owner = saveUser("owner");
         AppUser employee = saveUser("employee");
@@ -66,7 +91,13 @@ class TaskIntegrationTests {
                 task(member, today, null, null, 0, "9876500001\n9876500002\nnonsense"));
         assertThat(calls.added()).isEqualTo(2);
         assertThat(calls.skipped()).isEqualTo(1);
-        service.move(owner.getId(), tenantId, calls.taskId(), true);
+        service.reorder(owner.getId(), tenantId, member, today, List.of(calls.taskId(), advert));
+        service.change(owner.getId(), tenantId, advert, new TaskController.TaskChange(
+                "Post the new advert", "Before noon", List.of("https://example.com/new"), null));
+        UUID extra = service.create(owner.getId(), tenantId,
+                task(member, today, null, List.of(), 0, "9876500009")).taskId();
+        service.delete(owner.getId(), tenantId, extra);
+        entityManager.flush();
 
         var mine = service.mine(employee.getId(), tenantId, null).tasks();
         assertThat(mine).extracting(TaskViews.View::id).containsExactly(calls.taskId(), advert);
@@ -88,7 +119,8 @@ class TaskIntegrationTests {
         assertThat(done).extracting(TaskViews.View::status)
                 .containsOnly(TaskStatus.DONE);
         assertThat(done.get(1).history()).extracting(TaskViews.Event::type).containsExactly(
-                TaskEventType.ASSIGNED, TaskEventType.ACTION, TaskEventType.NOTE, TaskEventType.DONE);
+                TaskEventType.ASSIGNED, TaskEventType.EDITED, TaskEventType.ACTION,
+                TaskEventType.NOTE, TaskEventType.DONE);
         // Pressing copy twice adds nothing the second time.
         assertThat(service.copyPrevious(owner.getId(), tenantId, member, today.plusDays(1)))
                 .isEqualTo(1);

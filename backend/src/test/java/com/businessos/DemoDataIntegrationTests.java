@@ -58,7 +58,9 @@ class DemoDataIntegrationTests {
                 "sub-" + key, key + "@businessos.io", "Owner", AppUserStatus.ACTIVE)).getId();
         jdbc.execute("SET LOCAL demo.environment = 'local'");
         jdbc.execute("SET LOCAL demo.owner_email = '" + key + "@businessos.io'");
-        String script = Files.readString(Path.of("demo", "demo-data.sql"));
+        // Put together as generate-demo-data.ps1 does it.
+        String script = Files.readString(Path.of("demo", "demo-data.sql"))
+                .replace("-- @clean-data", Files.readString(Path.of("demo", "clean-data.sql")));
         jdbc.execute(script);
         // A second run replaces the first.
         jdbc.execute(script);

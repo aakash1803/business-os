@@ -28,27 +28,28 @@ if ((docker ps --format '{{.Names}}') -notcontains $Container) {
 }
 
 if (-not $Force) {
-    Write-Host "This DELETES every business, lead, task and payment in your local '$Database' database." -ForegroundColor Yellow
+    Write-Host "This DELETES every business, lead, task and payment in your local '$Database' database. There is no undo." -ForegroundColor Yellow
     if ((Read-Host 'Type DELETE to continue') -cne 'DELETE') {
         Write-Host 'Nothing was changed.'
         exit 1
     }
 }
 
-# A copy of what is there now, outside the repository.
-$folder = Join-Path $HOME '.business-os\backups'
-New-Item -ItemType Directory -Force $folder | Out-Null
-$backup = Join-Path $folder ("before-demo-{0}.dump" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
-docker exec $Container pg_dump -U $User -Fc -f /tmp/before-demo.dump $Database
-if ($LASTEXITCODE -ne 0) { throw 'Backup failed; nothing was changed.' }
-docker cp "${Container}:/tmp/before-demo.dump" $backup | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Backup failed; nothing was changed.' }
-Write-Host "Backup saved to $backup"
-
-docker cp (Join-Path $PSScriptRoot 'demo-data.sql') "${Container}:/tmp/demo-data.sql" | Out-Null
+# The demo script takes the wipe from clean-data.sql, so there is one definition of "clean".
+$clean = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'clean-data.sql'))
+$demo = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'demo-data.sql'))
+if (-not $demo.Contains('-- @clean-data')) { throw 'demo-data.sql has lost its @clean-data line; nothing was changed.' }
+$combined = New-TemporaryFile
+try {
+    [IO.File]::WriteAllText($combined.FullName, $demo.Replace('-- @clean-data', $clean))
+    docker cp $combined.FullName "${Container}:/tmp/demo-data.sql" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not copy the script; your data is unchanged.' }
+}
+finally {
+    Remove-Item $combined.FullName
+}
 docker exec -e "PGOPTIONS=-c demo.environment=local -c demo.owner_email=$OwnerEmail" $Container `
     psql -U $User -d $Database -q -v ON_ERROR_STOP=1 -1 -f /tmp/demo-data.sql
 if ($LASTEXITCODE -ne 0) { throw 'The script failed; your data is unchanged.' }
 
 Write-Host 'Demo data created. Refresh the app and open "BrightReach Media (Demo)".' -ForegroundColor Green
-Write-Host "To go back:  docker cp `"$backup`" ${Container}:/tmp/restore.dump; docker exec $Container pg_restore -U $User -d $Database --clean --if-exists /tmp/restore.dump"

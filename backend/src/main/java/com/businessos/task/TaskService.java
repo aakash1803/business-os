@@ -21,12 +21,13 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.annotation.Profile;
 import org.springframework.context.event.EventListener;
@@ -78,7 +79,7 @@ public class TaskService {
     @Transactional(readOnly = true)
     public List<TaskViews.Template> templates(UUID userId, UUID tenantId) {
         requireAssign(userId, tenantId);
-        return templates.findAllByTenantIdOrderByTitle(tenantId).stream()
+        return templates.findAllByTenantIdOrderByPositionAscTitleAsc(tenantId).stream()
                 .map(template -> new TaskViews.Template(
                         template.getId(), template.getTitle(), template.getKind(),
                         template.getFields(), template.getActions(),
@@ -99,15 +100,23 @@ public class TaskService {
         requireAssign(userId, tenantId);
         lock(tenantId);
         String clean = requireText(title, 100, "a title");
-        boolean taken = templates.findAllByTenantIdOrderByTitle(tenantId).stream()
+        boolean taken = templates.findAllByTenantIdOrderByPositionAscTitleAsc(tenantId).stream()
                 .anyMatch(other -> !other.getId().equals(templateId)
                         && other.getTitle().equalsIgnoreCase(clean));
         if (taken) {
             throw new ConflictException("There is already a task type with this title");
         }
-        TaskTemplate template = templateId == null
-                ? new TaskTemplate(tenantId, kind)
-                : template(tenantId, templateId);
+        TaskTemplate template;
+        if (templateId == null) {
+            template = new TaskTemplate(tenantId, kind);
+            // A new one goes at the end.
+            template.moveTo(templates.findAllByTenantIdOrderByPositionAscTitleAsc(tenantId).stream()
+                    .mapToInt(TaskTemplate::getPosition)
+                    .max()
+                    .orElse(-1) + 1);
+        } else {
+            template = template(tenantId, templateId);
+        }
         if (fields.size() > 10 || actions.size() > 10) {
             throw new BadRequestException("Use at most 10 fields and 10 actions");
         }
@@ -128,6 +137,20 @@ public class TaskService {
                         .toList());
         template.setIncentive(requireIncentive(template.getKind(), incentive));
         templates.save(template);
+    }
+
+    public void reorderTemplates(UUID userId, UUID tenantId, List<UUID> templateIds) {
+        requireAssign(userId, tenantId);
+        lock(tenantId);
+        Map<UUID, TaskTemplate> all =
+                templates.findAllByTenantIdOrderByPositionAscTitleAsc(tenantId).stream()
+                        .collect(Collectors.toMap(TaskTemplate::getId, Function.identity()));
+        if (templateIds.size() != all.size() || !all.keySet().equals(new HashSet<>(templateIds))) {
+            throw new ConflictException("The task types have changed. Try again.");
+        }
+        for (int i = 0; i < templateIds.size(); i++) {
+            all.get(templateIds.get(i)).moveTo(i);
+        }
     }
 
     /** Tasks already given out keep their own copy. */
@@ -206,7 +229,7 @@ public class TaskService {
                 kind,
                 template != null ? template.getTitle() : requireText(request.title(), 100, "a title"),
                 optionalText(request.details(), 2000),
-                values(template, request.values()),
+                values(template == null ? List.of() : template.getFields(), request.values()),
                 template == null ? List.of() : template.getActions(),
                 date,
                 nextPosition(tenantId, request.membershipId(), date)));
@@ -228,23 +251,57 @@ public class TaskService {
         return new TaskViews.Created(task.getId(), added.added(), added.skipped());
     }
 
-    /** Swaps a task with the one before or after it on the same day. */
-    public void move(UUID userId, UUID tenantId, UUID taskId, boolean up) {
+    /** Changes what an unfinished task says. Who it is for and its numbers stay as they are. */
+    public void change(UUID userId, UUID tenantId, UUID taskId, TaskController.TaskChange change) {
         requireAssign(userId, tenantId);
         lock(tenantId);
         Task task = task(tenantId, taskId);
-        List<Task> list = new ArrayList<>(
-                tasks.findAllByTenantIdAndMembershipIdAndDueDateOrderByPosition(
-                        tenantId, task.getMembershipId(), task.getDueDate()));
-        int from = list.indexOf(task);
-        int to = up ? from - 1 : from + 1;
-        if (to < 0 || to >= list.size()) {
-            return;
+        requirePending(task);
+        List<TaskSpec.Field> asked = task.getFields().stream()
+                .map(field -> new TaskSpec.Field(field.label(), field.kind(), field.required()))
+                .toList();
+        task.change(
+                requireText(change.title(), 100, "a title"),
+                optionalText(change.details(), 2000),
+                values(asked, change.values()));
+        task.offer(requireIncentive(task.getKind(), change.incentive()));
+        record(task, TaskEventType.EDITED, null);
+    }
+
+    /** Puts the tasks of one employee's day in the given order. */
+    public void reorder(
+            UUID userId, UUID tenantId, UUID membershipId, LocalDate date, List<UUID> taskIds) {
+        requireAssign(userId, tenantId);
+        lock(tenantId);
+        Map<UUID, Task> all = tasks
+                .findAllByTenantIdAndMembershipIdAndDueDateOrderByPosition(
+                        tenantId, membershipId, date)
+                .stream()
+                .collect(Collectors.toMap(Task::getId, Function.identity()));
+        if (taskIds.size() != all.size() || !all.keySet().equals(new HashSet<>(taskIds))) {
+            throw new ConflictException("The tasks have changed. Try again.");
         }
-        Collections.swap(list, from, to);
-        for (int i = 0; i < list.size(); i++) {
-            list.get(i).moveTo(i);
+        for (int i = 0; i < taskIds.size(); i++) {
+            all.get(taskIds.get(i)).moveTo(i);
         }
+    }
+
+    /**
+     * Removes a task and its history. Numbers not yet called go back, and work from a sale waits to
+     * be given out again. An approved incentive is money owed, so its task stays.
+     */
+    public void delete(UUID userId, UUID tenantId, UUID taskId) {
+        requireAssign(userId, tenantId);
+        lock(tenantId);
+        Task task = task(tenantId, taskId);
+        if (task.getIncentiveState() == IncentiveState.APPROVED) {
+            throw new ConflictException(
+                    "An incentive was approved for this task, so it cannot be deleted");
+        }
+        if (task.getKind() == WorkKind.LEAD_CALLING) {
+            leadService.releaseTask(tenantId, taskId);
+        }
+        tasks.delete(task);
     }
 
     /** Moves an unfinished general task to another day. */
@@ -523,14 +580,11 @@ public class TaskService {
                 task.getIncentive(), task.getIncentiveState());
     }
 
-    /** The template's fields with the values typed for this task. */
-    private static List<TaskSpec.FieldValue> values(TaskTemplate template, List<String> typed) {
-        if (template == null) {
-            return List.of();
-        }
+    /** The fields asked for, with the values typed for this task. */
+    private static List<TaskSpec.FieldValue> values(List<TaskSpec.Field> asked, List<String> typed) {
         List<TaskSpec.FieldValue> values = new ArrayList<>();
-        for (int i = 0; i < template.getFields().size(); i++) {
-            TaskSpec.Field field = template.getFields().get(i);
+        for (int i = 0; i < asked.size(); i++) {
+            TaskSpec.Field field = asked.get(i);
             String value = typed != null && i < typed.size() ? optionalText(typed.get(i), 500) : null;
             if (value == null && field.required()) {
                 throw new BadRequestException("Fill in " + field.label());

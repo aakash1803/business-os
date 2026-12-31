@@ -6,6 +6,7 @@ import type { Task } from '@/features/tasks/task-api';
 
 const HISTORY: Record<string, string> = {
   ASSIGNED: 'Assigned',
+  EDITED: 'Edited',
   NOTE: 'Note',
   ACTION: 'Action',
   DONE: 'Done',

@@ -1,5 +1,6 @@
 -- DELETES EVERY BUSINESS IN THE DATABASE and creates one demo business.
--- For a developer's machine only. Run it with generate-demo-data.ps1, which backs up first.
+-- For a developer's machine only. Run it with generate-demo-data.ps1: there is no undo. That script
+-- puts clean-data.sql in place of the @clean-data line below, so the owner is chosen before the wipe.
 -- Real sign-ins (app_user) are kept, and one of them becomes the owner of the demo business.
 -- Everything here runs in one transaction: if any part fails, nothing changes.
 -- LOCAL ONLY: it refuses to run unless the session says demo.environment = 'local' (the
@@ -32,13 +33,9 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM ctx) THEN
         RAISE EXCEPTION 'No signed-in user found. Sign in to the app once (check the email), then run this again.';
     END IF;
-    EXECUTE (SELECT 'TRUNCATE ' || string_agg(quote_ident(tablename), ', ') || ' CASCADE'
-             FROM pg_tables
-             WHERE schemaname = 'public'
-               AND tablename NOT IN ('app_user', 'referral_code', 'flyway_schema_history'));
 END $$;
 
-DELETE FROM app_user WHERE cognito_sub LIKE 'demo-%';
+-- @clean-data
 
 -- The business -------------------------------------------------------------------------------
 

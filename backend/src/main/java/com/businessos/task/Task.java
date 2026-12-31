@@ -28,14 +28,14 @@ public class Task extends TenantBaseEntity {
     @Column(name = "kind", nullable = false, updatable = false, length = 32)
     private WorkKind kind;
 
-    @Column(name = "title", nullable = false, updatable = false, length = 100)
+    @Column(name = "title", nullable = false, length = 100)
     private String title;
 
-    @Column(name = "details", updatable = false, length = 2000)
+    @Column(name = "details", length = 2000)
     private String details;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "fields", nullable = false, updatable = false)
+    @Column(name = "fields", nullable = false)
     private List<TaskSpec.FieldValue> fields;
 
     @JdbcTypeCode(SqlTypes.JSON)
@@ -56,7 +56,7 @@ public class Task extends TenantBaseEntity {
     @Column(name = "job_work", nullable = false)
     private boolean jobWork;
 
-    @Column(name = "incentive_amount", updatable = false, precision = 12, scale = 2)
+    @Column(name = "incentive_amount", precision = 12, scale = 2)
     private BigDecimal incentive;
 
     /** Null until the owner approves or declines it. */
@@ -88,6 +88,12 @@ public class Task extends TenantBaseEntity {
         this.dueDate = dueDate;
         this.position = position;
         this.status = TaskStatus.PENDING;
+    }
+
+    void change(String newTitle, String newDetails, List<TaskSpec.FieldValue> newFields) {
+        title = newTitle;
+        details = newDetails;
+        fields = newFields;
     }
 
     void offer(BigDecimal amount) {

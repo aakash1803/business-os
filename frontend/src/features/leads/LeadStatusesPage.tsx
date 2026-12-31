@@ -1,26 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  closestCenter,
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import { GripVertical } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TABLE } from '@/components/ui/data-table';
+import { SortableList, SortableRow } from '@/components/ui/sortable';
 import type { LeadStatus, StatusCategory } from '@/features/leads/lead-api';
 import {
   addLeadStatus,
@@ -72,11 +55,6 @@ function StatusesView({ tenantId, userSub }: { tenantId: string; userSub: string
     mutationFn: (ids: string[]) => reorderLeadStatuses(tenantId, ids),
     onSettled: refresh,
   });
-  const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-
   const loaded = (query.data ?? []).filter((status) => !status.retired);
   // While a new order is being saved, show it rather than the old one.
   const shown = reorder.isPending
@@ -85,14 +63,6 @@ function StatusesView({ tenantId, userSub }: { tenantId: string; userSub: string
   const ids = shown.map((status) => status.id);
   const busy = change.isPending || reorder.isPending;
   const failure = change.error ?? reorder.error ?? query.error;
-
-  function handleDragEnd({ active, over }: DragEndEvent) {
-    if (over && active.id !== over.id) {
-      reorder.mutate(
-        arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))),
-      );
-    }
-  }
 
   return (
     <div className="space-y-6">
@@ -120,7 +90,7 @@ function StatusesView({ tenantId, userSub }: { tenantId: string; userSub: string
           </p>
         )
       ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableList ids={ids} onReorder={reorder.mutate}>
           <div className={TABLE.wrap}>
             <table className={TABLE.table}>
               <thead className={TABLE.head}>
@@ -143,7 +113,6 @@ function StatusesView({ tenantId, userSub }: { tenantId: string; userSub: string
                 </tr>
               </thead>
               <tbody>
-                <SortableContext items={ids} strategy={verticalListSortingStrategy}>
                   {shown.map((status) => (
                     <StatusRow
                       key={status.id}
@@ -154,11 +123,10 @@ function StatusesView({ tenantId, userSub }: { tenantId: string; userSub: string
                       onEdit={() => setEditing(status)}
                     />
                   ))}
-                </SortableContext>
               </tbody>
             </table>
           </div>
-        </DndContext>
+        </SortableList>
       )}
       {editing && (
         <StatusDialog
@@ -185,11 +153,6 @@ function StatusRow({
   run: (action: () => Promise<void>) => void;
   onEdit: () => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: status.id,
-    disabled: busy,
-  });
-
   function handleDelete() {
     const effect =
       status.builtIn === null
@@ -201,22 +164,7 @@ function StatusRow({
   }
 
   return (
-    <tr
-      ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`${TABLE.row} ${isDragging ? 'relative z-10 bg-secondary shadow-md' : ''}`}
-    >
-      <td className={`${TABLE.td} w-10`}>
-        <button
-          type="button"
-          aria-label={`Move ${status.name}`}
-          className="cursor-grab touch-none rounded p-1 text-muted-foreground active:cursor-grabbing"
-          {...attributes}
-          {...listeners}
-        >
-          <GripVertical className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </td>
+    <SortableRow id={status.id} name={status.name} disabled={busy}>
       <th scope="row" className={`${TABLE.td} font-medium`}>
         {status.name}
       </th>
@@ -250,7 +198,7 @@ function StatusRow({
           Delete
         </Button>
       </td>
-    </tr>
+    </SortableRow>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Inbox, Phone, Search, UserPlus, Users } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
@@ -8,19 +8,18 @@ import { initials, shortDay, TABLE } from '@/components/ui/data-table';
 import { SERIES } from '@/features/dashboard/colors';
 import { dashboardQueryOptions } from '@/features/dashboard/dashboard-api';
 import { Kpi, Panel } from '@/features/dashboard/widgets';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import { can } from '@/features/workspaces/workspace-state';
 import {
   assignLeads,
-  generateLists,
   importLeads,
   leadAssigneesQueryOptions,
   leadKeys,
   leadListQueryOptions,
   type LeadFilters,
+  type LeadImportResult,
 } from '@/features/leads/lead-api';
-import { LeadLimitsCard } from '@/features/leads/LeadLimitsCard';
 import { readLeadFile } from '@/features/leads/lead-file';
 import { StatusBadge } from '@/features/leads/StatusBadge';
 import { getErrorMessage } from '@/lib/errors';
@@ -101,7 +100,7 @@ function LeadsView({
   return (
     <div className="space-y-5">
       {canManage ? (
-        <GenerateHeader tenantId={tenantId} onGenerated={refresh} />
+        <AddLeadsHeader tenantId={tenantId} onAdded={refresh} />
       ) : (
         <PageHeader
           title={canViewAll ? 'Leads' : 'My leads'}
@@ -336,12 +335,6 @@ function LeadsView({
         </CardContent>
       </Card>
 
-      {canManage && (
-        <div className="grid items-start gap-5 xl:grid-cols-2">
-          <ImportCard tenantId={tenantId} onImported={refresh} />
-          <LeadLimitsCard tenantId={tenantId} userSub={userSub} />
-        </div>
-      )}
     </div>
   );
 }
@@ -447,60 +440,73 @@ function LeadCounts({
   );
 }
 
-function GenerateHeader({
-  tenantId,
-  onGenerated,
-}: {
-  tenantId: string;
-  onGenerated: () => void;
-}) {
-  const generate = useMutation({
-    mutationFn: () => generateLists(tenantId),
-    onSuccess: onGenerated,
-  });
+function AddLeadsHeader({ tenantId, onAdded }: { tenantId: string; onAdded: () => void }) {
+  const [adding, setAdding] = useState(false);
+  const [result, setResult] = useState<LeadImportResult | null>(null);
 
   return (
     <div className="space-y-3">
       <PageHeader
         title="Leads"
-        subtitle="Generate shares leads among the employees who have checked in. Press again after more arrive."
+        subtitle="Add phone numbers and assign them to your team."
         action={
           <Button
             type="button"
             size="lg"
-            disabled={generate.isPending}
-            onClick={() => generate.mutate()}
+            onClick={() => {
+              setResult(null);
+              setAdding(true);
+            }}
           >
-            {generate.isPending ? 'Generating...' : 'Generate'}
+            Add lead
           </Button>
         }
       />
-      {generate.isError && (
-        <p role="alert" className="text-sm font-medium text-destructive">
-          {getErrorMessage(generate.error, 'Unable to generate the lists.')}
+      {result && (
+        <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">
+          Added {result.added}. Already there: {result.duplicate}. Not a phone number:{' '}
+          {result.invalid}
+          {result.invalidNumbers.length > 0 && ` (${result.invalidNumbers.join(', ')})`}.
         </p>
       )}
-      {generate.data && (
-        <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">
-          {generate.data.employees.map((person) => `${person.name}: ${person.total}`).join(' · ')}.
-          Still unassigned: {generate.data.unassigned}.
-        </p>
+      {adding && (
+        <AddLeadsDialog
+          tenantId={tenantId}
+          onAdded={(added) => {
+            setResult(added);
+            setAdding(false);
+            onAdded();
+          }}
+          onClose={() => setAdding(false)}
+        />
       )}
     </div>
   );
 }
 
-function ImportCard({ tenantId, onImported }: { tenantId: string; onImported: () => void }) {
+/** Numbers typed in, or read from a file into the same box to be checked first. */
+function AddLeadsDialog({
+  tenantId,
+  onAdded,
+  onClose,
+}: {
+  tenantId: string;
+  onAdded: (result: LeadImportResult) => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const chooser = useRef<HTMLInputElement>(null);
   const [numbers, setNumbers] = useState('');
   const [fileNote, setFileNote] = useState<{ text: string; failed: boolean } | null>(null);
   const upload = useMutation({
     mutationFn: () => importLeads(tenantId, numbers),
-    onSuccess: () => {
-      setNumbers('');
-      setFileNote(null);
-      onImported();
-    },
+    onSuccess: onAdded,
   });
+
+  // showModal keeps the focus inside and lets Escape close it.
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -520,7 +526,7 @@ function ImportCard({ tenantId, onImported }: { tenantId: string; onImported: ()
     try {
       const { text, ignored } = await readLeadFile(file);
       setNumbers(text);
-      const found = text ? 'Check the numbers below, then click Add leads.' : 'No numbers found.';
+      const found = text ? 'Check the numbers, then click Add.' : 'No numbers found.';
       setFileNote(
         ignored > 0
           ? { text: `${found} Cells left out as not phone numbers: ${ignored}.`, failed: false }
@@ -536,62 +542,69 @@ function ImportCard({ tenantId, onImported }: { tenantId: string; onImported: ()
   }
 
   return (
-    <Card>
-      <CardHeader className="space-y-1.5">
-        <CardTitle className="text-lg">Add leads</CardTitle>
-        <CardDescription>
-          Paste phone numbers, one per line, or choose an Excel or CSV file. Up to 5,000 at a time.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <textarea
-            aria-label="Phone numbers"
-            rows={5}
-            value={numbers}
-            onChange={(event) => {
-              upload.reset();
-              setNumbers(event.target.value);
-            }}
-            placeholder={'9876543210\n+91 91234 56780'}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <input
-              type="file"
-              accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              aria-label="Choose a file of numbers"
-              onChange={(event) => void handleFile(event)}
-              className="text-sm"
-            />
-            <Button type="submit" disabled={!numbers.trim() || upload.isPending}>
-              {upload.isPending ? 'Adding...' : 'Add leads'}
+    <dialog
+      ref={dialog}
+      onClose={onClose}
+      aria-labelledby="add-leads-title"
+      className="m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border bg-background p-6 shadow-lg backdrop:bg-black/40"
+    >
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div className="space-y-1">
+          <h2 id="add-leads-title" className="text-lg font-semibold">
+            Add lead
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Type or paste phone numbers, one per line, or browse for an Excel or CSV file. Up to
+            5,000 at a time.
+          </p>
+        </div>
+        <textarea
+          autoFocus
+          aria-label="Phone numbers"
+          rows={6}
+          value={numbers}
+          onChange={(event) => {
+            upload.reset();
+            setNumbers(event.target.value);
+          }}
+          placeholder={'9876543210\n+91 91234 56780'}
+          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+        />
+        <input
+          ref={chooser}
+          type="file"
+          accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          aria-label="Choose a file of numbers"
+          onChange={(event) => void handleFile(event)}
+          className="hidden"
+        />
+        {fileNote && (
+          <p
+            role={fileNote.failed ? 'alert' : 'status'}
+            className={fileNote.failed ? 'text-sm text-destructive' : 'text-sm'}
+          >
+            {fileNote.text}
+          </p>
+        )}
+        {upload.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            {getErrorMessage(upload.error, 'Unable to add the leads.')}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => chooser.current?.click()}>
+            Browse
+          </Button>
+          <div className="flex gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={!numbers.trim() || upload.isPending}>
+              {upload.isPending ? 'Adding...' : 'Add'}
             </Button>
           </div>
-          {fileNote && (
-            <p
-              role={fileNote.failed ? 'alert' : 'status'}
-              className={fileNote.failed ? 'text-sm text-destructive' : 'text-sm'}
-            >
-              {fileNote.text}
-            </p>
-          )}
-          {upload.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {getErrorMessage(upload.error, 'Unable to add the leads.')}
-            </p>
-          )}
-          {upload.data && (
-            <p role="status" className="text-sm">
-              Added {upload.data.added}. Already there: {upload.data.duplicate}. Not a phone number:{' '}
-              {upload.data.invalid}
-              {upload.data.invalidNumbers.length > 0 &&
-                ` (${upload.data.invalidNumbers.join(', ')})`}
-              .
-            </p>
-          )}
-        </form>
-      </CardContent>
-    </Card>
+        </div>
+      </form>
+    </dialog>
   );
 }

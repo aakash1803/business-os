@@ -94,7 +94,14 @@ cd demo
 
 It **deletes every business** in the local database and creates "BrightReach Media (Demo)" with
 2 managers and 10 employees, today's tasks, leads, calls, sales and attendance. Your sign-in is
-kept and becomes the owner (sign in to the app once before the first run). A backup is saved in
-`~/.business-os/backups`, and the script prints the command to restore it. The demo staff cannot
+kept and becomes the owner (sign in to the app once before the first run). There is no backup and
+no undo. The demo staff cannot
 sign in. It refuses to run anywhere but the local Docker database. Run it again on another day to
 get tasks dated that day.
+
+To empty the local database again (same safety checks, no undo; your sign-in is kept):
+
+```powershell
+cd demo
+.\clean-data.ps1                                       # asks you to type DELETE first
+```

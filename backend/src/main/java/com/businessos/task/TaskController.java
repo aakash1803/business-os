@@ -53,7 +53,13 @@ public class TaskController {
             String numbers,
             BigDecimal incentive) {}
 
-    public record MoveRequest(@NotNull Boolean up) {}
+    public record OrderRequest(@NotNull List<UUID> templateIds) {}
+
+    public record TaskChange(
+            String title, String details, List<String> values, BigDecimal incentive) {}
+
+    public record TaskOrder(
+            @NotNull UUID membershipId, @NotNull LocalDate date, @NotNull List<UUID> taskIds) {}
 
     public record DateRequest(@NotNull LocalDate date) {}
 
@@ -93,6 +99,15 @@ public class TaskController {
         service.saveTemplate(userId(principal), tenantId, templateId,
                 request.title(), request.kind(), request.fields(), request.actions(),
                 request.incentive());
+    }
+
+    @PutMapping("/task-types/order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reorderTemplates(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody OrderRequest request) {
+        service.reorderTemplates(userId(principal), tenantId, request.templateIds());
     }
 
     @DeleteMapping("/task-types/{templateId}")
@@ -148,14 +163,33 @@ public class TaskController {
                 userId(principal), tenantId, request.membershipId(), request.date()));
     }
 
-    @PostMapping("/tasks/{taskId}/move")
+    @PutMapping("/tasks/order")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void move(
+    public void reorder(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody TaskOrder request) {
+        service.reorder(userId(principal), tenantId,
+                request.membershipId(), request.date(), request.taskIds());
+    }
+
+    @PutMapping("/tasks/{taskId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void change(
             @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
             @PathVariable UUID tenantId,
             @PathVariable UUID taskId,
-            @Valid @RequestBody MoveRequest request) {
-        service.move(userId(principal), tenantId, taskId, request.up());
+            @RequestBody TaskChange request) {
+        service.change(userId(principal), tenantId, taskId, request);
+    }
+
+    @DeleteMapping("/tasks/{taskId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID taskId) {
+        service.delete(userId(principal), tenantId, taskId);
     }
 
     @PutMapping("/tasks/{taskId}/date")

@@ -546,15 +546,15 @@ describe('team management UI, invitation links & token preservation', () => {
     };
 
     const owner = render('OWNER');
-    assert.match(owner, /Add leads/);
+    assert.match(owner, />Add lead</);
+    assert.doesNotMatch(owner, />Generate</);
     assert.match(owner, /Select \+919876500001/);
     assert.match(owner, /leads\/lead-1/);
-    assert.match(owner, /Leads per day/);
-    assert.match(owner, />Generate</);
+    assert.doesNotMatch(owner, /Leads per day/);
     const staff = render('STAFF');
     assert.match(staff, /My leads/);
     assert.match(staff, /\+919876500001/);
-    assert.doesNotMatch(staff, /Add leads|type="checkbox"|Assigned to/);
+    assert.doesNotMatch(staff, />Add lead<|type="checkbox"|Assigned to/);
   });
 
   it('shows an employee the day’s calls with progress', () => {

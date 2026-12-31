@@ -34,7 +34,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Services and plan breakdowns, and the owner confirming what was sold. */
+/** Services and plan breakdowns, and confirming what was sold. */
 @Service
 @Profile("!test")
 @Transactional
@@ -241,9 +241,11 @@ public class SalesService {
 
     /** Counts the money, credits the seller and opens the job. Confirming again changes nothing. */
     public void confirm(UUID userId, UUID tenantId, UUID paymentId) {
-        requireOwner(userId, tenantId);
+        tenantService.requireActiveMembership(userId, tenantId);
         lock(tenantId);
         LeadPayment payment = payment(tenantId, paymentId);
+        // The owner, or the employee the lead is with.
+        leadService.requireForWork(userId, tenantId, payment.getLeadId());
         if (payment.getStatus() == PaymentStatus.CONFIRMED) {
             return;
         }

@@ -9,6 +9,7 @@ import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBou
 import { leadKeys } from '@/features/leads/lead-api';
 import { PaymentReceived } from '@/features/leads/PaymentReceived';
 import { formatRupees } from '@/features/leads/revenue-api';
+import { VerifyPayment } from '@/features/leads/VerifyPayment';
 import { localToday } from '@/features/tasks/task-api';
 import {
   addVersion,
@@ -168,12 +169,22 @@ function Payment({
             {payment.reference && ` · ${payment.reference}`} · {when(payment.at)}
             <span className="block text-muted-foreground">
               {payment.status === 'REPORTED'
-                ? 'Waiting for the owner to verify it. The paid work opens after that.'
+                ? 'Waiting to be verified, by you or the owner. The paid work opens after that.'
                 : payment.status === 'CONFIRMED'
-                  ? 'Verified by the owner.'
+                  ? 'Verified.'
                   : `Rejected${payment.rejectReason ? `: ${payment.rejectReason}` : ''}.`}
             </span>
           </p>
+        )}
+        {payment?.status === 'REPORTED' && (
+          <div className="max-w-sm">
+            <VerifyPayment
+              tenantId={tenantId}
+              userSub={userSub}
+              paymentId={payment.id}
+              amount={payment.amount}
+            />
+          </div>
         )}
         {work.canPay && (
           <div className="max-w-sm">

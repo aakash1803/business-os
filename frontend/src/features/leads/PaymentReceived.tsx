@@ -8,7 +8,7 @@ import { getErrorMessage } from '@/lib/errors';
 
 const INPUT = 'h-11 w-full rounded-md border border-input bg-background px-3 text-sm';
 
-/** What the seller says the client paid. The owner verifies it before it counts. */
+/** What the seller says the client paid. It counts once someone verifies it. */
 export function PaymentReceived({
   tenantId,
   leadId,
@@ -45,7 +45,7 @@ export function PaymentReceived({
   });
 
   function handlePaid() {
-    // Read the money back before it goes to the owner.
+    // Read the money back before it is recorded.
     if (window.confirm(`Record ${formatRupees(amount)} as received from this client?`)) {
       pay.mutate();
     }

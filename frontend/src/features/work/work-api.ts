@@ -38,6 +38,7 @@ export interface ClientWork {
   steps: WorkStep[];
   canPay: boolean;
   payment: {
+    id: string;
     status: 'REPORTED' | 'CONFIRMED' | 'REJECTED';
     amount: number;
     planName: string | null;

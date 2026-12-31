@@ -22,6 +22,9 @@ import { LeadHistoryCard } from '@/features/leads/LeadHistoryCard';
 import { ProgressBar } from '@/features/leads/ProgressBar';
 import { StatusBadge } from '@/features/leads/StatusBadge';
 import { PaymentReceived } from '@/features/leads/PaymentReceived';
+import { formatRupees } from '@/features/leads/revenue-api';
+import { VerifyPayment } from '@/features/leads/VerifyPayment';
+import { clientWorkQueryOptions, workKeys } from '@/features/work/work-api';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 
@@ -166,6 +169,9 @@ function LeadView({
               )}
             </CardContent>
           </Card>
+          {workable && (
+            <ReportedPayment tenantId={tenantId} leadId={leadId} userSub={userSub} />
+          )}
           {!doNotContact && workable && (
             <CallForm
               tenantId={tenantId}
@@ -179,6 +185,40 @@ function LeadView({
         </>
       )}
     </div>
+  );
+}
+
+/** A payment recorded on this lead that nobody has verified yet. */
+function ReportedPayment({
+  tenantId,
+  leadId,
+  userSub,
+}: {
+  tenantId: string;
+  leadId: string;
+  userSub: string | undefined;
+}) {
+  const payment = useQuery(clientWorkQueryOptions(userSub, tenantId, leadId)).data?.payment;
+  if (payment?.status !== 'REPORTED') {
+    return null;
+  }
+  return (
+    <Card>
+      <CardContent className="space-y-3 pt-6">
+        <p className="text-sm">
+          <strong>{formatRupees(payment.amount)}</strong>
+          {payment.planName && ` for ${payment.planName}`}
+          {payment.reference && ` · ${payment.reference}`}
+          <span className="block text-muted-foreground">Waiting to be verified.</span>
+        </p>
+        <VerifyPayment
+          tenantId={tenantId}
+          userSub={userSub}
+          paymentId={payment.id}
+          amount={payment.amount}
+        />
+      </CardContent>
+    </Card>
   );
 }
 
@@ -236,7 +276,11 @@ function CallForm({
     setStatusId('');
     setFollowUpDate('');
     setNote('');
-    await queryClient.invalidateQueries({ queryKey: leadKeys.all(userSub, tenantId) });
+    await Promise.all(
+      [leadKeys, workKeys].map((keys) =>
+        queryClient.invalidateQueries({ queryKey: keys.all(userSub, tenantId) }),
+      ),
+    );
     if (!goToNext) {
       return;
     }
@@ -326,7 +370,7 @@ function CallForm({
           )}
           {paid && (
             <p role="status" className="text-sm text-emerald-700">
-              Payment recorded. It counts once the owner confirms it.
+              Payment recorded. It counts once it is confirmed.
             </p>
           )}
           <label className="block space-y-1.5 text-sm font-medium">

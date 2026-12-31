@@ -414,7 +414,7 @@ public class LeadService {
     }
 
     /**
-     * The client has paid. The lead is converted now; the money counts once the owner confirms it.
+     * The client has paid. The lead is converted now; the money counts once the payment is verified.
      */
     @Transactional
     public LeadResponse recordPayment(
@@ -671,6 +671,7 @@ public class LeadService {
 
     /** The latest payment on a lead, as its seller may see it. */
     public record PaymentState(
+            UUID id,
             PaymentStatus status,
             BigDecimal amount,
             String planName,
@@ -684,6 +685,7 @@ public class LeadService {
         return paymentRepository.findAllByLeadId(leadId).stream()
                 .max(Comparator.comparing(LeadPayment::getCreatedAt))
                 .map(payment -> new PaymentState(
+                        payment.getId(),
                         payment.getStatus(),
                         payment.getAmount(),
                         payment.getTerms() == null ? null : payment.getTerms().planName(),

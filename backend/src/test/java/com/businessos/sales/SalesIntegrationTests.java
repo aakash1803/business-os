@@ -23,6 +23,7 @@ import com.businessos.tenant.TenantTeamService;
 import com.businessos.user.AppUser;
 import com.businessos.user.AppUserRepository;
 import com.businessos.user.AppUserStatus;
+import com.businessos.lead.PaymentStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -187,6 +188,26 @@ class SalesIntegrationTests {
         assertThatThrownBy(() -> sales.confirm(b.owner, b.tenant, payment))
                 .isInstanceOf(ConflictException.class);
         assertThat(jobs.jobs(b.owner, b.tenant)).isEmpty();
+    }
+
+    @Test
+    void theEmployeeWithTheLeadCanConfirmItsPayment() {
+        Business b = business();
+        UUID lead = callingLead(b, "9876500012");
+        leadService.recordPayment(
+                b.employee, b.tenant, lead,
+                new RecordPaymentRequest(new BigDecimal("500"), null, null, "UPI-TEST"));
+        UUID payment = sales.payments(b.owner, b.tenant).waiting().get(0).id();
+
+        sales.confirm(b.employee, b.tenant, payment);
+
+        assertThat(sales.payments(b.owner, b.tenant).waiting()).isEmpty();
+        assertThat(sales.payments(b.owner, b.tenant).decided())
+                .singleElement()
+                .satisfies(row -> assertThat(row.status()).isEqualTo(PaymentStatus.CONFIRMED));
+        // Rejecting stays with the owner.
+        assertThatThrownBy(() -> sales.reject(b.employee, b.tenant, payment, null))
+                .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test

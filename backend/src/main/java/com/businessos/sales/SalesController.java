@@ -42,7 +42,18 @@ public class SalesController {
             @NotNull ServiceType type,
             String prompt,
             String instructions,
-            boolean beforePayment) {}
+            boolean beforePayment,
+            BigDecimal price) {
+
+        public ServiceRequest(
+                String name,
+                ServiceType type,
+                String prompt,
+                String instructions,
+                boolean beforePayment) {
+            this(name, type, prompt, instructions, beforePayment, null);
+        }
+    }
 
     public record BreakdownRequest(
             @NotNull List<UUID> serviceIds, @NotNull List<SaleTerms.CostLine> costLines) {}

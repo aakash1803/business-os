@@ -18,6 +18,8 @@ import { SalesPage } from '@/features/sales/SalesPage';
 import { ServicesPage } from '@/features/sales/ServicesPage';
 import { CampaignPage } from '@/features/campaigns/CampaignPage';
 import { ClientWorkPage } from '@/features/work/ClientWorkPage';
+import { WorkBoardPage } from '@/features/work/WorkBoardPage';
+import { WorkCardPage } from '@/features/work/WorkCardPage';
 import { TodayPage } from '@/features/leads/TodayPage';
 import { LeadsPage } from '@/features/leads/LeadsPage';
 import { BillingPage } from '@/features/paypage/BillingPage';
@@ -76,6 +78,8 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/assign" element={featureFlags.leads ? <AssignPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/assign/:membershipId" element={featureFlags.leads ? <EmployeeTasksPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/task-types" element={featureFlags.leads ? <TaskTypesPage /> : backToDashboard} />
+            <Route path="/workspaces/:tenantId/work" element={featureFlags.leads ? <WorkBoardPage /> : backToDashboard} />
+            <Route path="/workspaces/:tenantId/work/:workId" element={featureFlags.leads ? <WorkCardPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/sales" element={featureFlags.leads ? <SalesPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/incentives" element={featureFlags.leads ? <IncentivesPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/profit" element={featureFlags.leads ? <ProfitPage /> : backToDashboard} />

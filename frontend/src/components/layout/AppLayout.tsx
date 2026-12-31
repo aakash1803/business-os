@@ -19,6 +19,7 @@ import {
   PhoneCall,
   Gift,
   ShoppingBag,
+  SquareKanban,
   TrendingUp,
   Settings,
   ClipboardList,
@@ -112,6 +113,16 @@ export function AppLayout() {
                 to: `/workspaces/${activeWorkspace.tenantId}/training`,
                 icon: GraduationCap,
                 end: true,
+              },
+              ]
+            : []),
+          ...(featureFlags.leads
+            ? [
+              {
+                label: 'Work',
+                to: `/workspaces/${activeWorkspace.tenantId}/work`,
+                icon: SquareKanban,
+                end: false,
               },
               ]
             : []),
@@ -260,7 +271,7 @@ export function AppLayout() {
   const GROUPS: [string, string[]][] = [
     ['Overview', ['Dashboard']],
     ['My work', ["Today's Tasks", 'Training', 'My Attendance']],
-    ['Daily work', ['Leads', 'Assign tasks', 'Sales', 'Customers', 'Catalogue']],
+    ['Daily work', ['Leads', 'Work', 'Assign tasks', 'Sales', 'Customers', 'Catalogue']],
     ['Money', ['Revenue', 'Profit', 'Incentives', 'Billing', 'Payment accounts']],
     ['Team', ['Team', 'Team Progress', 'Attendance']],
   ];

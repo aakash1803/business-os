@@ -24,6 +24,8 @@ import { StatusBadge } from '@/features/leads/StatusBadge';
 import { PaymentReceived } from '@/features/leads/PaymentReceived';
 import { formatRupees } from '@/features/leads/revenue-api';
 import { VerifyPayment } from '@/features/leads/VerifyPayment';
+import { boardQueryOptions, unpaidWork } from '@/features/work/board-api';
+import { InterestedCard } from '@/features/work/InterestedCard';
 import { clientWorkQueryOptions, workKeys } from '@/features/work/work-api';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
@@ -173,6 +175,9 @@ function LeadView({
             <ReportedPayment tenantId={tenantId} leadId={leadId} userSub={userSub} />
           )}
           {!doNotContact && workable && (
+            <InterestedCard tenantId={tenantId} leadId={leadId} userSub={userSub} />
+          )}
+          {!doNotContact && workable && (
             <CallForm
               tenantId={tenantId}
               leadId={leadId}
@@ -253,10 +258,14 @@ function CallForm({
   const mayRetry = outcome === 'NO_ANSWER' || outcome === 'BUSY' || outcome === 'SWITCHED_OFF';
   const ready = Boolean(outcome) && (!connected || status) && (!needsDate || followUpDate);
   const [paid, setPaid] = useState(false);
+  // Generated work is paid for in its own box above, at the price agreed there.
+  const cards = useQuery(boardQueryOptions(userSub, tenantId)).data?.cards;
+  const paidOnCard = Boolean(unpaidWork(cards ?? [], leadId));
   // Also shown when the employee arrived by a "take payment" action.
   const asked = new URLSearchParams(useLocation().search).has('pay');
   const awaitingPayment =
-    asked || phase.takesPayment || (connected && Boolean(status?.takesPayment));
+    !paidOnCard &&
+    (asked || phase.takesPayment || (connected && Boolean(status?.takesPayment)));
   // The server has the final say, using the business's own date.
   const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('en-CA');
 

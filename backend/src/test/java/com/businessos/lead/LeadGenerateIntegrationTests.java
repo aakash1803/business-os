@@ -140,7 +140,8 @@ class LeadGenerateIntegrationTests {
         UUID paymentId = java.util.UUID.fromString(
                 send(owner, get("/api/tenants/{id}/sales/payments", tenantId), null, 200)
                         .get("waiting").get(0).get("id").asText());
-        send(a, post("/api/tenants/{id}/sales/payments/{p}/confirm", tenantId, paymentId), null, 403);
+        // Only the owner or the employee with the lead may confirm it.
+        send(b, post("/api/tenants/{id}/sales/payments/{p}/confirm", tenantId, paymentId), null, 404);
         send(owner, post("/api/tenants/{id}/sales/payments/{p}/confirm", tenantId, paymentId),
                 null, 204);
         JsonNode revenue = send(owner, get(LEADS + "/revenue", tenantId), null, 200);

@@ -23,7 +23,8 @@ public final class SalesViews {
             ServiceType type,
             String prompt,
             String instructions,
-            boolean beforePayment) {}
+            boolean beforePayment,
+            BigDecimal price) {}
 
     public record Plan(
             UUID id,

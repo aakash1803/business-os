@@ -30,6 +30,8 @@ export interface Service {
   prompt: string | null;
   instructions: string | null;
   beforePayment: boolean;
+  /** What it costs on its own; null when it is only sold inside a plan. */
+  price: number | null;
 }
 
 export interface SalePlan {

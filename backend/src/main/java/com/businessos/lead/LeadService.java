@@ -456,6 +456,30 @@ public class LeadService {
     }
 
     /**
+     * The client has paid for work already agreed. The caller has checked who is asking, and that
+     * this work is not paid for yet.
+     */
+    @Transactional
+    public LeadPayment recordAgreedPayment(
+            UUID tenantId, UUID leadId, SaleTerms terms, BigDecimal amount, String reference) {
+        dailyLists.lock(tenantId);
+        Lead lead = leadRepository.findByIdAndTenantId(leadId, tenantId).orElseThrow();
+        boolean waiting = paymentRepository.findAllByLeadId(leadId).stream()
+                .anyMatch(payment -> payment.getStatus() == PaymentStatus.REPORTED);
+        if (waiting) {
+            throw new ConflictException("A payment for this client is already waiting to be confirmed");
+        }
+        LocalDate today = clock.today(tenantId);
+        LeadPayment payment = paymentRepository.save(new LeadPayment(
+                tenantId, leadId, amount, today, terms,
+                lead.getAssignedMembershipId(), lead.getStatus().getId(), reference));
+        activityRepository.save(LeadActivity.payment(tenantId, leadId, amount));
+        lead.answered(builtIn(tenantId, BuiltInStatus.CONVERTED), null);
+        finishTasks(leadId, today);
+        return payment;
+    }
+
+    /**
      * Puts a lead back to work after its payment was rejected. The caller has checked the user is
      * the owner.
      */
@@ -682,6 +706,12 @@ public class LeadService {
     @Transactional(readOnly = true)
     public Optional<PaymentState> latestPayment(UUID userId, UUID tenantId, UUID leadId) {
         requireWorkable(userId, tenantId, leadId);
+        return latestPayment(leadId);
+    }
+
+    /** The caller has checked access. */
+    @Transactional(readOnly = true)
+    public Optional<PaymentState> latestPayment(UUID leadId) {
         return paymentRepository.findAllByLeadId(leadId).stream()
                 .max(Comparator.comparing(LeadPayment::getCreatedAt))
                 .map(payment -> new PaymentState(

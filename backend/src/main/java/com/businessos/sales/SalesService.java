@@ -92,7 +92,8 @@ public class SalesService {
                                 offering.getType(),
                                 offering.getPrompt(),
                                 offering.getInstructions(),
-                                offering.isBeforePayment()))
+                                offering.isBeforePayment(),
+                                offering.getPrice()))
                         .toList(),
                 plans.findAllByTenantIdOrderByCreatedAt(tenantId).stream()
                         .map(plan -> new SalesViews.Plan(
@@ -135,6 +136,12 @@ public class SalesService {
             throw new ConflictException("Remove this service from its plans first");
         }
         Offering offering = serviceId == null ? new Offering(tenantId) : offering(tenantId, serviceId);
+        BigDecimal price = wanted.price();
+        if (price != null && (price.signum() < 0 || price.scale() > 2
+                || price.precision() - price.scale() > 8)) {
+            throw new BadRequestException("Check the price");
+        }
+        offering.priceAt(price);
         offering.change(
                 name,
                 wanted.type(),
@@ -250,11 +257,16 @@ public class SalesService {
             return;
         }
         requireReported(payment);
+        accept(userId, payment);
+    }
+
+    /** Counts a reported payment. The caller has checked who is asking. */
+    void accept(UUID userId, LeadPayment payment) {
         payment.confirm(Instant.now(), userId);
         // Delivery and incentives follow from this in the same transaction.
         events.publishEvent(new PaymentConfirmed(
-                tenantId,
-                paymentId,
+                payment.getTenantId(),
+                payment.getId(),
                 payment.getLeadId(),
                 payment.getSellerMembershipId(),
                 payment.getPaidOn(),

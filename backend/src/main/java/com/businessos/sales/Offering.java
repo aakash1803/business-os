@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.util.UUID;
 
 /** One piece of work the business sells, such as writing the advert text. */
@@ -32,6 +33,10 @@ public class Offering extends TenantBaseEntity {
     @Column(name = "before_payment", nullable = false)
     private boolean beforePayment;
 
+    /** What it costs on its own. Null when it is only sold inside a plan. */
+    @Column(name = "price", precision = 10, scale = 2)
+    private BigDecimal price;
+
     protected Offering() {}
 
     Offering(UUID tenantId) {
@@ -49,6 +54,14 @@ public class Offering extends TenantBaseEntity {
         prompt = newPrompt;
         instructions = newInstructions;
         beforePayment = sample;
+    }
+
+    void priceAt(BigDecimal amount) {
+        price = amount;
+    }
+
+    public BigDecimal getPrice() {
+        return price;
     }
 
     public String getName() {

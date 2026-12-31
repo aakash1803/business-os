@@ -18,7 +18,6 @@ import {
   fillPrompt,
   markStepDone,
   saveDetails,
-  startClientWork,
   workKeys,
   type ClientWork,
   type WorkStep,
@@ -102,17 +101,10 @@ function WorkView({
                   : 'Not paid yet'}
             </Badge>
           </div>
-          {work.canStart && (
-            <Button
-              type="button"
-              disabled={change.isPending}
-              onClick={() => change.mutate(() => startClientWork(tenantId, leadId))}
-            >
-              {work.started ? 'Start new work' : 'Start work'}
-            </Button>
-          )}
-          {!work.started && !work.canStart && (
-            <p className="text-sm text-muted-foreground">No work was started for this lead.</p>
+          {!work.started && (
+            <p className="text-sm text-muted-foreground">
+              No work yet. Use Generate work on the lead&apos;s page.
+            </p>
           )}
           {work.started && (
             <Started

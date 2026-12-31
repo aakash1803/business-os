@@ -54,6 +54,7 @@ class SalesIntegrationTests {
     @Autowired private ClientWorkService clientWork;
     @Autowired private CampaignService campaigns;
     @Autowired private IncentiveRepository incentives;
+    @Autowired private WorkService work;
     @Autowired private jakarta.persistence.EntityManager entityManager;
 
     @Test
@@ -188,6 +189,62 @@ class SalesIntegrationTests {
         assertThatThrownBy(() -> sales.confirm(b.owner, b.tenant, payment))
                 .isInstanceOf(ConflictException.class);
         assertThat(jobs.jobs(b.owner, b.tenant)).isEmpty();
+    }
+
+    @Test
+    void workIsGeneratedAndDoneBeforeItIsPaidFor() {
+        Business b = business();
+        sales.saveService(b.owner, b.tenant, null, service("Make the advert", ServiceType.GENERAL));
+        sales.saveService(b.owner, b.tenant, null, new SalesController.ServiceRequest(
+                "Run the advert", ServiceType.AD_CAMPAIGN, null, null, false,
+                new BigDecimal("400")));
+        var services = sales.setup(b.owner, b.tenant).services();
+        UUID advert = services.get(0).id();
+        UUID campaign = services.get(1).id();
+        payPage.savePlan(b.owner, b.tenant, null,
+                new PlanRequest("Starter", new BigDecimal("1000"), List.of(), null));
+        UUID plan = sales.setup(b.owner, b.tenant).plans().get(0).id();
+        sales.saveBreakdown(b.owner, b.tenant, plan, List.of(advert), List.of(
+                line("Incentive", "10", false, true)));
+        UUID lead = callingLead(b, "9876500014");
+
+        // The advert is in the plan already, so it is neither listed nor charged twice.
+        UUID card = work.generate(
+                b.employee, b.tenant, lead, plan, List.of(advert, campaign), null);
+        var made = work.detail(b.employee, b.tenant, card);
+        assertThat(made.agreedAmount()).isEqualByComparingTo("1400");
+        assertThat(made.services()).extracting(WorkViews.Service::title)
+                .containsExactly("Make the advert", "Run the advert");
+        assertThat(made.card().assigneeId()).isEqualTo(b.member);
+        assertThat(made.card().paid()).isFalse();
+        assertThatThrownBy(() ->
+                work.generate(b.employee, b.tenant, lead, plan, List.of(), null))
+                .isInstanceOf(ConflictException.class);
+
+        // Nothing waits for payment, in any order.
+        work.setDone(b.employee, b.tenant, card, made.services().get(1).id(), true);
+        work.move(b.owner, b.tenant, card, JobStatus.RUNNING);
+        assertThat(work.board(b.owner, b.tenant).cards()).singleElement().satisfies(row -> {
+            assertThat(row.done()).isEqualTo(1);
+            assertThat(row.total()).isEqualTo(2);
+            assertThat(row.status()).isEqualTo(JobStatus.RUNNING);
+        });
+
+        // Sold at a discount.
+        work.pay(b.employee, b.tenant, card, new BigDecimal("1200"), "UPI-TEST");
+        entityManager.flush();
+        var paid = work.detail(b.owner, b.tenant, card);
+        assertThat(paid.card().paid()).isTrue();
+        assertThat(paid.services()).hasSize(2);
+        assertThat(paid.history()).extracting(WorkViews.Event::text).contains(
+                "Work generated", "Completed Run the advert",
+                "Moved from To do to Running", "Marked as paid: \u20b91200");
+        assertThat(money.profit(b.owner, b.tenant, null, null).totals().revenue())
+                .isEqualByComparingTo("1200");
+        assertThat(incentives.findAllByTenantId(b.tenant)).hasSize(1);
+        assertThatThrownBy(() ->
+                work.pay(b.employee, b.tenant, card, null, "UPI-TEST"))
+                .isInstanceOf(ConflictException.class);
     }
 
     @Test

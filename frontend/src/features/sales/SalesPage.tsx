@@ -1,38 +1,29 @@
-import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IndianRupee, PackageOpen, Truck, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { shortDay, TABLE } from '@/components/ui/data-table';
 import { SERIES } from '@/features/dashboard/colors';
 import { CampaignTracking } from '@/features/campaigns/CampaignLists';
 import { dashboardQueryOptions } from '@/features/dashboard/dashboard-api';
 import { Kpi, Panel } from '@/features/dashboard/widgets';
-import { ProgressBar } from '@/features/leads/ProgressBar';
 import { OwnerOnly } from '@/features/leads/ProgressPages';
 import { formatRupees } from '@/features/leads/revenue-api';
 import {
-  assignStep,
   confirmPayment,
-  jobsQueryOptions,
   paymentsQueryOptions,
-  recordSpend,
   rejectPayment,
   salesKeys,
-  type Job,
   type Payment,
 } from '@/features/sales/sales-api';
-import { localToday, taskEmployeesQueryOptions, taskKeys } from '@/features/tasks/task-api';
+import { boardQueryOptions } from '@/features/work/board-api';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import { findWorkspaceByTenantId } from '@/features/workspaces/workspace-state';
 import { getErrorMessage } from '@/lib/errors';
 
-const INPUT = 'h-9 rounded-md border border-input bg-background px-3 text-sm';
-
-/** Payments waiting for the owner, and the work that confirmed sales have to deliver. */
+/** Payments waiting for the owner, and how the ad campaigns are doing. */
 export function SalesPage() {
   return (
     <OwnerOnly allow="TASKS_ASSIGN">
@@ -48,18 +39,14 @@ function SalesView({ tenantId, userSub }: { tenantId: string; userSub: string | 
   const change = useMutation({
     mutationFn: (action: () => Promise<void>) => action(),
     onSettled: () =>
-      Promise.all(
-        [salesKeys, taskKeys].map((keys) =>
-          queryClient.invalidateQueries({ queryKey: keys.all(userSub, tenantId) }),
-        ),
-      ),
+      queryClient.invalidateQueries({ queryKey: salesKeys.all(userSub, tenantId) }),
   });
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Sales"
-        subtitle="Confirm the money that came in, then hand out the work it pays for."
+        subtitle="Confirm the money that came in. The work itself is on the Work page."
       />
       <Summary tenantId={tenantId} userSub={userSub} isOwner={isOwner} />
       {change.isError && (
@@ -75,7 +62,6 @@ function SalesView({ tenantId, userSub }: { tenantId: string; userSub: string | 
           run={change.mutate}
         />
       )}
-      <Work tenantId={tenantId} userSub={userSub} busy={change.isPending} run={change.mutate} />
       <CampaignTracking tenantId={tenantId} userSub={userSub} />
     </div>
   );
@@ -94,7 +80,7 @@ function Summary({
     ...paymentsQueryOptions(userSub, tenantId),
     enabled: isOwner && Boolean(userSub),
   }).data?.waiting;
-  const jobs = useQuery(jobsQueryOptions(userSub, tenantId)).data;
+  const cards = useQuery(boardQueryOptions(userSub, tenantId)).data?.cards;
   const money = useQuery({
     ...dashboardQueryOptions(userSub, tenantId),
     enabled: isOwner && Boolean(userSub),
@@ -102,8 +88,8 @@ function Summary({
   const month = money?.days.slice(30) ?? [];
   const before = money?.days.slice(0, 30) ?? [];
   const sum = (days: typeof month) => days.reduce((total, day) => total + day.amount, 0);
-  const open = jobs?.filter((job) => !job.done);
-  const toGive = open?.flatMap((job) => job.steps).filter((step) => step.state === 'WAITING');
+  const open = cards?.filter((card) => card.status !== 'DONE' && card.status !== 'CANCELLED');
+  const unpaid = cards?.filter((card) => !card.paid && card.status !== 'CANCELLED');
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -130,18 +116,18 @@ function Summary({
         </>
       )}
       <Kpi
-        label="Steps to assign"
-        value={toGive && String(toGive.length)}
-        icon={PackageOpen}
-        color={SERIES[2]}
-        note="nobody has them yet"
-      />
-      <Kpi
-        label="Jobs in progress"
+        label="Open work"
         value={open && String(open.length)}
         icon={Truck}
         color={SERIES[1]}
-        note={`${(jobs?.length ?? 0) - (open?.length ?? 0)} delivered`}
+        note="not done yet"
+      />
+      <Kpi
+        label="Work not paid for"
+        value={unpaid && String(unpaid.length)}
+        icon={PackageOpen}
+        color={SERIES[2]}
+        note="see the Work page"
       />
     </div>
   );
@@ -312,260 +298,5 @@ function Payments({ tenantId, userSub, busy, run }: PartProps) {
         )}
       </div>
     </Panel>
-  );
-}
-
-function Work({ tenantId, userSub, busy, run }: PartProps) {
-  const jobs = useQuery(jobsQueryOptions(userSub, tenantId));
-  const employees = useQuery(taskEmployeesQueryOptions(userSub, tenantId)).data ?? [];
-  const open = jobs.data?.filter((job) => !job.done) ?? [];
-  const delivered = jobs.data?.filter((job) => job.done) ?? [];
-
-  return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-semibold">New work</h2>
-      {jobs.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {getErrorMessage(jobs.error, 'Unable to load the work.')}
-        </p>
-      )}
-      {jobs.data && open.length === 0 && (
-        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-          Nothing to deliver right now.
-        </p>
-      )}
-      <ul className="grid items-start gap-3 xl:grid-cols-2">
-        {open.map((job) => (
-          <li key={job.id}>
-            <JobCard
-              tenantId={tenantId}
-              job={job}
-              spend={<Spend tenantId={tenantId} job={job} busy={busy} run={run} />}
-            >
-              {(step) => (
-                <Assign
-                  stepTitle={step.title}
-                  employees={employees}
-                  busy={busy}
-                  onAssign={(member, date) =>
-                    run(() => assignStep(tenantId, step.id, member, date))
-                  }
-                />
-              )}
-            </JobCard>
-          </li>
-        ))}
-      </ul>
-      {delivered.length > 0 && (
-        <details>
-          <summary className="cursor-pointer text-sm text-muted-foreground">
-            Delivered ({delivered.length})
-          </summary>
-          <ul className="mt-2 space-y-1 text-sm">
-            {delivered.map((job) => (
-              <li key={job.id} className="space-y-1">
-                {job.title} · {job.phone}
-                <Spend tenantId={tenantId} job={job} busy={busy} run={run} />
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </section>
-  );
-}
-
-const STATES = {
-  SELLER: ['With seller', 'bg-violet-100 text-violet-800', 'bg-violet-500'],
-  LOCKED: ['Later', 'bg-slate-100 text-slate-600', 'bg-slate-300'],
-  WAITING: ['To assign', 'bg-amber-100 text-amber-900', 'bg-amber-500'],
-  ASSIGNED: ['Assigned', 'bg-sky-100 text-sky-800', 'bg-sky-500'],
-  DONE: ['Done', 'bg-green-100 text-green-800', 'bg-green-600'],
-};
-
-/** What a sale really cost, where that differs from the plan. */
-function Spend({
-  tenantId,
-  job,
-  busy,
-  run,
-}: {
-  tenantId: string;
-  job: Job;
-  busy: boolean;
-  run: PartProps['run'];
-}) {
-  const [values, setValues] = useState<Record<number, string>>(() =>
-    Object.fromEntries(
-      (job.costs ?? []).map((cost) => [cost.line, cost.actual === null ? '' : String(cost.actual)]),
-    ),
-  );
-  if (!job.costs?.length) {
-    return null;
-  }
-  return (
-    <details>
-      <summary className="cursor-pointer text-xs text-muted-foreground">Actual spend</summary>
-      <div className="mt-2 flex flex-wrap items-end gap-2">
-        {job.costs.map((cost) => (
-          <label key={cost.line} className="block text-xs">
-            {cost.name} (planned {formatRupees(cost.planned)})
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={values[cost.line] ?? ''}
-              onChange={(event) => setValues({ ...values, [cost.line]: event.target.value })}
-              className={`${INPUT} mt-1 block w-40`}
-            />
-          </label>
-        ))}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            run(() =>
-              recordSpend(
-                tenantId,
-                job.id,
-                Object.fromEntries(
-                  Object.entries(values)
-                    .filter(([, value]) => value !== '')
-                    .map(([line, value]) => [line, Number(value)]),
-                ),
-              ),
-            )
-          }
-        >
-          Save spend
-        </Button>
-      </div>
-    </details>
-  );
-}
-
-function JobCard({
-  tenantId,
-  job,
-  spend,
-  children,
-}: {
-  tenantId: string;
-  spend: React.ReactNode;
-  job: Job;
-  children: (step: Job['steps'][number]) => React.ReactNode;
-}) {
-  const done = job.steps.filter((step) => step.state === 'DONE').length;
-  return (
-    <Card className="transition-shadow hover:shadow-md">
-      <CardContent className="space-y-4 p-5">
-        <div className="space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <h3 className="font-semibold">
-              {job.title}
-              <span className="block text-sm font-normal text-muted-foreground">{job.phone}</span>
-            </h3>
-            <span className="whitespace-nowrap text-xs text-muted-foreground">
-              {done} of {job.steps.length} done
-            </span>
-          </div>
-          <ProgressBar done={done} total={job.steps.length} />
-        </div>
-        <ol>
-          {job.steps.map((step, index) => {
-            const [label, badge, dot] = STATES[step.state];
-            return (
-              <li key={step.id} className="relative space-y-2 pb-4 pl-6 text-sm last:pb-0">
-                <span
-                  aria-hidden="true"
-                  className={`absolute left-0 top-1 h-3 w-3 rounded-full ${dot}`}
-                />
-                {index < job.steps.length - 1 && (
-                  <span aria-hidden="true" className="absolute bottom-0 left-[5px] top-5 w-px bg-border" />
-                )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{step.title}</span>
-                  <Badge className={badge}>{label}</Badge>
-                  {step.assignee && step.date && (
-                    <span className="text-muted-foreground">
-                      {step.assignee} · {shortDay(step.date)}
-                    </span>
-                  )}
-                </div>
-                {step.type === 'AD_CAMPAIGN' && step.state !== 'LOCKED' && (
-                  <Link
-                    to={`/workspaces/${tenantId}/campaigns/${step.id}`}
-                    className="inline-block text-primary underline-offset-4 hover:underline"
-                  >
-                    Budget, files and progress
-                  </Link>
-                )}
-                {step.state === 'SELLER' && (
-                  <Link
-                    to={`/workspaces/${tenantId}/leads/${job.leadId}/work`}
-                    className="inline-block text-primary underline-offset-4 hover:underline"
-                  >
-                    Open the client&apos;s page
-                  </Link>
-                )}
-                {step.state === 'WAITING' && children(step)}
-              </li>
-            );
-          })}
-        </ol>
-        {spend}
-      </CardContent>
-    </Card>
-  );
-}
-
-function Assign({
-  stepTitle,
-  employees,
-  busy,
-  onAssign,
-}: {
-  stepTitle: string;
-  employees: { membershipId: string; name: string }[];
-  busy: boolean;
-  onAssign: (membershipId: string, date: string) => void;
-}) {
-  const [member, setMember] = useState('');
-  const [date, setDate] = useState(localToday);
-
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <select
-        aria-label={`Employee for ${stepTitle}`}
-        value={member}
-        onChange={(event) => setMember(event.target.value)}
-        className={INPUT}
-      >
-        <option value="">Choose employee...</option>
-        {employees.map((person) => (
-          <option key={person.membershipId} value={person.membershipId}>
-            {person.name}
-          </option>
-        ))}
-      </select>
-      <input
-        type="date"
-        aria-label={`Day for ${stepTitle}`}
-        min={localToday()}
-        value={date}
-        onChange={(event) => setDate(event.target.value)}
-        className={INPUT}
-      />
-      <Button
-        type="button"
-        size="sm"
-        disabled={!member || !date || busy}
-        onClick={() => onAssign(member, date)}
-      >
-        Assign
-      </Button>
-    </div>
   );
 }

@@ -4,7 +4,6 @@ import com.businessos.common.BadRequestException;
 import com.businessos.common.ConflictException;
 import com.businessos.common.ResourceNotFoundException;
 import com.businessos.customer.CustomerAuthorNames;
-import com.businessos.lead.LeadPayment;
 import com.businessos.lead.LeadPaymentRepository;
 import com.businessos.lead.LeadService;
 import com.businessos.lead.SaleTerms;
@@ -86,7 +85,8 @@ public class CampaignService {
         tenantService.requirePermission(userId, tenantId, Permission.TASKS_ASSIGN);
         Viewer viewer = viewer(userId, tenantId);
         return found(tenantId).stream()
-                .filter(each -> each.view().state() != SalesViews.StepState.LOCKED)
+                .filter(each -> each.view().state() != SalesViews.StepState.LOCKED
+                        || each.assignee() != null)
                 .map(each -> row(tenantId, viewer, each, entries(each.step().getId())))
                 .toList();
     }
@@ -135,7 +135,7 @@ public class CampaignService {
         Viewer viewer = viewer(userId, tenantId);
         Found found = require(tenantId, viewer, stepId);
         if (!mayUpdate(viewer, found)) {
-            throw new ConflictException("Finish the earlier steps and give this out first");
+            throw new ConflictException("Only the person this work is assigned to can update it");
         }
         if (spent != null && (spent.signum() < 0 || spent.scale() > 2
                 || spent.precision() - spent.scale() > 8)) {
@@ -153,7 +153,7 @@ public class CampaignService {
 
     /** The money report uses what was really spent, unless the owner has already entered it. */
     private void countSpend(Job job, BigDecimal spent) {
-        SaleTerms terms = payments.findById(job.getPaymentId()).orElseThrow().getTerms();
+        SaleTerms terms = terms(job);
         for (int i = 0; spent != null && terms != null && i < terms.costLines().size(); i++) {
             SaleTerms.CostLine line = terms.costLines().get(i);
             if (line.adBudget() && !line.incentive()) {
@@ -163,6 +163,13 @@ public class CampaignService {
                 return;
             }
         }
+    }
+
+    /** What was sold: from the payment once there is one, else what was agreed. */
+    private SaleTerms terms(Job job) {
+        return job.getPaymentId() == null
+                ? job.getTerms()
+                : payments.findById(job.getPaymentId()).orElseThrow().getTerms();
     }
 
     private Viewer viewer(UUID userId, UUID tenantId) {
@@ -179,7 +186,7 @@ public class CampaignService {
         return new Viewer(member.getId(), role == TenantRole.OWNER, assigns);
     }
 
-    /** The campaign steps of paid work, newest work first. */
+    /** The campaign steps of paid or generated work, newest work first. */
     private List<Found> found(UUID tenantId) {
         Map<UUID, List<JobStep>> byJob = steps.findAllByTenantIdOrderByPosition(tenantId).stream()
                 .collect(Collectors.groupingBy(JobStep::getJobId));
@@ -191,7 +198,8 @@ public class CampaignService {
         Map<UUID, String> names = memberships.findAllWithUserByTenantId(tenantId).stream()
                 .collect(Collectors.toMap(TenantMembership::getId, TenantMembership::getDisplayName));
         return jobs.findAllByTenantIdOrderByCreatedAtDesc(tenantId).stream()
-                .filter(job -> job.getPaymentId() != null)
+                .filter(job -> job.getStatus() != JobStatus.CANCELLED
+                        && (job.getPaymentId() != null || job.getTerms() != null))
                 .flatMap(job -> {
                     List<JobStep> all = byJob.getOrDefault(job.getId(), List.of());
                     Map<UUID, SalesViews.Step> views = JobService.views(all, assigned, names)
@@ -204,9 +212,10 @@ public class CampaignService {
                                         ? null
                                         : assigned.get(step.getTaskId());
                                 SalesViews.Step view = views.get(step.getId());
+                                // Without a day's task, it belongs to whoever has the card.
                                 return new Found(job, step, all, view,
                                         task == null || view.assignee() == null
-                                                ? null
+                                                ? job.getAssigneeMembershipId()
                                                 : task.membershipId());
                             });
                 })
@@ -222,9 +231,8 @@ public class CampaignService {
     }
 
     private static boolean mayUpdate(Viewer viewer, Found found) {
-        SalesViews.StepState state = found.view().state();
-        return (viewer.owner() || viewer.membershipId().equals(found.assignee()))
-                && (state == SalesViews.StepState.ASSIGNED || state == SalesViews.StepState.DONE);
+        return found.assignee() != null
+                && (viewer.owner() || viewer.membershipId().equals(found.assignee()));
     }
 
     private List<CampaignUpdate> entries(UUID stepId) {
@@ -241,14 +249,14 @@ public class CampaignService {
 
     private CampaignViews.Row row(
             UUID tenantId, Viewer viewer, Found found, List<CampaignUpdate> entries) {
-        LeadPayment payment = payments.findById(found.job().getPaymentId()).orElseThrow();
-        LeadService.WorkLead client = leadService.clientOf(tenantId, payment.getLeadId());
+        SaleTerms sold = terms(found.job());
+        LeadService.WorkLead client = leadService.clientOf(tenantId, found.job().getLeadId());
         // A cost the owner hid stays hidden from everyone else.
-        BigDecimal budget = payment.getTerms() == null
+        BigDecimal budget = sold == null
                 ? null
-                : payment.getTerms().costLines().stream()
+                : sold.costLines().stream()
                         .filter(line -> line.adBudget() && (viewer.owner() || line.visible()))
-                        .map(line -> line.of(payment.getTerms().price()))
+                        .map(line -> line.of(sold.price()))
                         .reduce(BigDecimal::add)
                         .orElse(null);
         CampaignUpdate latest = entries.isEmpty() ? null : entries.get(entries.size() - 1);

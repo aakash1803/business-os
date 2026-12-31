@@ -26,11 +26,15 @@ class DeliveryOnPayment {
         if (terms == null) {
             return;
         }
-        Job sample = jobs.findByLeadIdAndPaymentIdIsNull(event.leadId()).orElse(null);
+        Job sample = jobs.findOpenUnpaid(event.leadId()).orElse(null);
         Job job = sample != null
                 ? sample
                 : jobs.save(new Job(event.tenantId(), event.leadId(), terms.planName()));
         job.paidBy(event.paymentId(), terms.planName());
+        // Generated work already lists everything that was agreed.
+        if (job.getTerms() != null) {
+            return;
+        }
         // A plan with no services still has to be delivered.
         List<SaleTerms.Step> sold = terms.steps().isEmpty()
                 ? List.of(new SaleTerms.Step("Deliver to the client", null, null, null, false))

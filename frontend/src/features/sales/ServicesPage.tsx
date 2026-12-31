@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { TABLE } from '@/components/ui/data-table';
 import { OwnerOnly } from '@/features/leads/ProgressPages';
+import { formatRupees } from '@/features/leads/revenue-api';
 import {
   deleteService,
   salesKeys,
@@ -98,6 +99,9 @@ function ServicesView({ tenantId, userSub }: { tenantId: string; userSub: string
                 <th scope="col" className={TABLE.th}>
                   Type of work
                 </th>
+                <th scope="col" className={`${TABLE.th} text-right`}>
+                  Price
+                </th>
                 <th scope="col" className={`${TABLE.th} text-center`}>
                   Before payment
                 </th>
@@ -120,6 +124,9 @@ function ServicesView({ tenantId, userSub }: { tenantId: string; userSub: string
                   </th>
                   <td className={TABLE.td}>
                     <Badge variant="secondary">{TYPE_LABELS[service.type]}</Badge>
+                  </td>
+                  <td className={`${TABLE.td} text-right tabular-nums`}>
+                    {service.price === null ? '—' : formatRupees(service.price)}
                   </td>
                   <td className={`${TABLE.td} text-center`}>
                     {service.beforePayment ? 'Yes' : 'No'}
@@ -193,6 +200,7 @@ function ServiceDialog({
   const [prompt, setPrompt] = useState(service?.prompt ?? '');
   const [instructions, setInstructions] = useState(service?.instructions ?? '');
   const [beforePayment, setBeforePayment] = useState(service?.beforePayment ?? false);
+  const [price, setPrice] = useState(service?.price == null ? '' : String(service.price));
   const ready = name.trim() !== '';
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -204,6 +212,7 @@ function ServiceDialog({
         prompt: prompt.trim() || null,
         instructions: instructions.trim() || null,
         beforePayment: beforePayment && type !== 'AD_CAMPAIGN',
+        price: price === '' ? null : Number(price),
       });
     }
   }
@@ -245,6 +254,17 @@ function ServiceDialog({
             </select>
           </label>
         </div>
+        <label className="block space-y-1 text-sm font-medium">
+          Price in ₹ when sold on its own (optional)
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={price}
+            onChange={(event) => setPrice(event.target.value)}
+            className={INPUT}
+          />
+        </label>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

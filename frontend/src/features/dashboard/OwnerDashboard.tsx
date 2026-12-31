@@ -21,7 +21,8 @@ import { OwnerSummary } from '@/features/leads/OwnerSummary';
 import { teamProgressQueryOptions } from '@/features/leads/progress-api';
 import { formatRupees } from '@/features/leads/revenue-api';
 import { owedQueryOptions, profitQueryOptions } from '@/features/sales/money-api';
-import { jobsQueryOptions, paymentsQueryOptions } from '@/features/sales/sales-api';
+import { paymentsQueryOptions } from '@/features/sales/sales-api';
+import { boardQueryOptions } from '@/features/work/board-api';
 import { can } from '@/features/workspaces/workspace-state';
 import type { WorkspaceSummary } from '@/types/workspace';
 import { getErrorMessage } from '@/lib/errors';
@@ -266,11 +267,7 @@ function Attention({
     ...live,
     enabled: owner && Boolean(userSub),
   }).data;
-  const jobs = useQuery({
-    ...jobsQueryOptions(userSub, tenantId),
-    ...live,
-    enabled: can(workspace, 'TASKS_ASSIGN') && Boolean(userSub),
-  }).data;
+  const board = useQuery(boardQueryOptions(userSub, tenantId)).data;
   const team = useQuery({
     ...teamProgressQueryOptions(userSub, tenantId, ''),
     enabled: can(workspace, 'LEADS_VIEW_ALL') && Boolean(userSub),
@@ -286,14 +283,16 @@ function Attention({
     detail: formatRupees(waiting.reduce((total, payment) => total + payment.amount, 0)),
     to: `${base}/sales`,
   });
-  const toGive =
-    jobs?.flatMap((job) => job.steps).filter((step) => step.state === 'WAITING').length ?? 0;
-  add(toGive > 0, {
+  const nobodys =
+    board?.cards.filter(
+      (card) => !card.assigneeId && card.status !== 'DONE' && card.status !== 'CANCELLED',
+    ).length ?? 0;
+  add(nobodys > 0, {
     icon: PackageOpen,
     tone: 'bg-amber-100 text-amber-800',
-    title: `${toGive} delivery step(s) to assign`,
-    detail: 'Paid work that nobody has yet',
-    to: `${base}/sales`,
+    title: `${nobodys} piece(s) of work unassigned`,
+    detail: 'Nobody has them yet',
+    to: `${base}/work`,
   });
   const overdue = team?.employees.reduce((total, row) => total + (row.overdue ?? 0), 0) ?? 0;
   add(overdue > 0, {

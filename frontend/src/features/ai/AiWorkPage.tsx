@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import {
   aiHistoryQueryOptions,
   aiKeys,
+  aiSessionsQueryOptions,
   approveMessage,
   promptsQueryOptions,
   saveExchange,
@@ -13,6 +14,14 @@ import {
   type StepKind,
 } from '@/features/ai/ai-api';
 import {
+  helperStatusQueryOptions,
+  savePairingKey,
+  type HelperStatus,
+} from '@/features/ai/helper-client';
+import { composePrompt, readImages, transcript } from '@/features/ai/prompt';
+import { PROVIDERS, type ProviderId } from '@/features/ai/providers';
+import { generate, resume, stopRun, useRunState } from '@/features/ai/runs';
+import {
   approvedMessage,
   EMPTY_DRAFT,
   providerOf,
@@ -20,6 +29,7 @@ import {
   type Draft,
 } from '@/features/ai/step-state';
 import { StepChat, type Imports } from '@/features/ai/StepChat';
+import { Button } from '@/components/ui/button';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
 import { workDetailQueryOptions, workImageUrl, type WorkDetail } from '@/features/work/board-api';
 import { fillPrompt } from '@/features/work/work-api';
@@ -78,6 +88,9 @@ function Work({
     drafts.set(draftKey(stepId), draft);
     redraw((count) => count + 1);
   };
+  const sessions = useQuery(aiSessionsQueryOptions(userSub, tenantId, workId));
+  const helper = useQuery(helperStatusQueryOptions);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: aiKeys.all(userSub, tenantId) });
   // Saving carries on even if the page is left while it happens.
   const change = useMutation({
     mutationFn: async ({ action }: { stepId: string; action: () => Promise<void> }) => {
@@ -99,24 +112,58 @@ function Work({
   const open =
     active ?? (steps.find((step) => !approvedMessage(savedOf(step.id))) ?? steps[0])?.id;
 
-  function generate(step: Step) {
+  const target = (stepId: string) => ({
+    key: draftKey(stepId),
+    tenantId,
+    workId,
+    stepId,
+    onSaved: refresh,
+  });
+
+  function send(step: Step) {
     const draft = draftOf(step.id);
     const saved = savedOf(step.id);
-    const attempt = saved.filter((message) => message.role === 'REPLY').length + 1;
-    change.mutate({
-      stepId: step.id,
-      action: async () => {
-        await saveExchange(tenantId, workId, {
-          stepId: step.id,
-          provider: providerOf(step.kind, draft, saved),
-          text: draft.text.trim(),
-          blocks: draft.blocks,
-          reply: sampleReply(step.kind, attempt),
-        });
-        // Only once it is saved, so that a failure leaves everything typed.
+    const provider = providerOf(step.kind, draft, saved);
+    const text = draft.text.trim();
+
+    // Images and videos are still placeholders.
+    if (step.kind !== 'TEXT') {
+      const attempt = saved.filter((message) => message.role === 'REPLY').length + 1;
+      change.mutate({
+        stepId: step.id,
+        action: async () => {
+          await saveExchange(tenantId, workId, {
+            stepId: step.id,
+            provider,
+            text,
+            blocks: draft.blocks,
+            reply: sampleReply(step.kind, attempt),
+          });
+          drafts.delete(draftKey(step.id));
+        },
+      });
+      return;
+    }
+
+    void generate(
+      target(step.id),
+      async () => ({
+        provider,
+        sessionKey: workId,
+        sessionId: sessions.data?.find((each) => each.provider === provider)?.sessionId ?? null,
+        prompt: composePrompt(text, draft.blocks),
+        history: transcript(saved),
+        images: await readImages(draft.blocks),
+      }),
+      { text, blocks: draft.blocks },
+    ).then(
+      // Only once it is saved, so that a failure leaves everything typed.
+      () => {
         drafts.delete(draftKey(step.id));
+        redraw((count) => count + 1);
       },
-    });
+      () => {},
+    );
   }
 
   return (
@@ -148,6 +195,9 @@ function Work({
               {work.card.phone}
             </p>
           </div>
+          {steps.some((step) => step.kind === 'TEXT') && (
+            <HelperNotice status={helper.data} onRetry={() => void helper.refetch()} />
+          )}
           {steps.length === 0 && (
             <p className="text-sm text-muted-foreground">Nothing in this work is made with AI.</p>
           )}
@@ -181,12 +231,15 @@ function Work({
                   </button>
                   {step.id === open && (
                     <div className="mt-2">
-                      <StepChat
+                      <StepPanel
+                        runKey={draftKey(step.id)}
+                        helper={helper.data}
+                        onResume={() => resume(target(step.id))}
                         kind={step.kind}
                         provider={providerOf(step.kind, draftOf(step.id), savedOf(step.id))}
                         saved={savedOf(step.id)}
                         draft={draftOf(step.id)}
-                        busy={change.isPending && change.variables?.stepId === step.id}
+                        saving={change.isPending && change.variables?.stepId === step.id}
                         imports={importsFor(
                           step,
                           work,
@@ -195,7 +248,7 @@ function Work({
                           (name) => workImageUrl(tenantId, workId, name),
                         )}
                         onDraft={(draft) => setDraft(step.id, draft)}
-                        onGenerate={() => generate(step)}
+                        onGenerate={() => send(step)}
                         onApprove={(messageId) =>
                           change.mutate({
                             stepId: step.id,
@@ -212,6 +265,115 @@ function Work({
           </ol>
         </>
       )}
+    </div>
+  );
+}
+
+function StepPanel({
+  runKey,
+  helper,
+  onResume,
+  saving,
+  ...chat
+}: {
+  runKey: string;
+  helper: HelperStatus | undefined;
+  onResume: () => void;
+  saving: boolean;
+  kind: StepKind;
+  provider: ProviderId;
+  saved: SavedMessage[];
+  draft: Draft;
+  imports: Imports;
+  onDraft: (draft: Draft) => void;
+  onGenerate: () => void;
+  onApprove: (messageId: string) => void;
+  onNext: (() => void) | null;
+}) {
+  const run = useRunState(runKey);
+  const real = chat.kind === 'TEXT';
+  const ready = helper?.state === 'ready';
+  // A run left behind by a reload is collected as soon as the helper answers.
+  useEffect(() => {
+    if (real && ready) onResume();
+  }, [real, ready, runKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  let blocked: string | null = null;
+  if (real) {
+    if (helper?.state !== 'ready') {
+      blocked = 'The helper is not connected';
+    } else {
+      const model = helper.providers.find((each) => each.id === chat.provider);
+      if (!model?.ready) blocked = model?.reason ?? `${PROVIDERS[chat.provider].name} is not available`;
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      {run.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {run.error}
+        </p>
+      )}
+      <StepChat
+        {...chat}
+        sample={!real}
+        busy={saving || run.running}
+        partial={run.partial}
+        blocked={blocked}
+        onStop={run.running ? () => stopRun(runKey) : null}
+      />
+    </div>
+  );
+}
+
+/** Says what is wrong with the helper on this computer, if anything. */
+function HelperNotice({
+  status,
+  onRetry,
+}: {
+  status: HelperStatus | undefined;
+  onRetry: () => void;
+}) {
+  const [key, setKey] = useState('');
+  if (!status) return null;
+  if (status.state === 'ready') {
+    return status.update ? (
+      <p className="text-sm text-muted-foreground">An update to the helper is available.</p>
+    ) : null;
+  }
+  return (
+    <div role="alert" className="space-y-2 rounded-lg border bg-muted p-4 text-sm">
+      <p className="font-medium">
+        {status.state === 'down' && 'The helper is not running on this computer.'}
+        {status.state === 'old' && 'Update the helper on this computer to generate.'}
+        {status.state === 'unpaired' && 'Paste the pairing key the helper printed when it started.'}
+      </p>
+      {status.state === 'down' && (
+        <p>
+          Start it from the project folder with <code>node helper/server.js</code>.
+        </p>
+      )}
+      <form
+        className="flex flex-wrap gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (status.state === 'unpaired') savePairingKey(key);
+          onRetry();
+        }}
+      >
+        {status.state === 'unpaired' && (
+          <input
+            aria-label="Pairing key"
+            value={key}
+            onChange={(event) => setKey(event.target.value)}
+            className="h-9 w-64 rounded-md border border-input bg-background px-3"
+          />
+        )}
+        <Button type="submit" size="sm">
+          {status.state === 'unpaired' ? 'Pair' : 'Check again'}
+        </Button>
+      </form>
     </div>
   );
 }

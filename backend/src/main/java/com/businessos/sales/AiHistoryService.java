@@ -35,6 +35,8 @@ public class AiHistoryService {
             List<AiMessage.Block> blocks,
             boolean approved) {}
 
+    public record Session(String provider, String sessionId) {}
+
     /** A work with a conversation, and the services that have an approved answer. */
     public record Progress(UUID workId, List<UUID> approvedStepIds) {}
 
@@ -44,6 +46,7 @@ public class AiHistoryService {
     private final JobRepository jobs;
     private final JobStepRepository steps;
     private final AiMessageRepository messages;
+    private final AiSessionRepository sessions;
 
     public AiHistoryService(
             TenantService tenantService,
@@ -51,13 +54,24 @@ public class AiHistoryService {
             TenantMembershipRepository memberships,
             JobRepository jobs,
             JobStepRepository steps,
-            AiMessageRepository messages) {
+            AiMessageRepository messages,
+            AiSessionRepository sessions) {
         this.tenantService = tenantService;
         this.tenantRepository = tenantRepository;
         this.memberships = memberships;
         this.jobs = jobs;
         this.steps = steps;
         this.messages = messages;
+        this.sessions = sessions;
+    }
+
+    /** This person's sessions for the work, one for each model used. */
+    @Transactional(readOnly = true)
+    public List<Session> sessions(UUID userId, UUID tenantId, UUID jobId) {
+        requireWork(userId, tenantId, jobId);
+        return sessions.findAllByJobIdAndUserId(jobId, userId).stream()
+                .map(session -> new Session(session.getProvider(), session.getSessionId()))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -89,7 +103,7 @@ public class AiHistoryService {
     /** What was sent and what came back are kept together. */
     public void add(
             UUID userId, UUID tenantId, UUID jobId, UUID stepId, String provider,
-            String text, List<AiMessage.Block> blocks, String reply) {
+            String text, List<AiMessage.Block> blocks, String reply, String sessionId) {
         lock(tenantId);
         requireWork(userId, tenantId, jobId);
         steps.findByIdAndTenantId(stepId, tenantId)
@@ -106,6 +120,16 @@ public class AiHistoryService {
         if (said.length() > 10_000 || attached.size() > 30 || tooLong(attached)
                 || reply == null || reply.length() > 50_000) {
             throw new BadRequestException("This message is too long");
+        }
+        if (sessionId != null) {
+            if (!sessionId.matches("[0-9a-zA-Z-]{8,64}")) {
+                throw new BadRequestException("Bad session id");
+            }
+            AiSession session = sessions
+                    .findByJobIdAndUserIdAndProvider(jobId, userId, provider)
+                    .orElseGet(() -> new AiSession(tenantId, jobId, userId, provider));
+            session.use(sessionId);
+            sessions.save(session);
         }
         int next = messages.findAllByStepIdOrderByPosition(stepId).size();
         messages.save(new AiMessage(

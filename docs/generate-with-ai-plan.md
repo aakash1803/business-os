@@ -1,6 +1,6 @@
 # Plan: Generate with AI
 
-Status: decisions agreed. Nothing here is built yet.
+Status: the screens, prompts, saved history and approvals are built, with sample responses. The local helper (`helper/`) gives real text answers from Claude, with sessions. ChatGPT is written but untried; Grok, real images and videos, and generated files are not built.
 
 ## 1. Read this first: which model can do which step
 
@@ -17,7 +17,9 @@ Codex CLI can generate images on a ChatGPT login, according to community sources
 ## 2. The list page: "Generate with AI"
 
 - New menu item under **Daily work**.
-- Shows only work assigned to me. Done and Cancelled work is left out.
+- Employees see the work assigned to them. The owner sees all open work with who has it. Done and Cancelled work is left out.
+- The button reads **Continue** once anything has been sent for that work.
+- A 1-2-3 stepper on each card turns green when a step is approved or completed on the board.
 - One full-width card per work: title, client phone, business details (read-only, shortened with "Show more"), image previews (read-only), and **Proceed** at the right.
 - A work with no text, image or video service shows no Proceed button.
 
@@ -90,7 +92,8 @@ The step looks like the selected model's own desktop app, and restyles when the 
 | What | Where |
 |---|---|
 | Prompts | New table `prompt_template` |
-| Attempts and the approved one | The existing `job_step_version` table, which already has content, file name and approval. Add provider and session id. |
+| Messages and the approved one | Table `ai_message` |
+| Tool session ids | Table `ai_session` (to add): work, model and user give the tool's session id |
 | Files | `C:\devtriq\businessOs\leads\lead-details\<phone>\<work id>\claude-image\<uid>.<ext>` and `...\groak-video\<same uid>.<ext>` |
 
 - The video takes the uid of the approved image it was made from. With no image, it gets a new uid.
@@ -102,11 +105,93 @@ The step looks like the selected model's own desktop app, and restyles when the 
 
 The browser cannot start programs, so a small helper runs on each employee's computer.
 
-- `GET /providers`: which CLIs are installed and logged in.
-- `POST /generate`: provider, session id, prompt and images. Streams progress back, then the result and the session id.
-- `POST /cancel`: stops a running generation.
+There is **one** helper, with a small adapter inside it for each model.
 
-It runs one command per provider: `codex exec`, `claude -p` or `grok -p`, each resuming the session when there is one.
+### High-level design
+
+```
+┌──────────────── Employee's computer ────────────────┐
+│                                                     │
+│  Browser (React app) ──1. prompt + images──► Helper │
+│        ▲  │          ◄─2. progress + result─  │     │
+│        │  │                                   ▼     │
+│        │  │                      codex / claude / grok ──► AI provider
+└────────┼──┼─────────────────────────────────────────┘
+         │  └──3. save messages and files──┐
+         │                                 ▼
+         └──── work, history ◄──── Backend (Spring Boot) ── DB + files
+```
+
+- **React app:** screens only. It takes work data from the backend and sends prompts to the helper.
+- **Helper:** runs the AI tool on that computer. It has no database.
+- **Backend:** the permanent record of history, approvals, session ids and files.
+- The backend never calls the helper. The browser connects the two.
+
+### Low-level design
+
+```
+helper/
+  server.js       routes, origin and pairing-key checks
+  runs.js         active runs, queue per session, cancel
+  tool.js         starting and stopping the tools
+  providers/      chatgpt.js  claude.js  grok.js
+```
+
+Each adapter has the same three functions:
+
+```js
+check()                                // installed and logged in?
+build({ prompt, images, sessionId })   // command and arguments
+parse(line)   // → { type: 'progress' | 'session' | 'text' | 'file' | 'error' }
+```
+
+The commands are `codex exec`, `claude -p` and `grok -p`, each resuming the session when there is one. The exact flags, especially for Grok, need testing before the adapters are written.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Helper version and protocol number |
+| `GET /providers` | Which models are ready |
+| `POST /runs` | Start a run, returns `runId` |
+| `GET /runs/:id/events` | Stream progress, also used to reconnect |
+| `POST /runs/:id/cancel` | Stop it |
+| `GET /runs/:id/files/:name` | Fetch a generated image or video |
+| `DELETE /runs/:id` | The app has saved the result, so clean up |
+
+### Where it lives, and versions
+
+- The code is in this repo, in a top-level `helper/` folder with its own `package.json`. It is built and installed separately, and is not part of the backend or frontend Docker images.
+- The pairing key and tool logins stay on each computer and are never committed.
+- Installed helpers can fall behind the web app, so `GET /health` returns the helper's version and a protocol number. The protocol number goes up only when an endpoint or event changes in a way older copies cannot handle.
+- The app holds the lowest protocol number it accepts. It checks when the work page opens:
+
+| Result | What the page does |
+|---|---|
+| Helper not reachable | Says the helper is not running; history still shows |
+| Protocol too old | Says to update the helper, and turns **Generate** off |
+| Older version, same protocol | Works, with a small note that an update is available |
+
+### One Generate, step by step
+
+1. The app asks the backend for the session id for this work, model and user.
+2. It calls `POST /runs` with the model, prompt, images and that id (empty the first time).
+3. The helper checks origin and key and starts the tool in that work and model's own folder (a tool only resumes a session from the folder it began in). The prompt goes in through standard input.
+4. The adapter turns the tool's output into events, and the page shows them.
+5. The app saves the session id, messages and any file to the backend.
+6. It calls `DELETE /runs/:id`.
+
+### Failure cases
+
+| Case | What happens |
+|---|---|
+| Helper not running | The page says so, and history still shows |
+| Tool logged out or out of quota | Its error is shown, and the typed text is kept |
+| Page closed mid-run | The helper holds the result until the app collects it |
+| Session missing (other computer) | A new one starts, with the saved history sent first |
+
+### Changes needed in what is built
+
+- Images are kept as text inside the message. Real images and videos need file upload.
+- Saving has to accept a result that is collected later.
 
 Safety rules:
 
@@ -119,9 +204,9 @@ Each person must use their own logins. As noted earlier, Anthropic restricts oth
 ## 7. Build order
 
 1. **Test the three CLIs by hand:** text, follow-up in the same session, image, video, with client images attached. This decides section 1.
-2. List page and work page frame, with a fake helper that returns sample results.
-3. Prompts tab.
-4. Helper with text generation, follow-ups and Approve.
+2. **Done:** list page and work page, with sample responses, saved history and approvals.
+3. **Done:** Prompts tab.
+4. **Done for Claude:** helper with text generation and follow-ups.
 5. Image step and file storage.
 6. Video step.
 

@@ -23,6 +23,10 @@ export function StepChat({
   onGenerate,
   onApprove,
   onNext,
+  sample,
+  partial,
+  blocked,
+  onStop,
 }: {
   kind: StepKind;
   provider: ProviderId;
@@ -34,12 +38,19 @@ export function StepChat({
   onGenerate: () => void;
   onApprove: (messageId: string) => void;
   onNext: (() => void) | null;
+  /** This step still answers with placeholders. */
+  sample: boolean;
+  /** The answer as far as it has arrived. */
+  partial: string;
+  /** Why nothing can be sent just now. */
+  blocked: string | null;
+  onStop: (() => void) | null;
 }) {
   const [showPrompts, setShowPrompts] = useState(false);
   const { theme, name } = PROVIDERS[provider];
   const latest = [...saved].reverse().find((message) => message.role === 'REPLY');
   const approved = approvedMessage(saved);
-  const canSend = !busy && (draft.text.trim() !== '' || draft.blocks.length > 0);
+  const canSend = !busy && !blocked && (draft.text.trim() !== '' || draft.blocks.length > 0);
 
   function add(blocks: Block[]) {
     const fresh = blocks.filter((block) => !draft.blocks.some((each) => each.key === block.key));
@@ -54,7 +65,9 @@ export function StepChat({
   return (
     <div className={cn('overflow-hidden rounded-2xl border', theme.frame)}>
       <div className="flex items-center justify-between gap-2 px-4 py-3">
-        <span className={cn('text-xs', theme.muted)}>Sample responses only</span>
+        <span className={cn('text-xs', theme.muted)}>
+          {blocked ?? (sample ? 'Sample responses only' : '')}
+        </span>
         <ProviderMenu
           value={provider}
           disabled={busy}
@@ -77,10 +90,16 @@ export function StepChat({
           </Fragment>
         ))}
         {latest && latest.provider !== provider && <Note provider={provider} />}
+        {partial && <p className={cn('whitespace-pre-wrap text-sm', theme.reply)}>{partial}</p>}
         {busy && (
           <p role="status" className={cn('flex items-center gap-2 text-sm', theme.muted)}>
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             {name} is working...
+            {onStop && (
+              <button type="button" className="underline" onClick={onStop}>
+                Stop
+              </button>
+            )}
           </p>
         )}
       </div>

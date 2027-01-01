@@ -1,0 +1,12 @@
+{
+  "name": "business-os-helper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs the AI tools installed on this computer for the Business OS web app. No dependencies.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/server.test.js"
+  },
+  "engines": { "node": ">=20" }
+}

@@ -94,6 +94,7 @@ export const saveExchange = (
     text: string;
     blocks: SavedMessage['blocks'];
     reply: string;
+    sessionId?: string | null;
   },
 ) =>
   apiFetch<void>(`${workHistory(tenantId, workId)}/messages`, {
@@ -106,3 +107,19 @@ export const approveMessage = (tenantId: string, workId: string, messageId: stri
     `${workHistory(tenantId, workId)}/messages/${encodeURIComponent(messageId)}/approve`,
     { method: 'PUT' },
   );
+
+/** This person's tool session for each model used on the work. */
+export const aiSessionsQueryOptions = (
+  userSub: string | null | undefined,
+  tenantId: string,
+  workId: string,
+) =>
+  queryOptions({
+    queryKey: [...aiKeys.all(userSub, tenantId), 'sessions', workId] as const,
+    queryFn: () =>
+      apiFetch<{ provider: string; sessionId: string }[]>(
+        `${workHistory(tenantId, workId)}/sessions`,
+      ),
+    enabled: Boolean(userSub),
+    retry: shouldRetryQuery,
+  });

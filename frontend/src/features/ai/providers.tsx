@@ -70,9 +70,9 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
   },
 };
 
-/** What each step starts with. To be revisited once the tools have been tried. */
+/** What each step starts with. Text starts with Claude, the only tool tried so far. */
 export const DEFAULT_PROVIDER: Record<StepKind, ProviderId> = {
-  TEXT: 'chatgpt',
+  TEXT: 'claude',
   IMAGE: 'claude',
   VIDEO: 'grok',
 };

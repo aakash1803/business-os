@@ -30,7 +30,7 @@ public class AiHistoryController {
 
     public record ExchangeRequest(
             @NotNull UUID stepId, String provider, String text, List<AiMessage.Block> blocks,
-            String reply) {}
+            String reply, String sessionId) {}
 
     @GetMapping
     public List<AiHistoryService.Progress> progress(
@@ -47,6 +47,14 @@ public class AiHistoryController {
         return history.history(userId(principal), tenantId, jobId);
     }
 
+    @GetMapping("/{jobId}/sessions")
+    public List<AiHistoryService.Session> sessions(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID jobId) {
+        return history.sessions(userId(principal), tenantId, jobId);
+    }
+
     @PostMapping("/{jobId}/messages")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void add(
@@ -55,7 +63,7 @@ public class AiHistoryController {
             @PathVariable UUID jobId,
             @Valid @RequestBody ExchangeRequest request) {
         history.add(userId(principal), tenantId, jobId, request.stepId(), request.provider(),
-                request.text(), request.blocks(), request.reply());
+                request.text(), request.blocks(), request.reply(), request.sessionId());
     }
 
     @PutMapping("/{jobId}/messages/{messageId}/approve")

@@ -275,10 +275,18 @@ class SalesIntegrationTests {
 
         // The conversation is kept, with one approved answer for each service.
         UUID step = made.services().get(0).id();
-        aiHistory.add(b.employee, b.tenant, card, step, "chatgpt", "Write it", List.of(), "One");
+        aiHistory.add(b.employee, b.tenant, card, step, "chatgpt", "Write it", List.of(), "One", null);
         aiHistory.add(b.employee, b.tenant, card, step, "claude", "Shorter",
-                List.of(new AiMessage.Block("details", "Client details", "Bakery", null)), "Two");
-        var said = aiHistory.history(b.owner, b.tenant, card);
+                List.of(new AiMessage.Block("details", "Client details", "Bakery", null)), "Two",
+                "session-0001");
+        aiHistory.add(b.employee, b.tenant, card, made.services().get(1).id(), "claude", "More",
+                List.of(), "Three", "session-0002");
+        assertThat(aiHistory.sessions(b.employee, b.tenant, card)).singleElement()
+                .satisfies(session -> assertThat(session.sessionId()).isEqualTo("session-0002"));
+        assertThat(aiHistory.sessions(b.owner, b.tenant, card)).isEmpty();
+        var said = aiHistory.history(b.owner, b.tenant, card).stream()
+                .filter(message -> message.stepId().equals(step))
+                .toList();
         assertThat(said).extracting(AiHistoryService.View::content)
                 .containsExactly("Write it", "One", "Shorter", "Two");
         assertThat(said.get(2).blocks()).extracting(AiMessage.Block::text)

@@ -11,6 +11,11 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: 9121,
+    strictPort: true,
+  },
+   preview: {
+    port: 9121,
+    strictPort: true,
   },
 });

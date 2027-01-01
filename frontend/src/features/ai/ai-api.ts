@@ -39,3 +39,70 @@ export const savePrompt = (tenantId: string, id: string | null, prompt: Omit<Pro
 
 export const deletePrompt = (tenantId: string, id: string) =>
   apiFetch<void>(one(tenantId, id), { method: 'DELETE' });
+
+export interface SavedMessage {
+  id: string;
+  stepId: string;
+  role: 'SENT' | 'REPLY';
+  provider: string;
+  content: string;
+  blocks: { key: string; label: string; text?: string | null; image?: string | null }[];
+  approved: boolean;
+}
+
+export interface AiProgress {
+  workId: string;
+  approvedStepIds: string[];
+}
+
+const history = (tenantId: string) => `/api/tenants/${encodeURIComponent(tenantId)}/ai`;
+const workHistory = (tenantId: string, workId: string) =>
+  `${history(tenantId)}/${encodeURIComponent(workId)}`;
+
+export const aiKeys = {
+  all: (userSub: string | null | undefined, tenantId: string) =>
+    ['ai', userSub ?? null, tenantId] as const,
+};
+
+/** Which works have a conversation, and what is approved in each. */
+export const aiProgressQueryOptions = (userSub: string | null | undefined, tenantId: string) =>
+  queryOptions({
+    queryKey: [...aiKeys.all(userSub, tenantId), 'progress'] as const,
+    queryFn: () => apiFetch<AiProgress[]>(history(tenantId)),
+    enabled: Boolean(userSub),
+    retry: shouldRetryQuery,
+  });
+
+export const aiHistoryQueryOptions = (
+  userSub: string | null | undefined,
+  tenantId: string,
+  workId: string,
+) =>
+  queryOptions({
+    queryKey: [...aiKeys.all(userSub, tenantId), 'work', workId] as const,
+    queryFn: () => apiFetch<SavedMessage[]>(workHistory(tenantId, workId)),
+    enabled: Boolean(userSub),
+    retry: shouldRetryQuery,
+  });
+
+export const saveExchange = (
+  tenantId: string,
+  workId: string,
+  exchange: {
+    stepId: string;
+    provider: string;
+    text: string;
+    blocks: SavedMessage['blocks'];
+    reply: string;
+  },
+) =>
+  apiFetch<void>(`${workHistory(tenantId, workId)}/messages`, {
+    method: 'POST',
+    body: JSON.stringify(exchange),
+  });
+
+export const approveMessage = (tenantId: string, workId: string, messageId: string) =>
+  apiFetch<void>(
+    `${workHistory(tenantId, workId)}/messages/${encodeURIComponent(messageId)}/approve`,
+    { method: 'PUT' },
+  );

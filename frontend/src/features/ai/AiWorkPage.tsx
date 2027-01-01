@@ -1,14 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import { promptsQueryOptions, type Prompt, type StepKind } from '@/features/ai/ai-api';
-import { PROVIDERS, type ProviderId } from '@/features/ai/providers';
 import {
-  approvedOutput,
-  newStep,
-  sampleOutput,
-  type StepState,
+  aiHistoryQueryOptions,
+  aiKeys,
+  approveMessage,
+  promptsQueryOptions,
+  saveExchange,
+  type Prompt,
+  type SavedMessage,
+  type StepKind,
+} from '@/features/ai/ai-api';
+import {
+  approvedMessage,
+  EMPTY_DRAFT,
+  providerOf,
+  sampleReply,
+  type Draft,
 } from '@/features/ai/step-state';
 import { StepChat, type Imports } from '@/features/ai/StepChat';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
@@ -29,6 +38,9 @@ interface Step {
   kind: StepKind;
   title: string;
 }
+
+// Unsent text stays while the app is open, so that moving to another screen does not lose it.
+const drafts = new Map<string, Draft>();
 
 export function AiWorkPage() {
   const { tenantId, workId = '' } = useParams<{ tenantId: string; workId: string }>();
@@ -54,82 +66,57 @@ function Work({
   workId: string;
   userSub: string | undefined;
 }) {
+  const queryClient = useQueryClient();
   const query = useQuery(workDetailQueryOptions(userSub, tenantId, workId));
   const prompts = useQuery(promptsQueryOptions(userSub, tenantId));
-  const [states, setStates] = useState<Record<string, StepState>>({});
+  const history = useQuery(aiHistoryQueryOptions(userSub, tenantId, workId));
+  const draftKey = (stepId: string) => `${userSub}:${workId}:${stepId}`;
+  const [, redraw] = useState(0);
   const [active, setActive] = useState<string | null>(null);
-  const timers = useRef<number[]>([]);
-  const nextId = useRef(1);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const draftOf = (stepId: string) => drafts.get(draftKey(stepId)) ?? EMPTY_DRAFT;
+  const setDraft = (stepId: string, draft: Draft) => {
+    drafts.set(draftKey(stepId), draft);
+    redraw((count) => count + 1);
+  };
+  // Saving carries on even if the page is left while it happens.
+  const change = useMutation({
+    mutationFn: async ({ action }: { stepId: string; action: () => Promise<void> }) => {
+      await action();
+      await queryClient.invalidateQueries({ queryKey: aiKeys.all(userSub, tenantId) });
+    },
+  });
 
   const work = query.data;
-  const failed = query.error ?? prompts.error;
+  const failed = change.error ?? query.error ?? history.error ?? prompts.error;
   const steps: Step[] = ORDER.flatMap((kind) =>
     (work?.services ?? [])
       .filter((service) => service.type === kind)
       .map((service) => ({ id: service.id, kind, title: service.title })),
   );
-  const open = active ?? steps[0]?.id;
-  const stateOf = (step: Step) => states[step.id] ?? newStep(step.kind);
-  const set = (step: Step, state: StepState) =>
-    setStates((current) => ({ ...current, [step.id]: state }));
-
-  function changeProvider(step: Step, provider: ProviderId) {
-    const state = stateOf(step);
-    set(step, {
-      ...state,
-      provider,
-      // A new session knows nothing, so everything is sent again.
-      blocks: state.blocks.map((block) => ({ ...block, sent: false })),
-      messages: state.messages.length
-        ? [
-            ...state.messages,
-            { id: nextId.current++, role: 'note', text: `New session with ${PROVIDERS[provider].name}` },
-          ]
-        : state.messages,
-    });
-  }
+  const savedOf = (stepId: string) =>
+    (history.data ?? []).filter((message) => message.stepId === stepId);
+  // Opens where the work was left: the first step with nothing approved.
+  const open =
+    active ?? (steps.find((step) => !approvedMessage(savedOf(step.id))) ?? steps[0])?.id;
 
   function generate(step: Step) {
-    const state = stateOf(step);
-    const attempt = state.messages.filter((message) => message.role === 'reply').length + 1;
-    const sent = {
-      id: nextId.current++,
-      role: 'sent' as const,
-      text: state.draft.trim(),
-      blocks: state.blocks.filter((block) => !block.sent),
-    };
-    set(step, {
-      ...state,
-      draft: '',
-      busy: true,
-      blocks: state.blocks.map((block) => ({ ...block, sent: true })),
-      messages: [...state.messages, sent],
-    });
-    const replyId = nextId.current++;
-    timers.current.push(
-      window.setTimeout(() => {
-        setStates((current) => {
-          const latest = current[step.id];
-          return {
-            ...current,
-            [step.id]: {
-              ...latest,
-              busy: false,
-              messages: [
-                ...latest.messages,
-                {
-                  id: replyId,
-                  role: 'reply',
-                  provider: latest.provider,
-                  output: sampleOutput(step.kind, attempt),
-                },
-              ],
-            },
-          };
+    const draft = draftOf(step.id);
+    const saved = savedOf(step.id);
+    const attempt = saved.filter((message) => message.role === 'REPLY').length + 1;
+    change.mutate({
+      stepId: step.id,
+      action: async () => {
+        await saveExchange(tenantId, workId, {
+          stepId: step.id,
+          provider: providerOf(step.kind, draft, saved),
+          text: draft.text.trim(),
+          blocks: draft.blocks,
+          reply: sampleReply(step.kind, attempt),
         });
-      }, 1500),
-    );
+        // Only once it is saved, so that a failure leaves everything typed.
+        drafts.delete(draftKey(step.id));
+      },
+    });
   }
 
   return (
@@ -146,8 +133,9 @@ function Work({
           {getErrorMessage(failed, 'Unable to load this work.')}
         </p>
       )}
-      {!work ? (
-        !query.isError && (
+      {!work || !history.data ? (
+        !query.isError &&
+        !history.isError && (
           <p role="status" className="text-sm text-muted-foreground">
             Loading...
           </p>
@@ -157,7 +145,7 @@ function Work({
           <div>
             <h1 className="text-2xl font-bold tracking-tight">{work.card.title}</h1>
             <p className="text-sm text-muted-foreground">
-              {work.card.phone} · Results are not saved yet and are lost when you leave this page.
+              {work.card.phone}
             </p>
           </div>
           {steps.length === 0 && (
@@ -165,8 +153,7 @@ function Work({
           )}
           <ol>
             {steps.map((step, index) => {
-              const state = stateOf(step);
-              const done = state.approvedId !== null;
+              const done = approvedMessage(savedOf(step.id)) !== undefined;
               const next = steps[index + 1];
               return (
                 <li key={step.id} className="relative pb-6 pl-11 last:pb-0">
@@ -196,17 +183,25 @@ function Work({
                     <div className="mt-2">
                       <StepChat
                         kind={step.kind}
-                        state={state}
+                        provider={providerOf(step.kind, draftOf(step.id), savedOf(step.id))}
+                        saved={savedOf(step.id)}
+                        draft={draftOf(step.id)}
+                        busy={change.isPending && change.variables?.stepId === step.id}
                         imports={importsFor(
                           step,
                           work,
                           prompts.data ?? [],
-                          steps.slice(0, index).map((each) => ({ ...each, state: stateOf(each) })),
+                          steps.slice(0, index).map((each) => ({ ...each, saved: savedOf(each.id) })),
                           (name) => workImageUrl(tenantId, workId, name),
                         )}
-                        onChange={(changed) => set(step, changed)}
-                        onProvider={(provider) => changeProvider(step, provider)}
+                        onDraft={(draft) => setDraft(step.id, draft)}
                         onGenerate={() => generate(step)}
+                        onApprove={(messageId) =>
+                          change.mutate({
+                            stepId: step.id,
+                            action: () => approveMessage(tenantId, workId, messageId),
+                          })
+                        }
                         onNext={next ? () => setActive(next.id) : null}
                       />
                     </div>
@@ -226,22 +221,25 @@ function importsFor(
   step: Step,
   work: WorkDetail,
   prompts: Prompt[],
-  earlier: (Step & { state: StepState })[],
+  earlier: (Step & { saved: SavedMessage[] })[],
   imageUrl: (name: string) => string,
 ): Imports {
   const details = work.businessDetails ?? '';
-  const texts = earlier.flatMap((each) => {
-    const output = approvedOutput(each.state);
-    return output?.type === 'text'
-      ? [{ key: `${each.id}-${each.state.approvedId}`, label: `Approved text: ${each.title}`, text: output.text }]
-      : [];
-  });
-  const pictures = earlier.flatMap((each) => {
-    const output = approvedOutput(each.state);
-    return output?.type === 'image'
-      ? [{ key: `${each.id}-${each.state.approvedId}`, label: `Approved image: ${each.title}`, image: output.src }]
-      : [];
-  });
+  const approved = (kind: StepKind) =>
+    earlier.flatMap((each) => {
+      const message = each.kind === kind ? approvedMessage(each.saved) : undefined;
+      return message ? [{ step: each, message }] : [];
+    });
+  const texts = approved('TEXT').map(({ step: each, message }) => ({
+    key: message.id,
+    label: `Approved text: ${each.title}`,
+    text: message.content,
+  }));
+  const pictures = approved('IMAGE').map(({ step: each, message }) => ({
+    key: message.id,
+    label: `Approved image: ${each.title}`,
+    image: message.content,
+  }));
   const actions = [
     { label: 'Import approved text', blocks: texts },
     ...(step.kind === 'VIDEO' ? [{ label: 'Import approved image', blocks: pictures }] : []),

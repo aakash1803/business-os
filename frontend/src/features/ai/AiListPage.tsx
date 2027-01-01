@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
+import { aiProgressQueryOptions } from '@/features/ai/ai-api';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -46,7 +47,8 @@ function List({
 }) {
   const board = useQuery(boardQueryOptions(userSub, tenantId));
   const me = useQuery(myProfileQueryOptions(userSub, tenantId));
-  const failed = board.error ?? me.error;
+  const progress = useQuery(aiProgressQueryOptions(userSub, tenantId));
+  const failed = board.error ?? me.error ?? progress.error;
   const mine =
     board.data && me.data
       ? board.data.cards.filter(
@@ -82,6 +84,7 @@ function List({
             userSub={userSub}
             card={card}
             showAssignee={owner}
+            progress={progress.data?.find((each) => each.workId === card.id)}
           />
         ))
       )}
@@ -94,11 +97,14 @@ function Row({
   userSub,
   card,
   showAssignee,
+  progress,
 }: {
   tenantId: string;
   userSub: string | undefined;
   card: WorkCard;
   showAssignee: boolean;
+  /** Missing until something has been sent to a model for this work. */
+  progress: { approvedStepIds: string[] } | undefined;
 }) {
   const query = useQuery(workDetailQueryOptions(userSub, tenantId, card.id));
   const [more, setMore] = useState(false);
@@ -109,6 +115,8 @@ function Row({
     (type) => work?.services.filter((service) => service.type === type) ?? [],
   );
   const usesAi = steps.length > 0;
+  const completed = (step: { id: string; done: boolean }) =>
+    step.done || Boolean(progress?.approvedStepIds.includes(step.id));
 
   return (
     <Card>
@@ -130,11 +138,11 @@ function Row({
                   <li key={step.id} className="flex items-center">
                     {index > 0 && <span className="h-0.5 w-5 bg-border" />}
                     <span
-                      title={`${step.title}: ${step.done ? 'completed' : 'not completed'}`}
-                      aria-label={`${step.title}: ${step.done ? 'completed' : 'not completed'}`}
+                      title={`${step.title}: ${completed(step) ? 'completed' : 'not completed'}`}
+                      aria-label={`${step.title}: ${completed(step) ? 'completed' : 'not completed'}`}
                       className={cn(
                         'flex h-7 w-7 items-center justify-center rounded-full border text-xs font-semibold',
-                        step.done
+                        completed(step)
                           ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'bg-background text-muted-foreground',
                       )}
@@ -179,7 +187,7 @@ function Row({
         </div>
         {usesAi && (
           <Link to={`/workspaces/${tenantId}/ai/${card.id}`} className={buttonVariants()}>
-            Proceed
+            {progress ? 'Continue' : 'Proceed'}
           </Link>
         )}
       </CardContent>

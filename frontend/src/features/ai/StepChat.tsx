@@ -1,46 +1,49 @@
 import { ArrowUp, Check, Film, Loader2, Plus, X } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { KIND_LABELS, type Prompt, type StepKind } from '@/features/ai/ai-api';
+import { KIND_LABELS, type Prompt, type SavedMessage, type StepKind } from '@/features/ai/ai-api';
 import { ProviderMenu, PROVIDERS, type ProviderId } from '@/features/ai/providers';
-import type { Block, Message, Output, StepState } from '@/features/ai/step-state';
+import { approvedMessage, type Block, type Draft } from '@/features/ai/step-state';
 import { cn } from '@/lib/utils';
 
 export interface Imports {
   /** Buttons that add blocks; one with nothing to add is not listed. */
-  actions: { label: string; blocks: Omit<Block, 'sent'>[] }[];
-  prompts: { prompt: Prompt; block: Omit<Block, 'sent'> }[];
+  actions: { label: string; blocks: Block[] }[];
+  prompts: { prompt: Prompt; block: Block }[];
 }
 
 export function StepChat({
   kind,
-  state,
+  provider,
+  saved,
+  draft,
+  busy,
   imports,
-  onChange,
-  onProvider,
+  onDraft,
   onGenerate,
+  onApprove,
   onNext,
 }: {
   kind: StepKind;
-  state: StepState;
+  provider: ProviderId;
+  saved: SavedMessage[];
+  draft: Draft;
+  busy: boolean;
   imports: Imports;
-  onChange: (state: StepState) => void;
-  onProvider: (provider: ProviderId) => void;
+  onDraft: (draft: Draft) => void;
   onGenerate: () => void;
+  onApprove: (messageId: string) => void;
   onNext: (() => void) | null;
 }) {
   const [showPrompts, setShowPrompts] = useState(false);
-  const { theme, name } = PROVIDERS[state.provider];
-  const latest = [...state.messages].reverse().find((message) => message.role === 'reply');
-  const canSend =
-    !state.busy && (state.draft.trim() !== '' || state.blocks.some((block) => !block.sent));
+  const { theme, name } = PROVIDERS[provider];
+  const latest = [...saved].reverse().find((message) => message.role === 'REPLY');
+  const approved = approvedMessage(saved);
+  const canSend = !busy && (draft.text.trim() !== '' || draft.blocks.length > 0);
 
-  function add(blocks: Omit<Block, 'sent'>[]) {
-    const fresh = blocks.filter((block) => !state.blocks.some((each) => each.key === block.key));
-    onChange({
-      ...state,
-      blocks: [...state.blocks, ...fresh.map((block) => ({ ...block, sent: false }))],
-    });
+  function add(blocks: Block[]) {
+    const fresh = blocks.filter((block) => !draft.blocks.some((each) => each.key === block.key));
+    onDraft({ ...draft, blocks: [...draft.blocks, ...fresh] });
   }
 
   const button = cn(
@@ -52,19 +55,29 @@ export function StepChat({
     <div className={cn('overflow-hidden rounded-2xl border', theme.frame)}>
       <div className="flex items-center justify-between gap-2 px-4 py-3">
         <span className={cn('text-xs', theme.muted)}>Sample responses only</span>
-        <ProviderMenu value={state.provider} disabled={state.busy} onChange={onProvider} />
+        <ProviderMenu
+          value={provider}
+          disabled={busy}
+          onChange={(next) => onDraft({ ...draft, provider: next })}
+        />
       </div>
 
       <div className="h-96 space-y-4 overflow-y-auto px-4" aria-live="polite">
-        {state.messages.length === 0 && (
+        {saved.length === 0 && (
           <p className={cn('pt-32 text-center text-lg', theme.muted, theme.reply)}>
             What shall we make with {name}?
           </p>
         )}
-        {state.messages.map((message) => (
-          <Bubble key={message.id} message={message} approved={message.id === state.approvedId} sent={theme.sent} />
+        {saved.map((message, index) => (
+          <Fragment key={message.id}>
+            {index > 0 && saved[index - 1].provider !== message.provider && (
+              <Note provider={message.provider} />
+            )}
+            <Bubble kind={kind} message={message} sent={theme.sent} />
+          </Fragment>
         ))}
-        {state.busy && (
+        {latest && latest.provider !== provider && <Note provider={provider} />}
+        {busy && (
           <p role="status" className={cn('flex items-center gap-2 text-sm', theme.muted)}>
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             {name} is working...
@@ -110,18 +123,15 @@ export function StepChat({
           </div>
         )}
         <div className={cn('space-y-2 border p-3', theme.composer)}>
-          {state.blocks.length > 0 && (
+          {draft.blocks.length > 0 && (
             <ul aria-label="Added to this message" className="max-h-44 space-y-2 overflow-y-auto">
-              {state.blocks.map((block) => (
+              {draft.blocks.map((block) => (
                 <li key={block.key} className={cn('flex gap-3 border p-2 text-sm', theme.chip)}>
                   {block.image && (
                     <img src={block.image} alt={block.label} className="h-14 w-14 rounded object-cover" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className={cn('text-xs font-semibold', theme.muted)}>
-                      {block.label}
-                      {block.sent && ' · already sent'}
-                    </p>
+                    <p className={cn('text-xs font-semibold', theme.muted)}>{block.label}</p>
                     {block.text && <p className="whitespace-pre-wrap">{block.text}</p>}
                   </div>
                   <button
@@ -129,7 +139,7 @@ export function StepChat({
                     aria-label={`Remove ${block.label}`}
                     className="self-start"
                     onClick={() =>
-                      onChange({ ...state, blocks: state.blocks.filter((each) => each !== block) })
+                      onDraft({ ...draft, blocks: draft.blocks.filter((each) => each !== block) })
                     }
                   >
                     <X className="h-4 w-4" aria-hidden="true" />
@@ -142,8 +152,8 @@ export function StepChat({
             <textarea
               rows={2}
               aria-label="Your own text"
-              value={state.draft}
-              onChange={(event) => onChange({ ...state, draft: event.target.value })}
+              value={draft.text}
+              onChange={(event) => onDraft({ ...draft, text: event.target.value })}
               placeholder={latest ? 'Ask for a change' : 'Add your own instructions'}
               className="flex-1 resize-none bg-transparent text-sm outline-none"
             />
@@ -163,16 +173,16 @@ export function StepChat({
           <Button
             type="button"
             className="bg-emerald-600 text-white hover:bg-emerald-700"
-            disabled={!latest || state.busy || latest.id === state.approvedId}
-            onClick={() => latest && onChange({ ...state, approvedId: latest.id })}
+            disabled={!latest || busy || latest.approved}
+            onClick={() => latest && onApprove(latest.id)}
           >
             <Check className="h-4 w-4" aria-hidden="true" />
-            {latest && latest.id === state.approvedId ? 'Approved' : 'Approve'}
+            {latest?.approved ? 'Approved' : 'Approve'}
           </Button>
           {onNext && (
             <button
               type="button"
-              disabled={state.approvedId === null}
+              disabled={!approved}
               onClick={onNext}
               className={cn('rounded-md border px-4 text-sm font-medium disabled:opacity-40', theme.menu)}
               title={`Move on from ${KIND_LABELS[kind].toLowerCase()}`}
@@ -186,19 +196,13 @@ export function StepChat({
   );
 }
 
-function Bubble({
-  message,
-  approved,
-  sent,
-}: {
-  message: Message;
-  approved: boolean;
-  sent: string;
-}) {
-  if (message.role === 'note') {
-    return <p className="text-center text-xs opacity-60">{message.text}</p>;
-  }
-  if (message.role === 'sent') {
+function Note({ provider }: { provider: string }) {
+  const name = PROVIDERS[provider as ProviderId]?.name ?? provider;
+  return <p className="text-center text-xs opacity-60">New session with {name}</p>;
+}
+
+function Bubble({ kind, message, sent }: { kind: StepKind; message: SavedMessage; sent: string }) {
+  if (message.role === 'SENT') {
     return (
       <div className={cn('ml-auto w-fit max-w-[80%] space-y-1 px-4 py-2 text-sm', sent)}>
         {message.blocks.length > 0 && (
@@ -206,31 +210,31 @@ function Bubble({
             Attached: {message.blocks.map((block) => block.label).join(', ')}
           </p>
         )}
-        {message.text && <p className="whitespace-pre-wrap">{message.text}</p>}
+        {message.content && <p className="whitespace-pre-wrap">{message.content}</p>}
       </div>
     );
   }
-  const { theme, name } = PROVIDERS[message.provider];
+  const provider = PROVIDERS[message.provider as ProviderId];
   return (
-    <div className={cn('space-y-1 text-sm', theme.reply)}>
+    <div className={cn('space-y-1 text-sm', provider?.theme.reply)}>
       <p className="font-sans text-xs opacity-60">
-        {name}
-        {approved && <span className="ml-2 font-semibold text-emerald-600">Final</span>}
+        {provider?.name ?? message.provider}
+        {message.approved && <span className="ml-2 font-semibold text-emerald-600">Final</span>}
       </p>
-      <Result output={message.output} />
+      <Result kind={kind} content={message.content} />
     </div>
   );
 }
 
-function Result({ output }: { output: Output }) {
-  if (output.type === 'text') return <p className="whitespace-pre-wrap">{output.text}</p>;
-  if (output.type === 'image') {
-    return <img src={output.src} alt="Generated result" className="max-h-64 rounded-xl" />;
+function Result({ kind, content }: { kind: StepKind; content: string }) {
+  if (kind === 'TEXT') return <p className="whitespace-pre-wrap">{content}</p>;
+  if (kind === 'IMAGE') {
+    return <img src={content} alt="Generated result" className="max-h-64 rounded-xl" />;
   }
   return (
     <div className="flex h-40 w-64 flex-col items-center justify-center gap-2 rounded-xl border border-current/20">
       <Film className="h-8 w-8" aria-hidden="true" />
-      Sample video
+      {content}
     </div>
   );
 }

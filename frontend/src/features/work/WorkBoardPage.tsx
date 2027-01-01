@@ -14,6 +14,7 @@ import { Link, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { TenantWorkspaceBoundary } from '@/features/customers/TenantWorkspaceBoundary';
+import { myProfileQueryOptions } from '@/features/profile/profile-query';
 import {
   boardKeys,
   boardQueryOptions,
@@ -26,6 +27,14 @@ import {
 } from '@/features/work/board-api';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
+
+// Letting go of a dragged card also clicks it, which would follow the link and open the card.
+const stopClick = (event: Event) => event.preventDefault();
+const ignoreDropClick = () => window.addEventListener('click', stopClick, true);
+// The click arrives just after the drop, so wait for it before listening stops.
+const allowClicksAgain = () => {
+  setTimeout(() => window.removeEventListener('click', stopClick, true), 0);
+};
 
 export function WorkBoardPage() {
   const { tenantId } = useParams<{ tenantId: string }>();
@@ -47,7 +56,10 @@ function BoardView({ tenantId, userSub }: { tenantId: string; userSub: string | 
   const options = boardQueryOptions(userSub, tenantId);
   const query = useQuery(options);
   const [cancelled, setCancelled] = useState(false);
-  const [person, setPerson] = useState('');
+  const me = useQuery(myProfileQueryOptions(userSub, tenantId)).data;
+  // Null until someone is picked, so that the board opens on your own work.
+  const [picked, setPicked] = useState<string | null>(null);
+  const person = picked ?? me?.membershipId ?? '';
   const move = useMutation({
     mutationFn: ({ id, status }: { id: string; status: WorkStatus }) =>
       moveWork(tenantId, id, status),
@@ -78,6 +90,7 @@ function BoardView({ tenantId, userSub }: { tenantId: string; userSub: string | 
   const columns = WORK_STATUSES.filter((status) => status !== 'CANCELLED' || cancelled);
 
   function handleDragEnd({ active, over }: DragEndEvent) {
+    allowClicksAgain();
     const card = cards.find((each) => each.id === active.id);
     const status = over?.id as WorkStatus | undefined;
     if (card && status && status !== card.status) {
@@ -87,12 +100,12 @@ function BoardView({ tenantId, userSub }: { tenantId: string; userSub: string | 
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Work" subtitle="Drag a card to move it. Open it to see the details." />
+      <PageHeader title="Work board" subtitle="Drag a card to move it. Open it to see the details." />
       <div className="flex flex-wrap items-center gap-2">
         <select
           aria-label="Show work of"
           value={person}
-          onChange={(event) => setPerson(event.target.value)}
+          onChange={(event) => setPicked(event.target.value)}
           className="h-9 rounded-md border border-input bg-background px-3 text-sm"
         >
           <option value="">Everyone</option>
@@ -119,7 +132,12 @@ function BoardView({ tenantId, userSub }: { tenantId: string; userSub: string | 
           </p>
         )
       ) : (
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+        <DndContext
+          sensors={sensors}
+          onDragStart={ignoreDropClick}
+          onDragEnd={handleDragEnd}
+          onDragCancel={allowClicksAgain}
+        >
           <div className="flex gap-3 overflow-x-auto pb-3">
             {columns.map((status) => {
               const inColumn = cards.filter((card) => card.status === status);
@@ -176,6 +194,8 @@ function Card({ tenantId, card }: { tenantId: string; card: WorkCard }) {
       to={`/workspaces/${tenantId}/work/${card.id}`}
       {...attributes}
       {...listeners}
+      // The browser's own link dragging would get in the way.
+      draggable={false}
       style={transform ? { transform: `translate(${transform.x}px, ${transform.y}px)` } : undefined}
       className={cn(
         'block touch-manipulation space-y-2 rounded-lg border bg-background p-3 text-sm shadow-sm hover:shadow-md',

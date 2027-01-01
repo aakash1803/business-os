@@ -27,6 +27,9 @@ import com.businessos.lead.PaymentStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.mock.web.MockMultipartFile;
+import java.nio.file.Path;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +57,9 @@ class SalesIntegrationTests {
     @Autowired private ClientWorkService clientWork;
     @Autowired private CampaignService campaigns;
     @Autowired private IncentiveRepository incentives;
+    @Autowired
+    private PromptTemplateService prompts;
+
     @Autowired private WorkService work;
     @Autowired private jakarta.persistence.EntityManager entityManager;
 
@@ -192,6 +198,24 @@ class SalesIntegrationTests {
     }
 
     @Test
+    void onlyTheOwnerWritesThePromptsTheTeamUses() {
+        Business b = business();
+        prompts.save(b.owner, b.tenant, null, "Text prompt", PromptTemplate.Kind.TEXT,
+                "Write an advert in {language}");
+        var saved = prompts.list(b.employee, b.tenant);
+        assertThat(saved).singleElement()
+                .satisfies(prompt -> assertThat(prompt.name()).isEqualTo("Text prompt"));
+        UUID id = saved.get(0).id();
+        assertThatThrownBy(() -> prompts.delete(b.employee, b.tenant, id))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> prompts.save(
+                b.owner, b.tenant, id, " ", PromptTemplate.Kind.TEXT, "x"))
+                .isInstanceOf(BadRequestException.class);
+        prompts.delete(b.owner, b.tenant, id);
+        assertThat(prompts.list(b.owner, b.tenant)).isEmpty();
+    }
+
+    @Test
     void workIsGeneratedAndDoneBeforeItIsPaidFor() {
         Business b = business();
         sales.saveService(b.owner, b.tenant, null, service("Make the advert", ServiceType.GENERAL));
@@ -210,7 +234,8 @@ class SalesIntegrationTests {
 
         // The advert is in the plan already, so it is neither listed nor charged twice.
         UUID card = work.generate(
-                b.employee, b.tenant, lead, plan, List.of(advert, campaign), null);
+                b.employee, b.tenant, lead, plan, List.of(advert, campaign), null,
+                "Bakery in Pune");
         var made = work.detail(b.employee, b.tenant, card);
         assertThat(made.agreedAmount()).isEqualByComparingTo("1400");
         assertThat(made.services()).extracting(WorkViews.Service::title)
@@ -218,8 +243,32 @@ class SalesIntegrationTests {
         assertThat(made.card().assigneeId()).isEqualTo(b.member);
         assertThat(made.card().paid()).isFalse();
         assertThatThrownBy(() ->
-                work.generate(b.employee, b.tenant, lead, plan, List.of(), null))
+                work.generate(b.employee, b.tenant, lead, plan, List.of(), null, "Bakery"))
                 .isInstanceOf(ConflictException.class);
+
+        // What the client sent stays with the card, and can be changed there.
+        assertThat(made.businessDetails()).isEqualTo("Bakery in Pune");
+        assertThatThrownBy(() -> work.saveDetails(b.employee, b.tenant, card, "  "))
+                .isInstanceOf(BadRequestException.class);
+        work.saveDetails(b.employee, b.tenant, card, "Bakery in Pune, opens at 8");
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        work.addImage(b.employee, b.tenant, card,
+                new MockMultipartFile("file", "../shop.png", "image/png", png));
+        var described = work.detail(b.owner, b.tenant, card);
+        assertThat(described.businessDetails()).isEqualTo("Bakery in Pune, opens at 8");
+        assertThat(described.images()).singleElement().satisfies(name -> {
+            assertThat(Path.of("target/test-lead-details", described.card().phone()
+                            .replaceAll("[^0-9]", ""), card.toString(), "business-detail-image", name))
+                    .hasBinaryContent(png);
+            assertThat(work.image(b.owner, b.tenant, card, name).content()).isEqualTo(png);
+            work.removeImage(b.owner, b.tenant, card, name);
+        });
+        assertThat(work.detail(b.owner, b.tenant, card).images()).isEmpty();
+        assertThatThrownBy(() -> work.image(b.owner, b.tenant, card, "../../secret.png"))
+                .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> work.addImage(b.owner, b.tenant, card,
+                new MockMultipartFile("file", "a.png", "image/png", "text".getBytes())))
+                .isInstanceOf(BadRequestException.class);
 
         // Nothing waits for payment, in any order.
         work.setDone(b.employee, b.tenant, card, made.services().get(1).id(), true);

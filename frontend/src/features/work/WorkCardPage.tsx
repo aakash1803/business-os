@@ -19,6 +19,7 @@ import {
   type WorkDetail,
   type WorkStatus,
 } from '@/features/work/board-api';
+import { BusinessDetails } from '@/features/work/BusinessDetails';
 import { PayForm } from '@/features/work/PayForm';
 import { getErrorMessage } from '@/lib/errors';
 
@@ -160,14 +161,13 @@ function WorkView({
                   </select>
                 </label>
               </div>
-              {work.canOpenClient && (
-                <Link
-                  to={`/workspaces/${tenantId}/leads/${work.card.leadId}/work`}
-                  className="inline-block text-sm font-medium text-primary underline-offset-4 hover:underline"
-                >
-                  Prompts and files
-                </Link>
-              )}
+              <BusinessDetails
+                tenantId={tenantId}
+                workId={workId}
+                work={work}
+                busy={change.isPending}
+                run={change.mutate}
+              />
             </CardContent>
           </Card>
 

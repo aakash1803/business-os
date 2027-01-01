@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatRupees } from '@/features/leads/revenue-api';
 import {
+  addWorkImage,
   boardKeys,
   boardQueryOptions,
   generateWork,
@@ -13,6 +14,12 @@ import {
   workOptionsQueryOptions,
   unpaidWork,
 } from '@/features/work/board-api';
+import {
+  ImagePicker,
+  pastedImages,
+  PendingThumbnail,
+} from '@/features/work/ClientImages';
+import { BusinessDetails } from '@/features/work/BusinessDetails';
 import { PayForm } from '@/features/work/PayForm';
 import { getErrorMessage } from '@/lib/errors';
 
@@ -29,6 +36,15 @@ export function InterestedCard({
   userSub: string | undefined;
 }) {
   const board = useQuery(boardQueryOptions(userSub, tenantId)).data;
+  // Held here because the form is replaced once the work exists.
+  const [toast, setToast] = useState('');
+  // The lead the form was opened for, so that it is closed again on the next lead.
+  const [addingFor, setAddingFor] = useState('');
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(''), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
   if (!board) {
     return null;
   }
@@ -56,17 +72,85 @@ export function InterestedCard({
                   · {STATUS_LABELS[card.status]} · {card.done}/{card.total} done ·{' '}
                   {card.paid ? 'Paid' : 'Not paid'}
                 </span>
+                <SavedDetails tenantId={tenantId} userSub={userSub} workId={card.id} />
               </li>
             ))}
           </ul>
         )}
         {unpaid ? (
           <Unpaid tenantId={tenantId} userSub={userSub} workId={unpaid.id} />
+        ) : mine.length > 0 && addingFor !== leadId ? (
+          <Button type="button" onClick={() => setAddingFor(leadId)}>
+            Add another interested plan
+          </Button>
         ) : (
-          <Generate tenantId={tenantId} leadId={leadId} userSub={userSub} />
+          <>
+            <Generate
+              key={leadId}
+              tenantId={tenantId}
+              leadId={leadId}
+              userSub={userSub}
+              onDone={(message) => {
+                setToast(message);
+                setAddingFor('');
+              }}
+            />
+            {mine.length > 0 && (
+              <Button type="button" variant="ghost" onClick={() => setAddingFor('')}>
+                Cancel
+              </Button>
+            )}
+          </>
+        )}
+        {toast && (
+          <div
+            role="status"
+            className="fixed bottom-20 right-4 z-50 max-w-sm animate-[toast-up_0.3s_ease-out] rounded-lg bg-emerald-700 px-4 py-3 text-sm font-medium text-white shadow-lg lg:bottom-4"
+          >
+            {toast}
+          </div>
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** What was pasted in when the work was made, still editable from the lead. */
+function SavedDetails({
+  tenantId,
+  userSub,
+  workId,
+}: {
+  tenantId: string;
+  userSub: string | undefined;
+  workId: string;
+}) {
+  const queryClient = useQueryClient();
+  const query = useQuery(workDetailQueryOptions(userSub, tenantId, workId));
+  const change = useMutation({
+    mutationFn: (action: () => Promise<void>) => action(),
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: boardKeys.all(userSub, tenantId) }),
+  });
+  const failed = change.error ?? query.error;
+
+  return (
+    <div className="mt-2 space-y-2 rounded-lg border p-3">
+      {failed != null && (
+        <p role="alert" className="text-destructive">
+          {getErrorMessage(failed, 'Unable to load or save the client details.')}
+        </p>
+      )}
+      {query.data && (
+        <BusinessDetails
+          tenantId={tenantId}
+          workId={workId}
+          work={query.data}
+          busy={change.isPending}
+          run={change.mutate}
+        />
+      )}
+    </div>
   );
 }
 
@@ -100,18 +184,21 @@ function Generate({
   tenantId,
   leadId,
   userSub,
+  onDone,
 }: {
   tenantId: string;
   leadId: string;
   userSub: string | undefined;
+  onDone: (message: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const options = useQuery(workOptionsQueryOptions(userSub, tenantId)).data;
   const [planId, setPlanId] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   // Empty means the sum of the prices.
   const [typed, setTyped] = useState('');
+  const [details, setDetails] = useState('');
+  const [images, setImages] = useState<File[]>([]);
 
   const plan = options?.plans.find((each) => each.planId === planId);
   // What the plan already delivers is not offered again.
@@ -121,18 +208,32 @@ function Generate({
   const picked = extras.filter((service) => chosen.includes(service.id));
   const total = (plan?.price ?? 0) + picked.reduce((sum, each) => sum + (each.price ?? 0), 0);
   const amount = typed === '' ? total : Number(typed);
-  const ready = (Boolean(plan) || picked.length > 0) && amount >= 1;
+  const ready =
+    (Boolean(plan) || picked.length > 0) && amount >= 1 && details.trim() !== '';
+  const addImages = (files: File[]) => setImages((current) => [...current, ...files].slice(0, 10));
 
   const generate = useMutation({
-    mutationFn: () =>
-      generateWork(tenantId, leadId, {
+    mutationFn: async () => {
+      const { id } = await generateWork(tenantId, leadId, {
         planId: plan?.planId ?? null,
         serviceIds: picked.map((service) => service.id),
         amount,
-      }),
-    onSuccess: async ({ id }) => {
+        details,
+      });
+      // The work exists now, so a failed upload is reported there rather than generating again.
+      let failedImages = 0;
+      for (const image of images) {
+        await addWorkImage(tenantId, id, image).catch(() => failedImages++);
+      }
+      return failedImages;
+    },
+    onSuccess: async (failedImages) => {
+      onDone(
+        failedImages === 0
+          ? 'Work generated'
+          : `Work generated, but ${failedImages} image(s) did not upload. Add them on the work card.`,
+      );
       await queryClient.invalidateQueries({ queryKey: boardKeys.all(userSub, tenantId) });
-      navigate(`/workspaces/${tenantId}/work/${id}`);
     },
   });
 
@@ -197,6 +298,33 @@ function Generate({
           className={INPUT}
         />
       </label>
+      <div className="space-y-3" onPaste={(event) => addImages(pastedImages(event))}>
+        <label className="block space-y-1.5 text-sm font-medium">
+          Client details (required)
+          <textarea
+            rows={5}
+            required
+            maxLength={4000}
+            value={details}
+            onChange={(event) => setDetails(event.target.value)}
+            placeholder="Paste what the client told you on the call or in chat"
+            className="w-full rounded-md border border-input bg-background p-3 text-sm font-normal"
+          />
+        </label>
+        <p className="text-sm font-medium">Images from the client (optional)</p>
+        {images.length > 0 && (
+          <ul className="flex flex-wrap gap-3">
+            {images.map((image, index) => (
+              <PendingThumbnail
+                key={`${index}-${image.name}-${image.lastModified}`}
+                file={image}
+                onRemove={() => setImages(images.filter((_, other) => other !== index))}
+              />
+            ))}
+          </ul>
+        )}
+        <ImagePicker disabled={generate.isPending} onPick={addImages} />
+      </div>
       <Button
         type="button"
         className="h-12 w-full text-base"

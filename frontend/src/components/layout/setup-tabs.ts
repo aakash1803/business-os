@@ -11,6 +11,7 @@ export function setupTabs(workspace: WorkspaceSummary): { label: string; to: str
   const tabs = [
     { label: 'Business Settings', path: 'settings', show: owner },
     { label: 'Roles', path: 'roles', show: owner },
+    { label: 'UI settings', path: 'ui-settings', show: owner },
     {
       label: 'Lead statuses',
       path: 'lead-statuses',
@@ -22,6 +23,7 @@ export function setupTabs(workspace: WorkspaceSummary): { label: string; to: str
       show: featureFlags.leads && can(workspace, 'TASKS_ASSIGN'),
     },
     { label: 'Services', path: 'services', show: featureFlags.leads && owner },
+    { label: 'Prompts', path: 'prompts', show: featureFlags.leads && owner },
     { label: 'Academy', path: 'academy', show: can(workspace, 'TRAINING_MANAGE') },
     { label: 'NDA', path: 'nda', show: owner },
     {

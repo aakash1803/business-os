@@ -35,7 +35,7 @@ export function resolveFrontendBaseUrl(
 }
 
 export const env = {
-  apiBaseUrl: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
+  apiBaseUrl: import.meta.env.VITE_API_BASE_URL || 'http://localhost:9122',
   frontendBaseUrl: resolveFrontendBaseUrl(
     import.meta.env.VITE_FRONTEND_BASE_URL,
     typeof window !== 'undefined' ? window.location.origin : undefined,

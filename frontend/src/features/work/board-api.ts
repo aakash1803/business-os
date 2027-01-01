@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import { shouldRetryQuery } from '@/lib/errors';
+import { env } from '@/lib/env';
 import { apiFetch } from '@/services/api-client';
 import type { ServiceType } from '@/features/sales/sales-api';
 
@@ -52,6 +53,10 @@ export interface Board {
 
 export interface WorkDetail {
   card: WorkCard;
+  businessDetails: string | null;
+  language: string;
+  /** File names; see workImageUrl. */
+  images: string[];
   agreedAmount: number | null;
   canPay: boolean;
   paymentWaiting: boolean;
@@ -118,8 +123,19 @@ const send = <T = void>(path: string, method: 'POST' | 'PUT', body: unknown) =>
 export const generateWork = (
   tenantId: string,
   leadId: string,
-  body: { planId: string | null; serviceIds: string[]; amount: number | null },
+  body: { planId: string | null; serviceIds: string[]; amount: number | null; details: string },
 ) => send<{ id: string }>(`${base(tenantId)}/leads/${encodeURIComponent(leadId)}`, 'POST', body);
+export const saveWorkDetails = (tenantId: string, id: string, details: string) =>
+  send(`${card(tenantId, id)}/details`, 'PUT', { details });
+export const addWorkImage = (tenantId: string, id: string, file: File) => {
+  const body = new FormData();
+  body.append('file', file);
+  return apiFetch<void>(`${card(tenantId, id)}/images`, { method: 'POST', body });
+};
+export const removeWorkImage = (tenantId: string, id: string, name: string) =>
+  apiFetch<void>(`${card(tenantId, id)}/images/${encodeURIComponent(name)}`, { method: 'DELETE' });
+export const workImageUrl = (tenantId: string, id: string, name: string) =>
+  `${env.apiBaseUrl.replace(/\/+$/, '')}${card(tenantId, id)}/images/${encodeURIComponent(name)}`;
 export const moveWork = (tenantId: string, id: string, status: WorkStatus) =>
   send(`${card(tenantId, id)}/status`, 'PUT', { status });
 export const assignWork = (tenantId: string, id: string, membershipId: string | null) =>

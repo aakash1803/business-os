@@ -13,7 +13,6 @@ import {
 import { CallTable } from '@/features/tasks/CallTable';
 import { MyTasks } from '@/features/tasks/MyTasks';
 import { MyCampaigns } from '@/features/campaigns/CampaignLists';
-import { ClientWorkList } from '@/features/work/ClientWorkList';
 import { ProgressBar } from '@/features/leads/ProgressBar';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
@@ -98,7 +97,6 @@ function TodayView({ tenantId, userSub }: { tenantId: string; userSub: string | 
 
   return (
     <div className="space-y-4">
-      <ClientWorkList tenantId={tenantId} userSub={userSub} />
       <MyCampaigns tenantId={tenantId} userSub={userSub} />
       <MyTasks tenantId={tenantId} userSub={userSub} date={date} onDate={setDate} />
       <Card>

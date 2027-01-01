@@ -22,6 +22,7 @@ import {
   SquareKanban,
   TrendingUp,
   Settings,
+  Sparkles,
   ClipboardList,
   GraduationCap,
   UserCheck,
@@ -36,6 +37,7 @@ import { useAuth } from '@/features/auth/useAuth';
 import { Avatar } from '@/features/profile/Avatar';
 import { TrainingBanner } from '@/features/training/TrainingBanner';
 import { myProfileQueryOptions } from '@/features/profile/profile-query';
+import { useHiddenSections } from '@/features/settings/ui-settings';
 import { tenantCapabilitiesQueryOptions } from '@/features/catalogue/catalogue-query';
 import { workspacesQueryOptions } from '@/features/workspaces/workspace-query';
 import {
@@ -82,6 +84,7 @@ export function AppLayout() {
   const showWorkspacesNav = ownsABusiness(workspaces) || workspaces.length > 1;
 
   const { pathname } = useLocation();
+  const [hiddenSections] = useHiddenSections(activeWorkspace?.tenantId);
   const setupItems =
     activeWorkspace !== null && !workspacesQuery.isError ? setupTabs(activeWorkspace) : [];
   const onSetup = setupItems.some((tab) => tab.to === pathname);
@@ -119,9 +122,19 @@ export function AppLayout() {
           ...(featureFlags.leads
             ? [
               {
-                label: 'Work',
+                label: 'Work board',
                 to: `/workspaces/${activeWorkspace.tenantId}/work`,
                 icon: SquareKanban,
+                end: false,
+              },
+              ]
+            : []),
+          ...(featureFlags.leads
+            ? [
+              {
+                label: 'Generate with AI',
+                to: `/workspaces/${activeWorkspace.tenantId}/ai`,
+                icon: Sparkles,
                 end: false,
               },
               ]
@@ -269,9 +282,9 @@ export function AppLayout() {
 
   // Grouped by what the page is for; anything not listed here belongs to the business itself.
   const GROUPS: [string, string[]][] = [
-    ['Overview', ['Dashboard']],
+    ['Overview', ['Dashboard', 'Leads', 'Assign tasks', 'Sales', 'Customers', 'Catalogue']],
     ['My work', ["Today's Tasks", 'Training', 'My Attendance']],
-    ['Daily work', ['Leads', 'Work', 'Assign tasks', 'Sales', 'Customers', 'Catalogue']],
+    ['Daily work', ['Work board', 'Generate with AI']],
     ['Money', ['Revenue', 'Profit', 'Incentives', 'Billing', 'Payment accounts']],
     ['Team', ['Team', 'Team Progress', 'Attendance']],
   ];
@@ -282,7 +295,7 @@ export function AppLayout() {
       items: labels.flatMap((label) => navigationItems.filter((item) => item.label === label)),
     })),
     { title: 'Settings', items: navigationItems.filter((item) => !listed.includes(item.label)) },
-  ].filter((group) => group.items.length > 0);
+  ].filter((group) => group.items.length > 0 && !hiddenSections.includes(group.title));
 
   const navigation = navigationGroups.map((group) => (
     <div key={group.title} className="space-y-0.5">

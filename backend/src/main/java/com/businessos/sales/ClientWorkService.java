@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class ClientWorkService {
 
-    private static final String DEFAULT_LANGUAGE = "Gujarati";
+    static final String DEFAULT_LANGUAGE = "Gujarati";
 
     private final LeadService leadService;
     private final TenantRepository tenantRepository;

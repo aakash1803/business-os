@@ -1,6 +1,9 @@
 import { featureFlags } from '@/lib/features';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
+import { AiListPage } from '@/features/ai/AiListPage';
+import { AiWorkPage } from '@/features/ai/AiWorkPage';
+import { PromptsPage } from '@/features/ai/PromptsPage';
 import { AttendancePage } from '@/features/attendance/AttendancePage';
 import { MyAttendancePage } from '@/features/attendance/MyAttendancePage';
 import { LeadDetailPage } from '@/features/leads/LeadDetailPage';
@@ -37,7 +40,8 @@ import { CustomersPage } from '@/features/customers/CustomersPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { OperatingSchedulePage } from '@/features/operating/OperatingSchedulePage';
 import { BusinessSettingsPage } from '@/features/settings/BusinessSettingsPage';
-import { InvitationAcceptPage } from '@/features/team/InvitationAcceptPage';
+import { UiSettingsPage } from '@/features/settings/UiSettingsPage';
+import { InvitationAcceptPage }from '@/features/team/InvitationAcceptPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { TeamMemberPage } from '@/features/team/TeamMemberPage';
 import { NdaPage } from '@/features/team/NdaPage';
@@ -80,6 +84,9 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/task-types" element={featureFlags.leads ? <TaskTypesPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/work" element={featureFlags.leads ? <WorkBoardPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/work/:workId" element={featureFlags.leads ? <WorkCardPage /> : backToDashboard} />
+            <Route path="/workspaces/:tenantId/ai" element={featureFlags.leads ? <AiListPage /> : backToDashboard} />
+            <Route path="/workspaces/:tenantId/ai/:workId" element={featureFlags.leads ? <AiWorkPage /> : backToDashboard} />
+            <Route path="/workspaces/:tenantId/prompts" element={featureFlags.leads ? <PromptsPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/sales" element={featureFlags.leads ? <SalesPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/incentives" element={featureFlags.leads ? <IncentivesPage /> : backToDashboard} />
             <Route path="/workspaces/:tenantId/profit" element={featureFlags.leads ? <ProfitPage /> : backToDashboard} />
@@ -103,6 +110,7 @@ export function AppRouter() {
             <Route path="/workspaces/:tenantId/academy" element={<AcademyPage />} />
             <Route path="/workspaces/:tenantId/team/:membershipId" element={<TeamMemberPage />} />
             <Route path="/workspaces/:tenantId/settings" element={<BusinessSettingsPage />} />
+            <Route path="/workspaces/:tenantId/ui-settings" element={<UiSettingsPage />} />
           </Route>
         </Route>
       </Route>

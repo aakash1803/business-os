@@ -4,6 +4,8 @@ import com.businessos.common.BadRequestException;
 import com.businessos.common.ConflictException;
 import com.businessos.common.ResourceNotFoundException;
 import com.businessos.customer.CustomerAuthorNames;
+import com.businessos.files.FileContent;
+import com.businessos.files.LeadImageStore;
 import com.businessos.lead.LeadPayment;
 import com.businessos.lead.LeadPaymentRepository;
 import com.businessos.lead.LeadRepository;
@@ -33,6 +35,7 @@ import java.util.stream.Collectors;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * The shared work board. Everyone in the business sees every card, moves it and ticks off its
@@ -58,6 +61,7 @@ public class WorkService {
     private final JobRepository jobs;
     private final JobStepRepository steps;
     private final JobEventRepository events;
+    private final LeadImageStore images;
 
     public WorkService(
             TenantService tenantService,
@@ -74,7 +78,8 @@ public class WorkService {
             SalesService sales,
             JobRepository jobs,
             JobStepRepository steps,
-            JobEventRepository events) {
+            JobEventRepository events,
+            LeadImageStore images) {
         this.tenantService = tenantService;
         this.tenantRepository = tenantRepository;
         this.memberships = memberships;
@@ -90,6 +95,7 @@ public class WorkService {
         this.jobs = jobs;
         this.steps = steps;
         this.events = events;
+        this.images = images;
     }
 
     @Transactional(readOnly = true)
@@ -136,8 +142,14 @@ public class WorkService {
         }
         boolean waiting = payments.findAllByLeadId(job.getLeadId()).stream()
                 .anyMatch(payment -> payment.getStatus() == PaymentStatus.REPORTED);
+        WorkViews.Card card = card(tenantId, job, all, assigned, names);
         return new WorkViews.Detail(
-                card(tenantId, job, all, assigned, names),
+                card,
+                job.getBusinessDetails(),
+                job.getLanguage() == null
+                        ? ClientWorkService.DEFAULT_LANGUAGE
+                        : job.getLanguage(),
+                images.list(card.phone(), jobId),
                 job.getAgreedAmount(),
                 job.getPaymentId() == null && job.getTerms() != null
                         && mayHandleMoney(userId, tenantId, job),
@@ -182,7 +194,8 @@ public class WorkService {
             UUID leadId,
             UUID planId,
             List<UUID> serviceIds,
-            BigDecimal amount) {
+            BigDecimal amount,
+            String clientDetails) {
         lock(tenantId);
         leadService.requireForWork(userId, tenantId, leadId);
         Job job = jobs.findOpenUnpaid(leadId).orElse(null);
@@ -221,6 +234,7 @@ public class WorkService {
         }
         BigDecimal agreed = amount != null ? amount : price;
         requireAmount(agreed);
+        String details = requireDetails(clientDetails);
         SaleTerms terms = new SaleTerms(
                 planId,
                 base == null ? "Services" : base.planName(),
@@ -236,6 +250,7 @@ public class WorkService {
             job = new Job(tenantId, leadId, terms.planName());
         }
         job.agree(terms, agreed);
+        job.describe(details, job.getLanguage());
         job.assignTo(member);
         job = jobs.save(job);
         // Work already started as a sample keeps its steps, and what was made in them.
@@ -251,6 +266,39 @@ public class WorkService {
         }
         record(job, "Work generated");
         return job.getId();
+    }
+
+    public void saveDetails(UUID userId, UUID tenantId, UUID jobId, String text) {
+        tenantService.requireActiveMembership(userId, tenantId);
+        lock(tenantId);
+        Job job = job(tenantId, jobId);
+        String details = requireDetails(text);
+        if (!details.equals(job.getBusinessDetails())) {
+            job.describe(details, job.getLanguage());
+            record(job, "Business details changed");
+        }
+    }
+
+    public void addImage(UUID userId, UUID tenantId, UUID jobId, MultipartFile upload) {
+        tenantService.requireActiveMembership(userId, tenantId);
+        lock(tenantId);
+        Job job = job(tenantId, jobId);
+        images.add(phone(tenantId, job), jobId, upload);
+        record(job, "Image added");
+    }
+
+    @Transactional(readOnly = true)
+    public FileContent image(UUID userId, UUID tenantId, UUID jobId, String name) {
+        tenantService.requireActiveMembership(userId, tenantId);
+        return images.read(phone(tenantId, job(tenantId, jobId)), jobId, name);
+    }
+
+    public void removeImage(UUID userId, UUID tenantId, UUID jobId, String name) {
+        tenantService.requireActiveMembership(userId, tenantId);
+        lock(tenantId);
+        Job job = job(tenantId, jobId);
+        images.delete(phone(tenantId, job), jobId, name);
+        record(job, "Image removed");
     }
 
     public void move(UUID userId, UUID tenantId, UUID jobId, JobStatus to) {
@@ -407,6 +455,18 @@ public class WorkService {
     private static Map<UUID, String> names(List<TenantMembership> members) {
         return members.stream()
                 .collect(Collectors.toMap(TenantMembership::getId, TenantMembership::getDisplayName));
+    }
+
+    private String phone(UUID tenantId, Job job) {
+        return leadService.clientOf(tenantId, job.getLeadId()).phone();
+    }
+
+    private static String requireDetails(String text) {
+        String details = text == null ? "" : text.strip();
+        if (details.isEmpty() || details.length() > 4000) {
+            throw new BadRequestException("Enter the client details, up to 4000 characters");
+        }
+        return details;
     }
 
     private static void requireAmount(BigDecimal amount) {

@@ -1,6 +1,7 @@
 package com.businessos.sales;
 
 import com.businessos.auth.AuthenticatedUserPrincipal;
+import com.businessos.files.FileContent;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -8,15 +9,20 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @Profile("!test")
@@ -30,7 +36,9 @@ public class WorkController {
     }
 
     public record GenerateRequest(
-            UUID planId, @NotNull List<UUID> serviceIds, BigDecimal amount) {}
+            UUID planId, @NotNull List<UUID> serviceIds, BigDecimal amount, String details) {}
+
+    public record DetailsRequest(String details) {}
 
     public record StatusRequest(@NotNull JobStatus status) {}
 
@@ -73,7 +81,49 @@ public class WorkController {
             @Valid @RequestBody GenerateRequest request) {
         return new Generated(work.generate(
                 userId(principal), tenantId, leadId,
-                request.planId(), request.serviceIds(), request.amount()));
+                request.planId(), request.serviceIds(), request.amount(), request.details()));
+    }
+
+    @PutMapping("/{jobId}/details")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void details(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID jobId,
+            @RequestBody DetailsRequest request) {
+        work.saveDetails(userId(principal), tenantId, jobId, request.details());
+    }
+
+    @PostMapping("/{jobId}/images")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void addImage(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID jobId,
+            @RequestParam("file") MultipartFile file) {
+        work.addImage(userId(principal), tenantId, jobId, file);
+    }
+
+    @GetMapping("/{jobId}/images/{name}")
+    public ResponseEntity<byte[]> image(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID jobId,
+            @PathVariable String name) {
+        FileContent image = work.image(userId(principal), tenantId, jobId, name);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(image.contentType()))
+                .body(image.content());
+    }
+
+    @DeleteMapping("/{jobId}/images/{name}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeImage(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @PathVariable UUID jobId,
+            @PathVariable String name) {
+        work.removeImage(userId(principal), tenantId, jobId, name);
     }
 
     @PutMapping("/{jobId}/status")

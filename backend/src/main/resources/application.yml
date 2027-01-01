@@ -53,6 +53,8 @@ app:
     storage: ${FILE_STORAGE:s3}
     bucket: ${FILE_BUCKET:}
   leads:
+    # Pictures clients send, as <dir>/<phone>/<work id>/business-detail-image/<image>.
+    details-dir: ${LEAD_DETAILS_DIR:/devtriq/businessOs/leads/lead-details}
     # Off: leads are shared only when the owner presses Generate. On: also at each check-in and at noon.
     auto-distribution: ${LEADS_AUTO_DISTRIBUTION:false}
   billing:

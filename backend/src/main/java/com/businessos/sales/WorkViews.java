@@ -43,6 +43,9 @@ public final class WorkViews {
     /** {@code agreedAmount} is null for work that was not generated from a lead. */
     public record Detail(
             Card card,
+            String businessDetails,
+            String language,
+            List<String> images,
             BigDecimal agreedAmount,
             boolean canPay,
             boolean paymentWaiting,

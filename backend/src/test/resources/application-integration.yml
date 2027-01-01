@@ -37,6 +37,8 @@ app:
   files:
     storage: local
     local-dir: target/test-files
+  leads:
+    details-dir: target/test-lead-details
   billing:
     # Feature tests create businesses directly; SubscriptionIntegrationTests turns this back on.
     required: false

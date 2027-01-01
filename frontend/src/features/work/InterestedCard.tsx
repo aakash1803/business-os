@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatRupees } from '@/features/leads/revenue-api';
 import {
+  addManualWork,
   addWorkImage,
   boardKeys,
   boardQueryOptions,
@@ -180,14 +181,17 @@ function Unpaid({
   );
 }
 
-function Generate({
+/** The work form, for a lead, or for a client named by their phone number. */
+export function Generate({
   tenantId,
   leadId,
+  phone,
   userSub,
   onDone,
 }: {
   tenantId: string;
-  leadId: string;
+  leadId?: string;
+  phone?: string;
   userSub: string | undefined;
   onDone: (message: string) => void;
 }) {
@@ -209,17 +213,23 @@ function Generate({
   const total = (plan?.price ?? 0) + picked.reduce((sum, each) => sum + (each.price ?? 0), 0);
   const amount = typed === '' ? total : Number(typed);
   const ready =
-    (Boolean(plan) || picked.length > 0) && amount >= 1 && details.trim() !== '';
+    (Boolean(plan) || picked.length > 0) &&
+    amount >= 1 &&
+    details.trim() !== '' &&
+    (Boolean(leadId) || Boolean(phone?.trim()));
   const addImages = (files: File[]) => setImages((current) => [...current, ...files].slice(0, 10));
 
   const generate = useMutation({
     mutationFn: async () => {
-      const { id } = await generateWork(tenantId, leadId, {
+      const body = {
         planId: plan?.planId ?? null,
         serviceIds: picked.map((service) => service.id),
         amount,
         details,
-      });
+      };
+      const { id } = leadId
+        ? await generateWork(tenantId, leadId, body)
+        : await addManualWork(tenantId, { ...body, phone: phone ?? '' });
       // The work exists now, so a failed upload is reported there rather than generating again.
       let failedImages = 0;
       for (const image of images) {

@@ -38,6 +38,10 @@ public class WorkController {
     public record GenerateRequest(
             UUID planId, @NotNull List<UUID> serviceIds, BigDecimal amount, String details) {}
 
+    public record ManualRequest(
+            String phone, UUID planId, @NotNull List<UUID> serviceIds, BigDecimal amount,
+            String details) {}
+
     public record DetailsRequest(String details) {}
 
     public record StatusRequest(@NotNull JobStatus status) {}
@@ -81,6 +85,16 @@ public class WorkController {
             @Valid @RequestBody GenerateRequest request) {
         return new Generated(work.generate(
                 userId(principal), tenantId, leadId,
+                request.planId(), request.serviceIds(), request.amount(), request.details()));
+    }
+
+    @PostMapping("/manual")
+    public Generated add(
+            @AuthenticationPrincipal AuthenticatedUserPrincipal principal,
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody ManualRequest request) {
+        return new Generated(work.generateForPhone(
+                userId(principal), tenantId, request.phone(),
                 request.planId(), request.serviceIds(), request.amount(), request.details()));
     }
 

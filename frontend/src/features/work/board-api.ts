@@ -125,6 +125,10 @@ export const generateWork = (
   leadId: string,
   body: { planId: string | null; serviceIds: string[]; amount: number | null; details: string },
 ) => send<{ id: string }>(`${base(tenantId)}/leads/${encodeURIComponent(leadId)}`, 'POST', body);
+export const addManualWork = (
+  tenantId: string,
+  body: Parameters<typeof generateWork>[2] & { phone: string },
+) => send<{ id: string }>(`${base(tenantId)}/manual`, 'POST', body);
 export const saveWorkDetails = (tenantId: string, id: string, details: string) =>
   send(`${card(tenantId, id)}/details`, 'PUT', { details });
 export const addWorkImage = (tenantId: string, id: string, file: File) => {

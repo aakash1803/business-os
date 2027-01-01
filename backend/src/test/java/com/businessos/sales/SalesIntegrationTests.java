@@ -249,6 +249,16 @@ class SalesIntegrationTests {
                 work.generate(b.employee, b.tenant, lead, plan, List.of(), null, "Bakery"))
                 .isInstanceOf(ConflictException.class);
 
+        // Work can be added by phone number, for a client who is not a lead yet.
+        var chosen = List.of(advert);
+        UUID byHand = work.generateForPhone(
+                b.owner, b.tenant, "9876500099", null, chosen, new BigDecimal("500"), "Walk-in");
+        assertThat(work.detail(b.owner, b.tenant, byHand).card().phone()).endsWith("9876500099");
+        assertThatThrownBy(() -> work.generateForPhone(
+                b.owner, b.tenant, "abc", null, chosen, new BigDecimal("500"), "Walk-in"))
+                .isInstanceOf(BadRequestException.class);
+        work.move(b.owner, b.tenant, byHand, JobStatus.CANCELLED);
+
         // What the client sent stays with the card, and can be changed there.
         assertThat(made.businessDetails()).isEqualTo("Bakery in Pune");
         assertThatThrownBy(() -> work.saveDetails(b.employee, b.tenant, card, "  "))
@@ -309,7 +319,10 @@ class SalesIntegrationTests {
         // Nothing waits for payment, in any order.
         work.setDone(b.employee, b.tenant, card, made.services().get(1).id(), true);
         work.move(b.owner, b.tenant, card, JobStatus.RUNNING);
-        assertThat(work.board(b.owner, b.tenant).cards()).singleElement().satisfies(row -> {
+        assertThat(work.board(b.owner, b.tenant).cards())
+                .filteredOn(each -> each.id().equals(card))
+                .singleElement()
+                .satisfies(row -> {
             assertThat(row.done()).isEqualTo(1);
             assertThat(row.total()).isEqualTo(2);
             assertThat(row.status()).isEqualTo(JobStatus.RUNNING);

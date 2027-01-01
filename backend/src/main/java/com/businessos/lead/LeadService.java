@@ -693,6 +693,42 @@ public class LeadService {
         return workLead(requireWorkable(userId, tenantId, leadId));
     }
 
+    /**
+     * The lead behind work added by hand. A number not seen before becomes a lead: the employee's
+     * own, or unassigned when the owner adds it. Someone else's lead is not taken over.
+     */
+    public UUID leadForManualWork(UUID userId, UUID tenantId, String rawPhone) {
+        TenantRole role = tenantService.requireActiveMembership(userId, tenantId);
+        UUID member = role == TenantRole.OWNER
+                ? null
+                : membershipRepository.findByTenantIdAndUserId(tenantId, userId).orElseThrow().getId();
+        if (member != null) {
+            requireTrained(member);
+        }
+        String phone = PhoneNumbers.normalize(rawPhone)
+                .orElseThrow(() -> new BadRequestException("Enter a valid phone number"));
+        dailyLists.lock(tenantId);
+        Lead lead = leadRepository.findByTenantIdAndPhone(tenantId, phone).orElse(null);
+        if (lead == null) {
+            addLeads(
+                    tenantId, new LinkedHashSet<>(List.of(phone)),
+                    member == null ? LeadSource.OWNER_UPLOAD : LeadSource.AD_WHATSAPP);
+            lead = leadRepository.findByTenantIdAndPhone(tenantId, phone).orElseThrow();
+        } else if (member != null && lead.getAssignedMembershipId() != null
+                && !lead.getAssignedMembershipId().equals(member)) {
+            throw new ConflictException("This number is already with "
+                    + memberNames(tenantId).get(lead.getAssignedMembershipId()));
+        }
+        if (member != null && !member.equals(lead.getAssignedMembershipId())) {
+            lead.assignTo(member);
+            lead.clearReview();
+            activityRepository.save(new LeadActivity(
+                    tenantId, lead.getId(), LeadActivityType.ASSIGNED, member));
+        }
+        leadRepository.flush();
+        return lead.getId();
+    }
+
     /** The latest payment on a lead, as its seller may see it. */
     public record PaymentState(
             UUID id,

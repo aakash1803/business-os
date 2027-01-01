@@ -268,6 +268,20 @@ public class WorkService {
         return job.getId();
     }
 
+    /** Work for a client named by phone number, who may not be a lead yet. */
+    public UUID generateForPhone(
+            UUID userId,
+            UUID tenantId,
+            String phone,
+            UUID planId,
+            List<UUID> serviceIds,
+            BigDecimal amount,
+            String clientDetails) {
+        lock(tenantId);
+        UUID leadId = leadService.leadForManualWork(userId, tenantId, phone);
+        return generate(userId, tenantId, leadId, planId, serviceIds, amount, clientDetails);
+    }
+
     public void saveDetails(UUID userId, UUID tenantId, UUID jobId, String text) {
         tenantService.requireActiveMembership(userId, tenantId);
         lock(tenantId);

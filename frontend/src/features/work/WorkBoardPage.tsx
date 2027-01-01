@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -25,6 +25,7 @@ import {
   type WorkCard,
   type WorkStatus,
 } from '@/features/work/board-api';
+import { Generate } from '@/features/work/InterestedCard';
 import { getErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 
@@ -60,6 +61,14 @@ function BoardView({ tenantId, userSub }: { tenantId: string; userSub: string | 
   // Null until someone is picked, so that the board opens on your own work.
   const [picked, setPicked] = useState<string | null>(null);
   const person = picked ?? me?.membershipId ?? '';
+  const [adding, setAdding] = useState(false);
+  const [phone, setPhone] = useState('');
+  const [added, setAdded] = useState('');
+  useEffect(() => {
+    if (!added) return;
+    const timer = setTimeout(() => setAdded(''), 3000);
+    return () => clearTimeout(timer);
+  }, [added]);
   const move = useMutation({
     mutationFn: ({ id, status }: { id: string; status: WorkStatus }) =>
       moveWork(tenantId, id, status),
@@ -100,7 +109,52 @@ function BoardView({ tenantId, userSub }: { tenantId: string; userSub: string | 
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Work board" subtitle="Drag a card to move it. Open it to see the details." />
+      <PageHeader
+        title="Work board"
+        subtitle="Drag a card to move it. Open it to see the details."
+        action={
+          <Button
+            type="button"
+            onClick={() => {
+              setAdding(true);
+              setAdded('');
+            }}
+          >
+            Add work
+          </Button>
+        }
+      />
+      {added && (
+        <p
+          role="status"
+          className="fixed bottom-20 right-4 z-50 max-w-sm animate-[toast-up_0.3s_ease-out] rounded-lg bg-emerald-700 px-4 py-3 text-sm font-medium text-white shadow-lg lg:bottom-4"
+        >
+          {added}
+        </p>
+      )}
+      {adding && (
+        <AddWork onClose={() => setAdding(false)}>
+          <label className="block space-y-1.5 text-sm font-medium">
+            Client phone number (required)
+            <input
+              type="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              className="h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
+            />
+          </label>
+          <Generate
+            tenantId={tenantId}
+            userSub={userSub}
+            phone={phone}
+            onDone={(message) => {
+              setAdded(message);
+              setAdding(false);
+              setPhone('');
+            }}
+          />
+        </AddWork>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <select
           aria-label="Show work of"
@@ -153,6 +207,37 @@ function BoardView({ tenantId, userSub }: { tenantId: string; userSub: string | 
         </DndContext>
       )}
     </div>
+  );
+}
+
+function AddWork({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-label="Add work"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      className="m-auto max-h-[85vh] w-[min(40rem,92vw)] rounded-xl border bg-background p-5 text-foreground shadow-xl backdrop:bg-black/40"
+    >
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Add work</h2>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+        {children}
+      </div>
+    </dialog>
   );
 }
 

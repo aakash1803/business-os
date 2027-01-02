@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createApp } from '../app.js';
+import { grok } from '../providers/grok.js';
 
 const APP = 'http://app.test';
 const WORK = '11111111-1111-1111-1111-111111111111';
@@ -75,4 +76,20 @@ test('resumes its own session, and sends the history for one it does not have', 
   assert.equal((await run({ sessionId: first.sessionId })).text, 'resumed|hello');
   const elsewhere = await run({ sessionId: 'from-another-pc', history: 'You: hi' });
   assert.match(elsewhere.text, /^new\|[\s\S]*You: hi[\s\S]*hello$/);
+});
+
+test('asks Grok for text only, and puts its pieces together', () => {
+  const built = grok.build({ prompt: 'hi', images: [], sessionId: null });
+  assert.deepEqual(built.files, { 'prompt.txt': 'hi' });
+  assert.equal(built.args[built.args.indexOf('--deny') + 1], '*');
+  assert.equal(built.args[built.args.indexOf('--session-id') + 1], built.sessionId);
+  built.parse('{"type":"thought","data":"hmm"}');
+  built.parse('{"type":"text","data":"Hel"}');
+  built.parse('{"type":"text","data":"lo"}');
+  assert.deepEqual(built.parse('{"type":"end","stopReason":"end_turn","sessionId":"abc"}'), {
+    type: 'result',
+    text: 'Hello',
+    sessionId: 'abc',
+  });
+  assert.ok(grok.build({ prompt: 'x', images: [], sessionId: 'abc' }).args.includes('--resume'));
 });

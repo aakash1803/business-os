@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { start, stop } from './tool.js';
@@ -43,9 +43,14 @@ export function createRuns(home) {
           : prompt;
       const built = provider.build({ prompt: full, images, sessionId: resume });
 
+      const files = Object.entries(built.files ?? {}).map(([name, content]) => [join(folder, name), content]);
+      for (const [path, content] of files) await writeFile(path, content);
+      // What was sent is not left on the disk.
+      const tidy = () => files.forEach(([path]) => rm(path, { force: true }).catch(() => {}));
+      const parse = built.parse ?? provider.parse;
       const run = { id: randomUUID(), key, events: [], listeners: new Set(), finished: false };
       runs.set(run.id, run);
-      const child = start(provider.command, built.args, folder, provider.viaShell);
+      const child = start(provider.command, built.args, folder, provider.viaShell, built.env);
       run.child = child;
       let session = built.sessionId;
       let result = null;
@@ -59,22 +64,27 @@ export function createRuns(home) {
       createInterface({ input: child.stdout }).on('line', (line) => {
         let event;
         try {
-          event = provider.parse(line);
+          event = parse(line);
         } catch {
           return; // Not a line of the expected output.
         }
         if (event?.type === 'delta') publish(run, event);
         else if (event?.type === 'session') session = event.sessionId;
-        else if (event?.type === 'result') result = event.text;
+        else if (event?.type === 'result') {
+          result = event.text;
+          session = event.sessionId ?? session;
+        }
         else if (event?.type === 'error') failure = event.message;
       });
       child.stderr.on('data', (data) => (errorText = (errorText + data).slice(-500)));
       child.on('error', () => {
         clearTimeout(timer);
+        tidy();
         finish(run, { type: 'error', message: 'Unable to start the tool on this computer' });
       });
       child.on('close', async (code) => {
         clearTimeout(timer);
+        tidy();
         if (run.cancelled) return finish(run, { type: 'error', message: 'Stopped' });
         if (failure || result === null) {
           return finish(run, {

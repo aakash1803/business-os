@@ -12,9 +12,9 @@ const env = Object.fromEntries(
 const command = (name, args, viaShell) =>
   viaShell ? ['cmd.exe', ['/d', '/s', '/c', name, ...args]] : [name, args];
 
-export function start(name, args, cwd, viaShell = false) {
+export function start(name, args, cwd, viaShell = false, extra = {}) {
   const [file, all] = command(name, args, viaShell && windows);
-  return spawn(file, all, { cwd, env, windowsHide: true });
+  return spawn(file, all, { cwd, env: { ...env, ...extra }, windowsHide: true });
 }
 
 export function stop(child) {

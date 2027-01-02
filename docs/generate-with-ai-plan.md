@@ -1,6 +1,6 @@
 # Plan: Generate with AI
 
-Status: the screens, prompts, saved history and approvals are built, with sample responses. The local helper (`helper/`) gives real text answers from Claude, with sessions. ChatGPT is written but untried; Grok, real images and videos, and generated files are not built.
+Status: the screens, prompts, saved history and approvals are built, with sample responses. The local helper (`helper/`) gives real text answers from Claude, with sessions. ChatGPT and Grok text are written but untried; real images and videos, and generated files are not built.
 
 ## 1. Read this first: which model can do which step
 

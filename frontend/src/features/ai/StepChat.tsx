@@ -1,4 +1,4 @@
-import { ArrowUp, Check, Film, Loader2, Plus, X } from 'lucide-react';
+import { ArrowUp, Check, Copy, Film, Loader2, Plus, X } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { KIND_LABELS, type Prompt, type SavedMessage, type StepKind } from '@/features/ai/ai-api';
@@ -241,7 +241,36 @@ function Bubble({ kind, message, sent }: { kind: StepKind; message: SavedMessage
         {message.approved && <span className="ml-2 font-semibold text-emerald-600">Final</span>}
       </p>
       <Result kind={kind} content={message.content} />
+      {kind === 'TEXT' && <CopyButton text={message.content} />}
     </div>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const Icon = state === 'copied' ? Check : Copy;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState('copied');
+    } catch {
+      setState('failed');
+    }
+    setTimeout(() => setState('idle'), 2000);
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void copy()}
+      className="flex items-center gap-1 rounded-md py-1 font-sans text-xs opacity-60 hover:opacity-100"
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      <span aria-live="polite">
+        {state === 'copied' ? 'Copied' : state === 'failed' ? 'Could not copy' : 'Copy'}
+      </span>
+    </button>
   );
 }
 

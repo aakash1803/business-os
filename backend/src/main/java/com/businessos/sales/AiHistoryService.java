@@ -65,12 +65,20 @@ public class AiHistoryService {
         this.sessions = sessions;
     }
 
-    /** This person's sessions for the work, one for each model used. */
+    /**
+     * The session this person may continue: theirs for the model of the last exchange, if the last
+     * exchange was theirs. A session that missed anything said since is not offered, so that a new
+     * one is started and sent the saved conversation.
+     */
     @Transactional(readOnly = true)
     public List<Session> sessions(UUID userId, UUID tenantId, UUID jobId) {
         requireWork(userId, tenantId, jobId);
-        return sessions.findAllByJobIdAndUserId(jobId, userId).stream()
+        return messages.findFirstByJobIdOrderByCreatedAtDescPositionDesc(jobId)
+                .filter(last -> userId.equals(last.getCreatedBy()))
+                .flatMap(last -> sessions.findByJobIdAndUserIdAndProvider(
+                        jobId, userId, last.getProvider()))
                 .map(session -> new Session(session.getProvider(), session.getSessionId()))
+                .stream()
                 .toList();
     }
 
@@ -92,7 +100,7 @@ public class AiHistoryService {
     @Transactional(readOnly = true)
     public List<View> history(UUID userId, UUID tenantId, UUID jobId) {
         requireWork(userId, tenantId, jobId);
-        return messages.findAllByJobIdOrderByPosition(jobId).stream()
+        return messages.findAllByJobIdOrderByCreatedAtAscPositionAsc(jobId).stream()
                 .map(message -> new View(
                         message.getId(), message.getStepId(), message.getRole(),
                         message.getProvider(), message.getContent(), message.getBlocks(),

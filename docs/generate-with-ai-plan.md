@@ -73,6 +73,7 @@ The step looks like the selected model's own desktop app, and restyles when the 
 - Later ones continue it, so "make it shorter" works. Only the new text is sent, plus any newly added blocks.
 - Changing the model starts a new session and sends all the blocks again.
 - The session id is saved, so reopening the page continues it. This only works on the same computer.
+- A session is resumed only if the last exchange on the work was by the same person with the same model. Otherwise (work handed to someone else and perhaps back, or the model changed) a new session is sent the saved text conversation of all steps, up to the last 20,000 characters. Earlier images are not sent again.
 
 ### Approve
 
@@ -172,7 +173,7 @@ The commands are `codex exec`, `claude -p` and `grok -p`, each resuming the sess
 
 ### One Generate, step by step
 
-1. The app asks the backend for the session id for this work, model and user.
+1. The app asks the backend for the session this user may resume with this model, and for the saved history.
 2. It calls `POST /runs` with the model, prompt, images and that id (empty the first time).
 3. The helper checks origin and key and starts the tool in that work and model's own folder (a tool only resumes a session from the folder it began in). The prompt goes in through standard input.
 4. The adapter turns the tool's output into events, and the page shows them.

@@ -88,7 +88,6 @@ function Work({
     drafts.set(draftKey(stepId), draft);
     redraw((count) => count + 1);
   };
-  const sessions = useQuery(aiSessionsQueryOptions(userSub, tenantId, workId));
   const helper = useQuery(helperStatusQueryOptions);
   const refresh = () => queryClient.invalidateQueries({ queryKey: aiKeys.all(userSub, tenantId) });
   // Saving carries on even if the page is left while it happens.
@@ -147,14 +146,31 @@ function Work({
 
     void generate(
       target(step.id),
-      async () => ({
-        provider,
-        sessionKey: workId,
-        sessionId: sessions.data?.find((each) => each.provider === provider)?.sessionId ?? null,
-        prompt: composePrompt(text, draft.blocks),
-        history: transcript(saved),
-        images: await readImages(draft.blocks),
-      }),
+      async () => {
+        // Read now, not from the screen: someone else may have worked on this since it opened.
+        const [sessions, everything] = await Promise.all([
+          queryClient.fetchQuery({
+            ...aiSessionsQueryOptions(userSub, tenantId, workId),
+            staleTime: 0,
+          }),
+          queryClient.fetchQuery({
+            ...aiHistoryQueryOptions(userSub, tenantId, workId),
+            staleTime: 0,
+          }),
+        ]);
+        return {
+          provider,
+          sessionKey: workId,
+          sessionId: sessions.find((each) => each.provider === provider)?.sessionId ?? null,
+          prompt: composePrompt(text, draft.blocks),
+          // Images and videos are samples, so only the text conversation is worth sending.
+          history: transcript(
+            everything,
+            steps.filter((each) => each.kind === 'TEXT'),
+          ),
+          images: await readImages(draft.blocks),
+        };
+      },
       { text, blocks: draft.blocks },
     ).then(
       // Only once it is saved, so that a failure leaves everything typed.

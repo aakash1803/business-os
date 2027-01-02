@@ -3,6 +3,7 @@ package com.businessos.sales;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.businessos.auth.AuthenticatedUserPrincipal;
 import com.businessos.common.ResourceNotFoundException;
 import com.businessos.common.BadRequestException;
 import com.businessos.common.ConflictException;
@@ -27,6 +28,8 @@ import com.businessos.lead.PaymentStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.mock.web.MockMultipartFile;
 import java.nio.file.Path;
@@ -285,6 +288,7 @@ class SalesIntegrationTests {
 
         // The conversation is kept, with one approved answer for each service.
         UUID step = made.services().get(0).id();
+        actAs(b.employee);
         aiHistory.add(b.employee, b.tenant, card, step, "chatgpt", "Write it", List.of(), "One", null);
         aiHistory.add(b.employee, b.tenant, card, step, "claude", "Shorter",
                 List.of(new AiMessage.Block("details", "Client details", "Bakery", null)), "Two",
@@ -294,6 +298,20 @@ class SalesIntegrationTests {
         assertThat(aiHistory.sessions(b.employee, b.tenant, card)).singleElement()
                 .satisfies(session -> assertThat(session.sessionId()).isEqualTo("session-0002"));
         assertThat(aiHistory.sessions(b.owner, b.tenant, card)).isEmpty();
+        // After someone else has said something, the earlier session is out of date.
+        actAs(b.owner);
+        aiHistory.add(b.owner, b.tenant, card, made.services().get(1).id(), "claude", "Bolder",
+                List.of(), "Four", "session-0003");
+        assertThat(aiHistory.sessions(b.employee, b.tenant, card)).isEmpty();
+        assertThat(aiHistory.sessions(b.owner, b.tenant, card))
+                .extracting(AiHistoryService.Session::sessionId)
+                .containsExactly("session-0003");
+        // The same when one person changes model and then goes back.
+        actAs(b.employee);
+        aiHistory.add(b.employee, b.tenant, card, made.services().get(1).id(), "chatgpt", "Again",
+                List.of(), "Five", null);
+        assertThat(aiHistory.sessions(b.employee, b.tenant, card)).isEmpty();
+        SecurityContextHolder.clearContext();
         var said = aiHistory.history(b.owner, b.tenant, card).stream()
                 .filter(message -> message.stepId().equals(step))
                 .toList();
@@ -584,5 +602,12 @@ class SalesIntegrationTests {
         String key = name + "-" + UUID.randomUUID();
         return appUserRepository.saveAndFlush(new AppUser(
                 "sub-" + key, key + "@businessos.io", name, AppUserStatus.ACTIVE));
+    }
+
+    /** Saved rows record who made them. */
+    private static void actAs(UUID userId) {
+        AuthenticatedUserPrincipal principal = () -> userId;
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, List.of()));
     }
 }

@@ -8,14 +8,24 @@ export function composePrompt(text: string, blocks: Block[]): string {
   return parts.join('\n\n') || 'See the attached images.';
 }
 
-/** The conversation so far, for a model that has no session of it. The latest part is kept. */
-export function transcript(saved: SavedMessage[]): string {
+/**
+ * The conversation so far about the given services, for a model that has no session of it. Each
+ * message is marked with its service, and the latest part is kept.
+ */
+export function transcript(
+  saved: SavedMessage[],
+  steps: { id: string; title: string }[],
+): string {
+  const titles = new Map(steps.map((step) => [step.id, step.title]));
   return saved
-    .map((message) =>
-      message.role === 'SENT'
-        ? `User: ${composePrompt(message.content, message.blocks.map((b) => ({ ...b, text: b.text ?? undefined, image: undefined })))}`
-        : `Assistant: ${message.content}`,
-    )
+    .filter((message) => titles.has(message.stepId))
+    .map((message) => {
+      const said =
+        message.role === 'SENT'
+          ? `User: ${composePrompt(message.content, message.blocks.map((b) => ({ ...b, text: b.text ?? undefined, image: undefined })))}`
+          : `Assistant: ${message.content}`;
+      return `[${titles.get(message.stepId)}] ${said}`;
+    })
     .join('\n\n')
     .slice(-20_000);
 }
